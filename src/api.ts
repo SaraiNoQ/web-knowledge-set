@@ -1,4 +1,5 @@
 import type { HomePage, HomePresentation } from "../shared/home";
+import { CLOUD_BACKUP_ZIP_MIME, CLOUD_REFERENCE_BACKUP_EXTENSION, CLOUD_REFERENCE_BACKUP_MIME } from "../shared/cloud-backup-format";
 import type { TweetVideoSettings as TweetVideoSettingsState, TweetVideoState as TweetVideoJobState } from "../shared/tweet-video";
 export type { TweetVideoSettings as TweetVideoSettingsState, TweetVideoState as TweetVideoJobState } from "../shared/tweet-video";
 import { documentListUrl } from "./document-list-url";
@@ -160,8 +161,9 @@ async function requestResponse(path: string, init: RequestInit = {}, replaceData
       // Non-JSON failures still surface with a useful HTTP fallback.
     }
     const code = payload?.error?.code || "REQUEST_FAILED";
+    const messageCode = cloudRuntime && code === "BACKUP_ARCHIVE_TOO_LARGE" ? "CLOUD_BACKUP_ARCHIVE_TOO_LARGE" : code;
     throw dataScopeFailure(new ApiRequestError(
-      userErrorMessage(code, response.status),
+      userErrorMessage(messageCode, response.status),
       response.status,
       code,
       payload?.error?.document,
@@ -598,10 +600,10 @@ export const api = {
     return request<DataSafetyStatus>("/api/data-safety", { signal });
   },
 
-  createBackup() {
+  createBackup(media?: "reference") {
     return request<BackupRecord>("/api/data-safety/backups", {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(media ? { media } : {}),
     });
   },
 
@@ -612,14 +614,26 @@ export const api = {
     });
   },
 
-  backupExportUrl(id: string) {
-    return `/api/data-safety/backups/${encodeURIComponent(id)}/export.zhiye-backup`;
+  backupExportUrl(id: string, media?: "complete" | "reference") {
+    return `/api/data-safety/backups/${encodeURIComponent(id)}/export.zhiye-backup${media ? `?media=${media}` : ""}`;
+  },
+
+  async downloadCloudBackup(id?: string, media: "complete" | "reference" = "reference") {
+    const response = await requestResponse(id ? api.backupExportUrl(id, media) : "/api/data-safety/pull");
+    const mime = media === "reference" ? CLOUD_REFERENCE_BACKUP_MIME : CLOUD_BACKUP_ZIP_MIME;
+    if (response.headers.get("Content-Type")?.split(";", 1)[0] !== mime) {
+      throw new ApiRequestError(userErrorMessage("CLOUD_BACKUP_DOWNLOAD_INVALID"), response.status, "CLOUD_BACKUP_DOWNLOAD_INVALID");
+    }
+    return response.blob();
   },
 
   importBackup(file: File) {
+    const cloudType = file.name.toLowerCase().endsWith(CLOUD_REFERENCE_BACKUP_EXTENSION)
+      ? CLOUD_REFERENCE_BACKUP_MIME
+      : "application/vnd.zhiye.cloud-backup+json";
     return request<BackupRecord>("/api/data-safety/backups/import", {
       method: "POST",
-      headers: { "Content-Type": cloudRuntime ? "application/vnd.zhiye.cloud-backup+json" : "application/vnd.zhiye.backup+zip" },
+      headers: { "Content-Type": cloudRuntime ? cloudType : "application/vnd.zhiye.backup+zip" },
       body: file,
     });
   },

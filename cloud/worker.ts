@@ -382,7 +382,7 @@ async function api(request: Request, env: CloudEnv, url: URL) {
     env.BACKUPS,
     env.IMAGES,
     url,
-    restorePath ? epoch : undefined,
+    backupPath ? epoch : undefined,
   );
   if (backup instanceof Response) {
     const headers = new Headers(backup.headers);

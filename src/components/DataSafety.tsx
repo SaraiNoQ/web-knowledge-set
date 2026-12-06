@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import type { BackupReason, BackupRecord, BackupStatus } from "../../shared/types";
+import { CLOUD_BACKUP_MANIFEST_LIMIT, CLOUD_REFERENCE_BACKUP_EXTENSION, CLOUD_REFERENCE_BACKUP_MIME } from "../../shared/cloud-backup-format";
 import { api, ApiRequestError, type DataSafetyStatus, type RestoreBackupResult } from "../api";
 import { userErrorMessage } from "../error-messages";
 import { useDialogs } from "./ui/Feedback";
@@ -46,12 +47,29 @@ function bytes(value: number | null | undefined) {
   return `${size < 10 && unit ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
 
+function download(href: string, fileName = "") {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+function downloadCloudFile(blob: Blob, fileName: string) {
+  const href = URL.createObjectURL(blob);
+  download(href, fileName);
+  window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
+
 function BackupRow({
   backup,
   busy,
   recovery,
   onVerify,
   onExport,
+  onExportComplete,
   onRestore,
   onDelete,
 }: {
@@ -60,6 +78,7 @@ function BackupRow({
   recovery: boolean;
   onVerify: () => void;
   onExport: () => void;
+  onExportComplete?: () => void;
   onRestore: () => void;
   onDelete: () => void;
 }) {
@@ -78,7 +97,8 @@ function BackupRow({
       {(backup.errorCode || backup.errorMessage) && <p className="backup-error">{userErrorMessage(backup.errorCode ?? "BACKUP_FAILED")}</p>}
       <div className="backup-actions">
         <Button type="button" onClick={onVerify} disabled={busy || recovery || !backup.directoryName}>检查备份</Button>
-        <Button type="button" onClick={onExport} disabled={busy || !restorable}>下载备份</Button>
+        <Button type="button" onClick={onExport} disabled={busy || !restorable}>{backup.media === "reference" ? "下载轻量备份" : "下载备份"}</Button>
+        {onExportComplete && <Button type="button" onClick={onExportComplete} disabled={busy || !restorable}>下载完整包</Button>}
         <Button className="restore-button" type="button" onClick={onRestore} disabled={busy || !restorable}>恢复备份</Button>
         <Button className="delete-button" type="button" onClick={onDelete} disabled={busy}>删除备份</Button>
       </div>
@@ -166,20 +186,25 @@ export function DataSafety({
 
   const createBackup = () => perform("create", async () => {
     await beforeOperation();
-    await api.createBackup();
+    await api.createBackup(cloud ? "reference" : undefined);
   }, "备份已完成，并通过检查。");
+
+  const pullCloudBackup = () => perform("pull", async () => {
+    downloadCloudFile(await api.downloadCloudBackup(), `zhiye-cloud-current${CLOUD_REFERENCE_BACKUP_EXTENSION}`);
+  }, "当前云端资料已下载。");
 
   const importBackup = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
-    const accepted = cloud ? [".zhiye-cloud-backup"] : [".zhiye-backup", ".zhiye-cloud-backup"];
-    if (!accepted.some((extension) => file.name.toLocaleLowerCase().endsWith(extension))) {
-      setError(`请选择 ${accepted.join(" / ")} 完整备份文件。`);
+    const accepted = cloud ? [".zhiye-cloud-backup", CLOUD_REFERENCE_BACKUP_EXTENSION] : [".zhiye-backup", ".zhiye-cloud-backup"];
+    const name = file.name.toLowerCase();
+    if (!accepted.some((extension) => name.endsWith(extension))) {
+      setError(`请选择 ${accepted.join(" / ")} 备份文件。`);
       return;
     }
-    const maxBytes = cloud ? 8 * 1024 * 1024 : 2 * 1024 * 1024 * 1024;
+    const maxBytes = cloud ? CLOUD_BACKUP_MANIFEST_LIMIT : 2 * 1024 * 1024 * 1024;
     if (file.size > maxBytes) {
       setError(`备份文件超过 ${cloud ? "8 MiB" : "2 GiB"} 安全上限，无法导入。`);
       return;
@@ -193,20 +218,20 @@ export function DataSafety({
 
   const verify = (backup: BackupRecord) => perform(`verify:${backup.id}`, () => api.verifyBackup(backup.id), "备份校验完成。");
 
-  const exportBackup = async (backup: BackupRecord) => {
+  const exportBackup = async (backup: BackupRecord, complete = false) => {
+    const reference = backup.media === "reference" && !complete;
     if (busyRef.current || !await dialogs.confirm(
-      "备份未加密，包含完整资料。确定下载吗？",
+      reference ? "轻量文件未加密，媒体仍由当前云端站点保存。确定下载吗？" : "备份未加密，包含完整资料。确定下载吗？",
       { title: "下载备份", confirmLabel: "继续下载", tone: "warning" },
     )) return;
     const current = statusRef.current?.backups.find((value) => value.id === backup.id);
     if (busyRef.current || statusRef.current?.maintenance || current?.status !== "verified" || !current.directoryName) return;
-    const link = document.createElement("a");
-    link.href = api.backupExportUrl(current.id);
-    link.download = "";
-    link.hidden = true;
-    document.body.append(link);
-    link.click();
-    link.remove();
+    if (cloud && current.media === "reference") {
+      await perform(`export:${current.id}`, async () => {
+        const blob = await api.downloadCloudBackup(current.id, reference ? "reference" : "complete");
+        downloadCloudFile(blob, `zhiye-cloud-${current.id}${reference ? CLOUD_REFERENCE_BACKUP_EXTENSION : ".zhiye-cloud-backup"}`);
+      }, "备份已下载。");
+    } else download(api.backupExportUrl(current.id));
   };
 
   const restore = async (backup: BackupRecord) => {
@@ -395,13 +420,14 @@ export function DataSafety({
         <section className="safety-card backup-ledger">
           <header>
             <div>
-              <h2>完整备份</h2>
-              <p>{cloud ? ".zhiye-cloud-backup 未加密，包含云端文档与 AI 结果，不包含 API Key；导入不会自动恢复。" : ".zhiye-backup / .zhiye-cloud-backup 均可；本机导入会把云端备份转成 .zhiye-backup，只新增已校验备份，不会自动恢复。云端不含网页存档与离线图片。"}</p>
+              <h2>{cloud ? "云端备份" : "完整备份"}</h2>
+              <p>{cloud ? "轻量备份只保存资料与资源链接，恢复需要原站点的云端文件。需要离线留存时可下载完整包。" : ".zhiye-backup / .zhiye-cloud-backup 均可；本机导入会把云端备份转成 .zhiye-backup，只新增已校验备份，不会自动恢复。云端不含网页存档与离线图片。"}</p>
             </div>
             <div className="backup-ledger-actions">
-              <FileSelectButton label={busy === "import" ? "正在导入…" : "导入备份"} inputLabel="导入备份文件" accept={cloud ? ".zhiye-cloud-backup,application/vnd.zhiye.cloud-backup+json" : ".zhiye-backup,.zhiye-cloud-backup,application/vnd.zhiye.backup+zip,application/vnd.zhiye.cloud-backup+json"} disabled={Boolean(busy) || status.maintenance} onChange={(event) => void importBackup(event)} />
+              <FileSelectButton label={busy === "import" ? "正在导入…" : "导入备份"} inputLabel="导入备份文件" accept={cloud ? `.zhiye-cloud-backup,${CLOUD_REFERENCE_BACKUP_EXTENSION},application/vnd.zhiye.cloud-backup+json,${CLOUD_REFERENCE_BACKUP_MIME}` : ".zhiye-backup,.zhiye-cloud-backup,application/vnd.zhiye.backup+zip,application/vnd.zhiye.cloud-backup+json"} disabled={Boolean(busy) || status.maintenance} onChange={(event) => void importBackup(event)} />
+              {cloud && <Button type="button" onClick={() => void pullCloudBackup()} disabled={Boolean(busy) || recovery || status.maintenance}>{busy === "pull" ? "正在拉取…" : "拉取云端资料"}</Button>}
               <Button className="primary-button" type="button" onClick={() => void createBackup()} disabled={Boolean(busy) || recovery || status.maintenance}>
-                {busy === "create" ? "正在备份…" : "立即备份"}
+                {busy === "create" ? "正在备份…" : cloud ? "创建轻量备份" : "立即备份"}
               </Button>
             </div>
           </header>
@@ -415,6 +441,7 @@ export function DataSafety({
                   recovery={recovery}
                   onVerify={() => void verify(backup)}
                   onExport={() => void exportBackup(backup)}
+                  onExportComplete={cloud && backup.media === "reference" ? () => void exportBackup(backup, true) : undefined}
                   onRestore={() => void restore(backup)}
                   onDelete={() => void deleteBackup(backup)}
                 />

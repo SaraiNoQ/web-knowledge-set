@@ -627,6 +627,7 @@ export type BackupStatus = "creating" | "verified" | "failed" | "invalid" | "mis
 
 export interface BackupRecord {
   id: string;
+  media?: "reference";
   directoryName: string | null;
   reason: BackupReason;
   status: BackupStatus;
