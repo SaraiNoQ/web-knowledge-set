@@ -1486,6 +1486,15 @@ test("cloud AI accepts a confirmed free-form analysis prompt", async () => {
     });
   };
   try {
+    for (const route of ["derived-preview", "derived-task"]) {
+      const retiredRequest = new Request(`https://app.example.com/api/documents/custom-doc/${route}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "summary", revision: 2, settingsRevision: 3, customPrompt: "zhiye:textfold:v2" }),
+      });
+      await assert.rejects(handleAiApi(retiredRequest, db, new URL(retiredRequest.url)), /generation mode has been retired/u);
+    }
+    assert.deepEqual(requestBody, {});
+
     const prompt = "Identify the weakest assumption and explain why.";
     const maximumPromptRequest = new Request("https://app.example.com/api/documents/custom-doc/derived-preview", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "summary", revision: 2, customPrompt: "界".repeat(4_000) }),
