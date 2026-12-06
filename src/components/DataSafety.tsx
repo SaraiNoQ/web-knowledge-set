@@ -189,10 +189,6 @@ export function DataSafety({
     await api.createBackup(cloud ? "reference" : undefined);
   }, "备份已完成，并通过检查。");
 
-  const pullCloudBackup = () => perform("pull", async () => {
-    downloadCloudFile(await api.downloadCloudBackup(), `zhiye-cloud-current${CLOUD_REFERENCE_BACKUP_EXTENSION}`);
-  }, "当前云端资料已下载。");
-
   const importBackup = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -425,7 +421,6 @@ export function DataSafety({
             </div>
             <div className="backup-ledger-actions">
               <FileSelectButton label={busy === "import" ? "正在导入…" : "导入备份"} inputLabel="导入备份文件" accept={cloud ? `.zhiye-cloud-backup,${CLOUD_REFERENCE_BACKUP_EXTENSION},application/vnd.zhiye.cloud-backup+json,${CLOUD_REFERENCE_BACKUP_MIME}` : ".zhiye-backup,.zhiye-cloud-backup,application/vnd.zhiye.backup+zip,application/vnd.zhiye.cloud-backup+json"} disabled={Boolean(busy) || status.maintenance} onChange={(event) => void importBackup(event)} />
-              {cloud && <Button type="button" onClick={() => void pullCloudBackup()} disabled={Boolean(busy) || recovery || status.maintenance}>{busy === "pull" ? "正在拉取…" : "拉取云端资料"}</Button>}
               <Button className="primary-button" type="button" onClick={() => void createBackup()} disabled={Boolean(busy) || recovery || status.maintenance}>
                 {busy === "create" ? "正在备份…" : cloud ? "创建轻量备份" : "立即备份"}
               </Button>
