@@ -98,6 +98,8 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   BACKUP_REFERENCE_ORIGIN_MISMATCH: "请在生成这份轻量备份的云端站点导入。",
   BACKUP_RESOURCE_UNAVAILABLE: "轻量备份引用的云端资源已缺失或变化。",
   CLOUD_BACKUP_DOWNLOAD_INVALID: "未收到有效的云端备份，请检查登录状态后重试。",
+  CLOUD_PULL_AUTH_REQUIRED: "云端登录已失效，请重新登录后拉取。",
+  CLOUD_PULL_UNAVAILABLE: "暂时无法从云端拉取资料，请稍后重试。",
   BACKUP_EXPORT_FAILED: "下载备份失败，请检查备份和剩余空间。",
   BACKUP_IMPORT_FAILED: "导入失败，当前资料未更改。请检查文件。",
   INVALID_BACKUP_ID: "备份编号无效，请刷新列表。",

@@ -61,7 +61,7 @@ import {
   resolveBackupRecord,
   verifyBackupRecord,
 } from "./data-safety.js";
-import { importCloudJsonBackup, importCloudZipBackup } from "./cloud-backup.js";
+import { importCloudJsonBackup, importCloudZipBackup, pullCloudBackup } from "./cloud-backup.js";
 import {
   CURRENT_SCHEMA_VERSION,
   KnowledgeDatabase,
@@ -211,6 +211,7 @@ export interface AppOptions {
   fetchAsset?: AssetFetchFunction;
   startWorker?: boolean;
   onDesktopCloseReady?: (attemptId: string) => void;
+  takeCloudSession?: (requestId: string, signal: AbortSignal) => Promise<string | null>;
   llmApiKey?: string;
   llmApiKeyEndpoint?: string;
   semanticApiKey?: string;
@@ -2159,6 +2160,31 @@ export function createApp(options: AppOptions) {
             }
           });
           assertDataEpoch(enteringDataEpoch);
+          sendJson(response, 201, record);
+        } finally {
+          operation.dispose();
+        }
+        return;
+      }
+
+      if (pathname === "/api/data-safety/cloud-pull" && request.method === "POST") {
+        const takeSession = options.takeCloudSession;
+        if (!takeSession) throw new HttpError(404, "NOT_FOUND", "Desktop cloud pull is unavailable");
+        const body = await mutationBody(request);
+        if (Object.keys(body).length !== 1 || typeof body.requestId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(body.requestId)) {
+          throw new HttpError(400, "CLOUD_PULL_AUTH_REQUIRED", "A cloud session is required");
+        }
+        const database = requireDatabase();
+        const operation = operationAbort(request, response);
+        try {
+          const session = await takeSession(body.requestId, operation.signal);
+          if (!session) throw new HttpError(401, "CLOUD_PULL_AUTH_REQUIRED", "The cloud session is unavailable");
+          assertDataEpoch(enteringDataEpoch);
+          const record = await runMaintenance("cloud pull", async () => {
+            await worker.pause();
+            try { return await pullCloudBackup(database, backupRoot, session, operation.signal); }
+            finally { worker.resume(); }
+          });
           sendJson(response, 201, record);
         } finally {
           operation.dispose();

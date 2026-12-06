@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { createApp } from "./app.js";
 import {
@@ -167,6 +168,7 @@ const startup = await runStartup<StartupValue, VerifiedBackup>({
   recoverOnError: (error) => ({ database: null, recoveryError: error }),
 });
 const releaseLock = startup.releaseLock;
+let cloudSession: { requestId: string; cookie: string } | null = null;
 const app = createApp({
   dataDir,
   database: startup.value.database,
@@ -180,6 +182,17 @@ const app = createApp({
   appVersion,
   diagnostics,
   onDesktopCloseReady: desktop ? (attemptId) => console.log(`ZHIYE_CLOSE_READY ${attemptId}`) : undefined,
+  takeCloudSession: desktop ? async (requestId, signal) => {
+    for (let attempt = 0; attempt < 20 && !signal.aborted; attempt++) {
+      if (cloudSession?.requestId === requestId) {
+        const { cookie } = cloudSession;
+        cloudSession = null;
+        return cookie;
+      }
+      await sleep(50);
+    }
+    return null;
+  } : undefined,
 });
 let closing = false;
 let releaseStartupMaintenance!: () => void;
@@ -235,6 +248,12 @@ async function close(exitCode = 0) {
 
 desktopInput?.on("line", (line) => {
   if (line === "ZHIYE_SHUTDOWN") void close();
+  const match = /^ZHIYE_CLOUD_SESSION ([a-f0-9-]{36}) (.{1,12000})$/u.exec(line);
+  if (match) {
+    const session = { requestId: match[1]!, cookie: match[2]! };
+    cloudSession = session;
+    setTimeout(() => { if (cloudSession === session) cloudSession = null; }, 30_000).unref();
+  }
 });
 desktopInput?.once("close", () => void close());
 

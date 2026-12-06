@@ -8,7 +8,8 @@ import test from "node:test";
 import { zipSync } from "fflate";
 
 import { verifyBackup } from "../server/backup.js";
-import { importCloudJsonBackup, importCloudZipBackup } from "../server/cloud-backup.js";
+import { importCloudJsonBackup, importCloudZipBackup, pullCloudBackup } from "../server/cloud-backup.js";
+import { CLOUD_REFERENCE_BACKUP_MIME } from "../shared/cloud-backup-format.js";
 import { CURRENT_SCHEMA_VERSION, openDatabase } from "../server/db.js";
 
 function workspace() {
@@ -89,6 +90,67 @@ function cloudArchive() {
     },
   };
 }
+
+test("desktop cloud pull stages verified images and PDFs, keeps video links and preserves local documents", async (t) => {
+  const { root, dataDir, backupRoot, db } = workspace();
+  t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
+  const base = cloudArchive();
+  const paperId = uuid();
+  const origin = "https://zhiye.sarainoq.cn";
+  const files = [
+    { kind: "asset", mime: "image/png", content: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) },
+    { kind: "asset", mime: "video/mp4", content: Buffer.from("0000ftypmp42") },
+    { kind: "paper", mime: "application/pdf", content: Buffer.from("%PDF-1.7\ntest") },
+  ].map(({ kind, mime, content }) => {
+    const hash = createHash("sha256").update(content).digest("hex");
+    return { kind, hash, mime, bytes: content.byteLength, path: `/api/data-safety/resources/${kind}/${hash}`, content };
+  });
+  const pdf = files[2]!;
+  const archive = { ...base, version: 6,
+    documents: [{ ...base.documents[0]!, markdown: files.slice(0, 2).map(({ hash }) => `![media](zhiye://asset/${hash})`).join("\n") },
+      { ...base.documents[0]!, id: paperId, source_url: `zhiye://paper/${paperId}`, markdown: "" }],
+    assets: files.slice(0, 2).map(({ hash, bytes, mime }) => ({ hash, bytes, mime })),
+    paperFiles: [{ hash: pdf.hash, mime: pdf.mime, bytes: pdf.bytes, r2_key: `paper/${pdf.hash}` }],
+    papers: [{ id: paperId, source_kind: "pdf", source_url: null, original_file_name: "original.pdf", source_hash: pdf.hash,
+      status: "queued", created_at: base.createdAt, updated_at: base.createdAt }],
+    paperExtractions: [], paperPages: [],
+  };
+  const payload = { format: "zhiye-cloud-reference-backup", version: 1, origin, archive,
+    resources: files.map(({ content: _content, ...file }) => file) };
+  const session = "CF_Authorization=test-token; CF_Binding=bound-token";
+  const requests: string[] = [];
+  let tampered = true;
+  const cloud: typeof fetch = async (input, init) => {
+    assert.equal(init?.redirect, "manual");
+    assert.equal(new Headers(init?.headers).get("Cookie"), session);
+    const url = new URL(String(input));
+    assert.equal(url.origin, origin);
+    requests.push(url.pathname);
+    const headers = { "X-Zhiye-Data-Epoch": "epoch" };
+    if (url.pathname === "/api/data-safety/pull") return new Response(JSON.stringify(payload), { headers: { ...headers, "Content-Type": CLOUD_REFERENCE_BACKUP_MIME } });
+    const file = files.find(({ path }) => path === url.pathname)!;
+    return new Response(tampered && file.kind === "paper" ? "wrong bytes" : file.content, { headers });
+  };
+  const local = db.createOrGetDocument("https://example.com/local-before-pull").document;
+  const signal = new AbortController().signal;
+  await assert.rejects(pullCloudBackup(db, backupRoot, session, signal, cloud), /checksum/u);
+  assert.deepEqual(db.listBackupRecords(), []);
+  tampered = false;
+  const backup = await pullCloudBackup(db, backupRoot, session, signal, cloud);
+  assert.equal(db.getDocument(local.id)?.id, local.id);
+  assert.equal(db.getDocument(paperId), null);
+  const localBackup = await verifyBackup(join(backupRoot, backup.directoryName!));
+  const localFiles = files.filter(({ mime }) => mime !== "video/mp4");
+  for (const file of localFiles) assert.ok(localBackup.manifest.files.some(({ path, sha256 }) => path === `assets/${file.hash}` && sha256 === file.hash));
+  const staged = new DatabaseSync(join(localBackup.path, "database.sqlite3"), { readOnly: true });
+  try {
+    assert.equal(staged.prepare("SELECT kind FROM documents WHERE id=?").get(paperId)?.kind, "paper");
+    assert.equal(staged.prepare("SELECT source_hash FROM papers WHERE id=?").get(paperId)?.source_hash, pdf.hash);
+    assert.ok(String(staged.prepare("SELECT markdown FROM documents WHERE id=?").get(base.documents[0]!.id)?.markdown).includes(`${origin}${files[1]!.path}`));
+  } finally { staged.close(); }
+  assert.deepEqual(requests.slice(-3), ["/api/data-safety/pull", ...localFiles.map(({ path }) => path)]);
+  assert.equal(existsSync(join(dataDir, "assets", pdf.hash)), false);
+});
 
 test("importCloudJsonBackup converts a cloud archive into a restorable .zhiye-backup", async (t) => {
   const { root, dataDir, backupRoot, db } = workspace();
