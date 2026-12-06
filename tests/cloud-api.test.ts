@@ -20,6 +20,7 @@ import { PaperBatchError, paperBatchInstruction, runPaperBatches } from "../shar
 import { handleClipRequest } from "../cloud/clip.js";
 import { createCapture, handleCaptureQueue } from "../cloud/capture.js";
 import type { DerivedPreview } from "../shared/types.js";
+import { CLOUD_REFERENCE_BACKUP_MIME } from "../shared/cloud-backup-format.js";
 
 const rows = new Map<string, { value: string; revision: number }>([
   ["data_epoch", { value: "cloud-test", revision: 0 }],
@@ -2849,6 +2850,104 @@ test("cloud refuses a video backup larger than its restore budgets without chang
   assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM cloud_backups").get()?.n, 0);
   assert.equal(db.sqlite.prepare("SELECT markdown FROM cloud_documents WHERE id='video-backup-budget'").get()?.markdown, markdown);
   assert.deepEqual(imagesBucket.objects.get(hash), { bytes, contentType: "video/mp4" });
+
+  const light = await handleRequest(new Request("https://app.example.com/api/data-safety/backups", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Zhiye-Data-Epoch": epoch }, body: '{"media":"reference"}',
+  }), env);
+  assert.equal(light.status, 201, await light.clone().text());
+  const record = await light.json() as { id: string; media: string; totalBytes: number };
+  assert.equal(record.media, "reference");
+  assert.ok(record.totalBytes < 8_192);
+  const path = `https://app.example.com/api/data-safety/backups/${record.id}/export.zhiye-backup`;
+  const exported = await handleRequest(new Request(path), env);
+  assert.equal(exported.headers.get("Content-Type"), CLOUD_REFERENCE_BACKUP_MIME);
+  assert.equal((await exported.clone().arrayBuffer()).byteLength, record.totalBytes);
+  assert.deepEqual((await exported.json() as { resources: unknown[] }).resources, [
+    { kind: "asset", hash, bytes: 100_000_000, mime: "video/mp4", path: `/api/data-safety/resources/asset/${hash}` },
+  ]);
+  assert.equal((await handleRequest(new Request(`${path}?media=complete`), env)).status, 413);
+  assert.equal(readVideo, false);
+});
+
+test("cloud pull provides private media references and same-site recovery checks all resources", async (t) => {
+  const { env, db, bucket, imagesBucket } = sqliteEnvironment();
+  t.after(() => db.sqlite.close());
+  const origin = "https://app.example.com";
+  const call = (path: string, init?: RequestInit) => handleRequest(new Request(`${origin}${path}`, init), env);
+  const epoch = () => String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value);
+  const post = (path: string, body: unknown) => call(path, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Zhiye-Data-Epoch": epoch() }, body: JSON.stringify(body),
+  });
+  const image = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const video = testMp4();
+  const stored = [[image, "image/png"], [video, "video/mp4"]] as const;
+  const media = await Promise.all(stored.map(async ([bytes, mime]) => {
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    await imagesBucket.put(hash, bytes, { httpMetadata: { contentType: mime } });
+    return { hash, mime, bytes };
+  }));
+  const pdf = new TextEncoder().encode("%PDF-1.7\nreference fixture\n");
+  const paper = await call("/api/papers/upload", {
+    method: "POST", headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length), "X-Zhiye-Data-Epoch": epoch() }, body: pdf,
+  });
+  assert.equal(paper.status, 201);
+  const { paper: { sourceHash } } = await paper.json() as { paper: { sourceHash: string } };
+  insertCapturedDocument(db, "linked-article", "Linked article", media.map(({ hash }) => `![media](zhiye://asset/${hash})`).join("\n"));
+
+  const result = await call("/api/data-safety/pull");
+  assert.equal(result.status, 200, await result.clone().text());
+  assert.equal(result.headers.get("Content-Type"), CLOUD_REFERENCE_BACKUP_MIME);
+  assert.equal(result.headers.get("Cache-Control"), "no-store");
+  assert.equal(result.headers.has("Access-Control-Allow-Origin"), false);
+  const snapshot = await result.json() as {
+    format: string; origin: string; archive: { documents: Array<{ id: string; title: string }> };
+    resources: Array<{ kind: "asset" | "paper"; hash: string; mime: string; path: string; bytes: number }>;
+  };
+  assert.equal(snapshot.format, "zhiye-cloud-reference-backup");
+  assert.equal(snapshot.origin, origin);
+  assert.equal(snapshot.archive.documents.find(({ id }) => id === "linked-article")?.title, "Linked article");
+  assert.equal(snapshot.resources.length, 3);
+  for (const file of snapshot.resources) {
+    assert.equal(file.path, `/api/data-safety/resources/${file.kind}/${file.hash}`);
+    const resource = await call(file.path);
+    assert.equal(resource.status, 200);
+    assert.equal(resource.headers.get("Cache-Control"), "no-store");
+    assert.equal(Number(resource.headers.get("Content-Length")), file.bytes);
+    const contents = file.kind === "paper" ? pdf : media.find(({ hash }) => hash === file.hash)?.bytes;
+    assert.deepEqual(new Uint8Array(await resource.arrayBuffer()), contents);
+  }
+  assert.ok(snapshot.resources.some(({ kind, hash }) => kind === "paper" && hash === sourceHash));
+  const clip = await handleClipRequest(new Request("https://clip.example.com/api/data-safety/pull", { headers: { Origin: "chrome-extension://" + "a".repeat(32) } }), env);
+  assert.equal(clip.status, 405);
+  assert.equal(bucket.objects.size, 0, "pull is read-only and does not create a backup record");
+
+  const imports = "/api/data-safety/backups/import";
+  assert.equal((await post(imports, { ...snapshot, origin: "https://different.example.com" })).status, 409);
+  const changed = structuredClone(snapshot);
+  changed.resources[0]!.path = "/api/documents";
+  assert.equal((await post(imports, changed)).status, 400);
+  assert.equal((await post(imports, { ...snapshot, archive: { ...snapshot.archive, papers: [] } })).status, 400);
+  assert.equal(bucket.objects.size, 0);
+  const imported = await post(imports, snapshot);
+  assert.equal(imported.status, 201, await imported.clone().text());
+  const { id } = await imported.json() as { id: string };
+  const restorePath = `/api/data-safety/backups/${id}/restore`;
+  db.sqlite.prepare("UPDATE cloud_documents SET title='Kept when missing' WHERE id='linked-article'").run();
+  await imagesBucket.delete(`paper/${sourceHash}`);
+  const before = epoch();
+  assert.equal((await post(imports, snapshot)).status, 409);
+  const rejected = await post(restorePath, {});
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json() as { error: { code: string } }).error.code, "BACKUP_RESOURCE_UNAVAILABLE");
+  assert.equal(epoch(), before);
+  assert.equal(db.sqlite.prepare("SELECT title FROM cloud_documents WHERE id='linked-article'").get()?.title, "Kept when missing");
+  assert.equal(bucket.objects.size, 1);
+  await imagesBucket.put(`paper/${sourceHash}`, pdf, { httpMetadata: { contentType: "application/pdf" } });
+  const restored = await post(restorePath, {});
+  assert.equal(restored.status, 200, await restored.clone().text());
+  assert.notEqual(epoch(), before);
+  assert.equal(db.sqlite.prepare("SELECT title FROM cloud_documents WHERE id='linked-article'").get()?.title, "Linked article");
+  assert.equal(db.sqlite.prepare("SELECT source_hash FROM cloud_papers").get()?.source_hash, sourceHash);
 });
 
 test("failed video downloads retry after a delay and stop after three claims", async () => {

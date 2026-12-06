@@ -9,14 +9,17 @@ import { annotationColumns, annotationFromRow, connectionColumns, connectionFrom
 import { STUDY_TABLES } from "../shared/study-store";
 import { connectionEvidenceColumns, connectionEvidenceFromRow } from "../shared/related";
 import { emptyStudySnapshot, hasStudyData, parseStudySnapshot, studyRestoreStatements, studyRawBytesExpression, STUDY_SNAPSHOT_MAX_BYTES, STUDY_SNAPSHOT_MAX_RECORDS, type StudySnapshot } from "../shared/study-snapshot";
+import { CLOUD_REFERENCE_BACKUP_EXTENSION, CLOUD_REFERENCE_BACKUP_MIME, CLOUD_BACKUP_ZIP_MIME, CLOUD_BACKUP_MANIFEST_LIMIT } from "../shared/cloud-backup-format";
 
 const encoder = new TextEncoder();
-const MAX_ARCHIVE_BYTES = 8 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = CLOUD_BACKUP_MANIFEST_LIMIT;
 const MAX_ARCHIVE_RECORDS = 32;
 const MAX_CLOUD_ZIP_BYTES = 512 * 1024 * 1024;
 const MAX_CLOUD_ZIP_REQUEST_BYTES = 64 * 1024 * 1024;
 const MAX_CLOUD_ZIP_UNPACKED_BYTES = 96 * 1024 * 1024;
-const CLOUD_ZIP_MIME = "application/vnd.zhiye.cloud-backup+zip";
+const REFERENCE_FORMAT = "zhiye-cloud-reference-backup";
+const RESOURCE_PATH = "/api/data-safety/resources/";
+const CONTENT_HASH = /^[a-f0-9]{64}$/u;
 const ASSET_URI = /zhiye:\/\/asset\/([a-f0-9]{64})/gu;
 const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 
@@ -77,6 +80,9 @@ interface ArchiveV7 extends Omit<ArchiveV6, "version"> { version: 7; readingData
 interface ArchiveV8 extends Omit<ArchiveV7, "version"> { version: 8; studyData: StudySnapshot }
 interface ArchiveV9 extends Omit<ArchiveV8, "version"> { version: 9; home: HomeSnapshot }
 type Archive = ArchiveV1 | ArchiveV2 | ArchiveV3 | ArchiveV4 | ArchiveV5 | ArchiveV6 | ArchiveV7 | ArchiveV8 | ArchiveV9;
+type BackupMedia = "complete" | "reference";
+type ResourceKind = "asset" | "paper";
+interface ResourceReference { kind: ResourceKind; hash: string; bytes: number; mime: string; path: string }
 
 function assetHashRefs(markdown: unknown): string[] {
   if (typeof markdown !== "string") return [];
@@ -85,7 +91,7 @@ function assetHashRefs(markdown: unknown): string[] {
   return [...hashes];
 }
 
-async function referencedAssets(db: D1Database, documents: Array<Record<string, unknown>>, images: R2Bucket) {
+async function referencedAssets(documents: Array<Record<string, unknown>>, images: R2Bucket) {
   const hashes = new Set<string>();
   for (const row of documents) {
     for (const hash of assetHashRefs(row.markdown)) hashes.add(hash);
@@ -97,6 +103,56 @@ async function referencedAssets(db: D1Database, documents: Array<Record<string, 
     assets.push({ hash, mime: object.httpMetadata?.contentType ?? "application/octet-stream", bytes: object.size });
   }
   return assets;
+}
+
+function resourceKey(kind: ResourceKind, hash: string) {
+  return kind === "paper" ? `paper/${hash}` : hash;
+}
+
+function mediaReferences(archive: Archive): ResourceReference[] {
+  const assets = (archive as Partial<ArchiveV5>).assets ?? [];
+  const papers = (archive as Partial<ArchiveV6>).paperFiles ?? [];
+  const references: ResourceReference[] = [];
+  const keys = new Set<string>();
+  const add = (kind: ResourceKind, hash: unknown, bytes: unknown, mime: unknown) => {
+    if (typeof hash !== "string" || !CONTENT_HASH.test(hash) || !nonNegativeInteger(bytes) || Number(bytes) > MAX_CLOUD_ZIP_BYTES ||
+      typeof mime !== "string" || !mime || control.test(mime)) {
+      throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup resource metadata is invalid");
+    }
+    const path = `${RESOURCE_PATH}${kind}/${hash}`;
+    if (keys.has(path)) throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup resource is duplicated");
+    keys.add(path);
+    references.push({ kind, hash, bytes: Number(bytes), mime, path });
+  };
+  for (const asset of assets) add("asset", asset.hash, asset.bytes, asset.mime);
+  for (const paper of papers) {
+    if (!record(paper) || paper.mime !== "application/pdf" || paper.r2_key !== resourceKey("paper", paper.hash)) {
+      throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup PDF reference is invalid");
+    }
+    add("paper", paper.hash, paper.bytes, paper.mime);
+  }
+  const paperDocuments = new Set(archive.documents.filter((document) => String(document.source_url).startsWith("zhiye://paper/")).map((document) => document.id));
+  const missingPaper = ((archive as Partial<ArchiveV6>).papers ?? []).some((paper) =>
+    !record(paper) || !paperDocuments.delete(paper.id) || typeof paper.source_hash !== "string" || !keys.has(`${RESOURCE_PATH}paper/${paper.source_hash}`));
+  if (missingPaper || paperDocuments.size || archive.documents.some((document) => assetHashRefs(document.markdown).some((hash) => !keys.has(`${RESOURCE_PATH}asset/${hash}`)))) {
+    throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup is missing required resource references");
+  }
+  return references;
+}
+
+async function verifyReferenceResources(images: R2Bucket, references: ResourceReference[]) {
+  for (const resource of references) {
+    const object = await images.head(resourceKey(resource.kind, resource.hash));
+    if (!object || object.size !== resource.bytes || (object.httpMetadata?.contentType ?? "application/octet-stream") !== resource.mime) {
+      throw new CloudHttpError(409, "BACKUP_RESOURCE_UNAVAILABLE", "A referenced Cloudflare resource is missing or changed");
+    }
+  }
+}
+
+function referenceBytes(archive: Archive, origin: string, resources: ResourceReference[]) {
+  const bytes = encoder.encode(JSON.stringify({ format: REFERENCE_FORMAT, version: 1, origin, archive, resources }));
+  if (bytes.byteLength > MAX_ARCHIVE_BYTES) throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud reference backup exceeds 8 MiB");
+  return bytes;
 }
 
 function changes(result: { meta: { changes?: number } }) {
@@ -111,6 +167,7 @@ async function sha256(bytes: Uint8Array) {
 function backupRecord(row: Record<string, unknown>) {
   return {
     id: String(row.id), directoryName: String(row.objectKey), reason: row.reason,
+    ...(String(row.objectKey).endsWith(CLOUD_REFERENCE_BACKUP_EXTENSION) ? { media: "reference" as const } : {}),
     status: row.status, createdAt: String(row.createdAt), finishedAt: row.verifiedAt ? String(row.verifiedAt) : null,
     verifiedAt: row.verifiedAt ? String(row.verifiedAt) : null, totalBytes: row.totalBytes == null ? null : Number(row.totalBytes),
     schemaVersion: 9, errorCode: row.errorCode ? String(row.errorCode) : null, errorMessage: null,
@@ -120,10 +177,16 @@ function backupRecord(row: Record<string, unknown>) {
 const backupColumns = `id, object_key AS objectKey, reason, status, created_at AS createdAt,
   verified_at AS verifiedAt, total_bytes AS totalBytes, sha256, error_code AS errorCode`;
 
-function parseArchive(bytes: Uint8Array): Archive {
-  let value: unknown;
-  try { value = JSON.parse(new TextDecoder().decode(bytes)); }
+function decodeArchive(bytes: Uint8Array): unknown {
+  try { return JSON.parse(new TextDecoder().decode(bytes)); }
   catch { throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup is not valid JSON"); }
+}
+
+function parseArchive(bytes: Uint8Array): Archive {
+  return parseArchiveValue(decodeArchive(bytes));
+}
+
+function parseArchiveValue(value: unknown): Archive {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup must be an object");
   }
@@ -254,6 +317,23 @@ function parseArchive(bytes: Uint8Array): Archive {
   return result;
 }
 
+function parseReferenceArchive(value: Record<string, unknown>, origin: string) {
+  if (!exact(value, ["format", "version", "origin", "archive", "resources"]) || value.version !== 1 || !Array.isArray(value.resources)) {
+    throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud reference backup schema is invalid");
+  }
+  if (value.origin !== origin) {
+    throw new CloudHttpError(409, "BACKUP_REFERENCE_ORIGIN_MISMATCH", "Import the reference backup on its original Cloudflare site");
+  }
+  const archive = parseArchiveValue(value.archive);
+  const references = mediaReferences(archive);
+  const declared = value.resources as unknown[];
+  if (declared.length !== references.length || !references.every((resource, index) => {
+    const entry = declared[index];
+    return record(entry) && exact(entry, Object.keys(resource)) && Object.entries(resource).every(([key, expected]) => entry[key] === expected);
+  })) throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud reference backup links do not match its manifest");
+  return { archive, references };
+}
+
 function exact(row: Record<string, unknown>, fields: string[]) {
   return Object.keys(row).length === fields.length && fields.every((name) => Object.hasOwn(row, name));
 }
@@ -360,13 +440,17 @@ async function snapshot(db: D1Database, images: R2Bucket): Promise<Archive> {
     throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup exceeds 32 records");
   }
   if ((count?.studyCount ?? 0) > STUDY_SNAPSHOT_MAX_RECORDS || (count?.studyBytes ?? 0) > STUDY_SNAPSHOT_MAX_BYTES) throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup research data exceeds its budget");
-  const [folders, documents, derived, settings, annotations, connections, ...studyRows] = await db.batch([
+  const [folders, documents, derived, settings, annotations, connections, papers, paperExtractions, paperPages, paperFiles, ...studyRows] = await db.batch([
     db.prepare("SELECT * FROM cloud_folders ORDER BY created_at"),
     db.prepare("SELECT id, source_url, final_url, canonical_url, title, author, published_at, markdown, status, source_note, revision, created_at, updated_at, folder_id, deleted_at, favorite FROM cloud_documents ORDER BY created_at"),
     db.prepare("SELECT * FROM cloud_derived_results ORDER BY created_at"),
     db.prepare("SELECT value, revision FROM app_settings WHERE key = 'llm_settings'"),
     db.prepare(`SELECT ${annotationColumns} FROM reading_annotations ORDER BY id`),
     db.prepare(`SELECT ${connectionColumns} FROM document_connections ORDER BY id`),
+    db.prepare("SELECT * FROM cloud_papers ORDER BY created_at"),
+    db.prepare("SELECT * FROM cloud_paper_extractions ORDER BY created_at"),
+    db.prepare("SELECT * FROM cloud_paper_pages ORDER BY paper_id, page_number"),
+    db.prepare("SELECT hash, mime, bytes, r2_key FROM cloud_paper_files ORDER BY hash"),
     ...STUDY_TABLES.map(({ name, columns }) => db.prepare(`SELECT ${columns.join(",")} FROM ${name} LIMIT ${STUDY_SNAPSHOT_MAX_RECORDS + 1}`)),
     db.prepare(`SELECT ${connectionEvidenceColumns} FROM reading_connection_evidence LIMIT ${STUDY_SNAPSHOT_MAX_RECORDS + 1}`),
   ]);
@@ -380,8 +464,7 @@ async function snapshot(db: D1Database, images: R2Bucket): Promise<Archive> {
     llmSettings: settings.results[0] as { value: string; revision: number } | undefined ?? null,
   };
   const home = await captureHomeSnapshot(async(sql,values)=>(await db.prepare(sql).bind(...values).all<Record<string,unknown>>()).results,base.documents.map(d=>String(d.id)));
-  const assets = await referencedAssets(db, [...base.documents,...home.covers.map(c=>({markdown:`zhiye://asset/${c.hash}`}))], images);
-  const papers = await db.prepare("SELECT * FROM cloud_papers ORDER BY created_at").all<Record<string, unknown>>();
+  const assets = await referencedAssets([...base.documents,...home.covers.map(c=>({markdown:`zhiye://asset/${c.hash}`}))], images);
   const readingData = { annotations: (annotations.results as Record<string, unknown>[]).map(annotationFromRow), connections: (connections.results as Record<string, unknown>[]).map(connectionFromRow) };
   let studyData = emptyStudySnapshot();
   for (const [index, spec] of STUDY_TABLES.entries()) studyData.tables[spec.name] = studyRows[index]!.results as Record<string, unknown>[];
@@ -393,45 +476,55 @@ async function snapshot(db: D1Database, images: R2Bucket): Promise<Archive> {
   if (!papers.results.length) return attachStudy(hasReading
     ? { ...base, version: 7, assets, papers: [], paperExtractions: [], paperPages: [], paperFiles: [], readingData }
     : { ...base, version: 5, assets });
-  const paperExtractions = await db.prepare("SELECT * FROM cloud_paper_extractions ORDER BY created_at").all<Record<string, unknown>>();
-  const paperPages = await db.prepare("SELECT * FROM cloud_paper_pages ORDER BY paper_id, page_number").all<Record<string, unknown>>();
-  const paperFiles = await db.prepare("SELECT hash, mime, bytes, r2_key FROM cloud_paper_files ORDER BY hash").all<Record<string, unknown>>();
   const paperArchive: ArchiveV6 = {
     ...base,
     version: 6,
     assets,
-    papers: papers.results,
-    paperExtractions: paperExtractions.results,
-    paperPages: paperPages.results,
+    papers: papers.results as ArchiveV6["papers"],
+    paperExtractions: paperExtractions.results as ArchiveV6["paperExtractions"],
+    paperPages: paperPages.results as ArchiveV6["paperPages"],
     paperFiles: paperFiles.results as ArchiveV6["paperFiles"],
   };
   return attachStudy(hasReading ? { ...paperArchive, version: 7, readingData } : paperArchive);
 }
 
-async function createBackup(db: D1Database, bucket: R2Bucket, images: R2Bucket, reason: "manual" | "pre-restore" = "manual") {
-  const id = crypto.randomUUID();
-  const createdAt = new Date().toISOString();
-  const archive = await snapshot(db, images);
-  const bytes = encoder.encode(JSON.stringify(archive));
-  const exportedBytes = encoder.encode(JSON.stringify({ ...archive, documents: uniqueDocumentSources(archive.documents) }));
+function ensureCompleteBackupBudget(archive: Archive, manifestBytes: number) {
   const assets = (archive as Partial<ArchiveV5>).assets ?? [];
   const papers = (archive as Partial<ArchiveV6>).paperFiles ?? [];
-  const payloadBytes = exportedBytes.byteLength + [...assets, ...papers].reduce((sum, file) => sum + file.bytes, 0);
+  const payloadBytes = manifestBytes + [...assets, ...papers].reduce((sum, file) => sum + file.bytes, 0);
   // Stored ZIP entries use bounded hash filenames; allow 512 bytes per entry for all headers.
   const zipBytes = payloadBytes + (1 + assets.length + papers.length) * 512 + 64;
-  if (exportedBytes.byteLength > MAX_ARCHIVE_BYTES || zipBytes > MAX_CLOUD_ZIP_REQUEST_BYTES || payloadBytes > MAX_CLOUD_ZIP_UNPACKED_BYTES) {
+  if (manifestBytes > MAX_ARCHIVE_BYTES || zipBytes > MAX_CLOUD_ZIP_REQUEST_BYTES || payloadBytes > MAX_CLOUD_ZIP_UNPACKED_BYTES) {
     throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup media exceeds the restorable archive budget");
   }
+}
+
+async function storeBackup(db: D1Database, bucket: R2Bucket, bytes: Uint8Array, media: BackupMedia, reason: "manual" | "pre-restore" = "manual") {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
   if (bytes.byteLength > MAX_ARCHIVE_BYTES) throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup exceeds 8 MiB");
   const hash = await sha256(bytes);
-  const objectKey = `backups/${id}.zhiye-cloud-backup`;
-  await bucket.put(objectKey, bytes, { httpMetadata: { contentType: "application/vnd.zhiye.cloud-backup+json" }, customMetadata: { sha256: hash } });
+  const objectKey = `backups/${id}${media === "reference" ? CLOUD_REFERENCE_BACKUP_EXTENSION : ".zhiye-cloud-backup"}`;
+  await bucket.put(objectKey, bytes, { httpMetadata: { contentType: media === "reference" ? CLOUD_REFERENCE_BACKUP_MIME : "application/vnd.zhiye.cloud-backup+json" }, customMetadata: { sha256: hash } });
   await db.prepare(`INSERT INTO cloud_backups(id, object_key, reason, status, created_at, verified_at, total_bytes, sha256, error_code)
     VALUES (?, ?, ?, 'verified', ?, ?, ?, ?, NULL)`).bind(id, objectKey, reason, createdAt, createdAt, bytes.byteLength, hash).run();
   return backupRecord({ id, objectKey, reason, status: "verified", createdAt, verifiedAt: createdAt, totalBytes: bytes.byteLength, sha256: hash, errorCode: null });
 }
 
-async function archiveBytes(db: D1Database, bucket: R2Bucket, id: string) {
+async function createBackup(db: D1Database, bucket: R2Bucket, images: R2Bucket, media: BackupMedia, origin: string, reason: "manual" | "pre-restore" = "manual") {
+  const archive = await snapshot(db, images);
+  if (media === "reference") {
+    const references = mediaReferences(parseArchiveValue(archive));
+    const bytes = referenceBytes(archive, origin, references);
+    // Snapshot assembly already checks all image and video objects.
+    await verifyReferenceResources(images, references.filter(({ kind }) => kind === "paper"));
+    return storeBackup(db, bucket, bytes, media, reason);
+  }
+  ensureCompleteBackupBudget(archive, encoder.encode(JSON.stringify({ ...archive, documents: uniqueDocumentSources(archive.documents) })).byteLength);
+  return storeBackup(db, bucket, encoder.encode(JSON.stringify(archive)), media, reason);
+}
+
+async function archiveBytes(db: D1Database, bucket: R2Bucket, id: string, origin: string) {
   const row = await db.prepare(`SELECT ${backupColumns} FROM cloud_backups WHERE id = ?`).bind(id).first<Record<string, unknown>>();
   if (!row) throw new CloudHttpError(404, "BACKUP_NOT_FOUND", "Cloud backup not found");
   const object = await bucket.get(String(row.objectKey));
@@ -439,8 +532,24 @@ async function archiveBytes(db: D1Database, bucket: R2Bucket, id: string) {
   if (object.size > MAX_ARCHIVE_BYTES) throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup exceeds 8 MiB");
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (await sha256(bytes) !== row.sha256) throw new CloudHttpError(409, "BACKUP_HASH_MISMATCH", "Cloud backup hash does not match");
-  parseArchive(bytes);
-  return { row, object, bytes };
+  const reference = String(row.objectKey).endsWith(CLOUD_REFERENCE_BACKUP_EXTENSION);
+  if (reference) {
+    const value = decodeArchive(bytes);
+    if (!record(value) || value.format !== REFERENCE_FORMAT) throw new CloudHttpError(409, "INVALID_BACKUP_ARCHIVE", "Cloud reference backup is invalid");
+    const { archive, references } = parseReferenceArchive(value, origin);
+    return { row, object, archive, reference: true, references, bytes };
+  }
+  return { row, object, archive: parseArchive(bytes), reference: false, references: [], bytes };
+}
+
+function referenceResponse(bytes: Uint8Array<ArrayBuffer>, name: string) {
+  return new Response(bytes, {
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": CLOUD_REFERENCE_BACKUP_MIME,
+      "Content-Disposition": `attachment; filename="${name}${CLOUD_REFERENCE_BACKUP_EXTENSION}"`,
+    },
+  });
 }
 
 function field(row: Record<string, unknown>, name: string) {
@@ -702,6 +811,29 @@ export async function handleBackupApi(
   expectedEpoch?: string,
 ): Promise<BackupReply | Response | null> {
   if (!url.pathname.startsWith("/api/data-safety")) return null;
+  if (url.pathname === "/api/data-safety/pull" && request.method === "GET") {
+    const archive = parseArchiveValue(await snapshot(db, images));
+    const resources = mediaReferences(archive);
+    await verifyReferenceResources(images, resources.filter(({ kind }) => kind === "paper"));
+    const bytes = referenceBytes(archive, url.origin, resources);
+    const current = await db.prepare("SELECT value FROM app_settings WHERE key = 'data_epoch'").first<{ value: string }>();
+    if (current?.value !== expectedEpoch) throw new CloudHttpError(409, "STALE_DATA_EPOCH", "Cloud data changed during pull; retry");
+    return referenceResponse(bytes, "zhiye-cloud-current");
+  }
+  if (url.pathname.startsWith(RESOURCE_PATH) && request.method === "GET") {
+    const [kind, hash, ...extra] = url.pathname.slice(RESOURCE_PATH.length).split("/");
+    if ((kind !== "asset" && kind !== "paper") || !hash || !CONTENT_HASH.test(hash) || extra.length) {
+      throw new CloudHttpError(404, "NOT_FOUND", "Cloud backup resource not found");
+    }
+    const object = await images.get(resourceKey(kind, hash));
+    if (!object) throw new CloudHttpError(404, "BACKUP_RESOURCE_UNAVAILABLE", "Cloud backup resource not found");
+    return new Response(object.body, { headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${hash}${kind === "paper" ? ".pdf" : ""}"`,
+      "Content-Length": String(object.size),
+    } });
+  }
   if (url.pathname === "/api/data-safety" && request.method === "GET") {
     const rows = await db.prepare(`SELECT ${backupColumns} FROM cloud_backups ORDER BY created_at DESC`).all<Record<string, unknown>>();
     const backups = rows.results.map(backupRecord);
@@ -713,16 +845,16 @@ export async function handleBackupApi(
   }
   if (url.pathname === "/api/data-safety/backups" && request.method === "POST") {
     const body = await request.json().catch(() => null) as unknown;
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length) throw new CloudHttpError(400, "INVALID_BACKUP_REQUEST", "Backup creation accepts an empty JSON object");
-    return { status: 201, body: await createBackup(db, bucket, images) };
+    if (!record(body) || (!exact(body, []) && !(exact(body, ["media"]) && body.media === "reference"))) {
+      throw new CloudHttpError(400, "INVALID_BACKUP_REQUEST", "Backup creation accepts an empty object or reference media mode");
+    }
+    return { status: 201, body: await createBackup(db, bucket, images, body.media === "reference" ? "reference" : "complete", url.origin) };
   }
   if (url.pathname === "/api/data-safety/backups/import" && request.method === "POST") {
     const contentType = (request.headers.get("Content-Type") || "").split(";", 1)[0]?.trim().toLowerCase();
-    const zipRequested = contentType === CLOUD_ZIP_MIME;
+    const zipRequested = contentType === CLOUD_BACKUP_ZIP_MIME;
     const bytes = await requestBytes(request, zipRequested ? MAX_CLOUD_ZIP_REQUEST_BYTES : MAX_ARCHIVE_BYTES);
     const isZip = zipRequested || (bytes[0] === 0x50 && bytes[1] === 0x4b);
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
     if (isZip) {
       const { archive, assetBytes, paperBytes } = parseCloudZip(bytes);
       for (const [hash, value] of assetBytes) {
@@ -743,28 +875,32 @@ export async function handleBackupApi(
       }
       // The ledger holds the manifest snapshot; the ZIP is the export artifact.
       const manifestBytes = encoder.encode(JSON.stringify(archive));
-      const hash = await sha256(manifestBytes);
-      const objectKey = `backups/${id}.zhiye-cloud-backup`;
-      await bucket.put(objectKey, manifestBytes, { httpMetadata: { contentType: "application/vnd.zhiye.cloud-backup+json" }, customMetadata: { sha256: hash } });
-      await db.prepare(`INSERT INTO cloud_backups(id, object_key, reason, status, created_at, verified_at, total_bytes, sha256, error_code)
-        VALUES (?, ?, 'manual', 'verified', ?, ?, ?, ?, NULL)`).bind(id, objectKey, createdAt, createdAt, manifestBytes.byteLength, hash).run();
-      return { status: 201, body: backupRecord({ id, objectKey, reason: "manual", status: "verified", createdAt, verifiedAt: createdAt, totalBytes: manifestBytes.byteLength, sha256: hash, errorCode: null }) };
+      return { status: 201, body: await storeBackup(db, bucket, manifestBytes, "complete") };
     }
-    const archive = parseArchive(bytes);
+    const value = decodeArchive(bytes);
+    if (record(value) && value.format === REFERENCE_FORMAT) {
+      const { archive, references } = parseReferenceArchive(value, url.origin);
+      await verifyReferenceResources(images, references);
+      await verifyHomeCoverFiles(archive, images);
+      return { status: 201, body: await storeBackup(db, bucket, bytes, "reference") };
+    }
+    const archive = parseArchiveValue(value);
     if (archive.version === 9 && archive.home.covers.length) throw new CloudHttpError(400,"INVALID_BACKUP_ARCHIVE","含封面的备份必须导入包含图片的 ZIP 文件。");
-    const hash = await sha256(bytes);
-    const objectKey = `backups/${id}.zhiye-cloud-backup`;
-    await bucket.put(objectKey, bytes, { httpMetadata: { contentType: "application/vnd.zhiye.cloud-backup+json" }, customMetadata: { sha256: hash } });
-    await db.prepare(`INSERT INTO cloud_backups(id, object_key, reason, status, created_at, verified_at, total_bytes, sha256, error_code)
-      VALUES (?, ?, 'manual', 'verified', ?, ?, ?, ?, NULL)`).bind(id, objectKey, createdAt, createdAt, bytes.byteLength, hash).run();
-    return { status: 201, body: backupRecord({ id, objectKey, reason: "manual", status: "verified", createdAt, verifiedAt: createdAt, totalBytes: bytes.byteLength, sha256: hash, errorCode: null }) };
+    return { status: 201, body: await storeBackup(db, bucket, bytes, "complete") };
   }
   const match = /^\/api\/data-safety\/backups\/([^/]+)(?:\/(verify|restore|export\.zhiye-backup))?$/u.exec(url.pathname);
   if (!match) return null;
   const id = decodeURIComponent(match[1]);
   if (match[2] === "export.zhiye-backup" && request.method === "GET") {
-    const { object, bytes } = await archiveBytes(db, bucket, id);
-    const archive = parseArchive(bytes);
+    const { object, archive, reference, references, bytes } = await archiveBytes(db, bucket, id, url.origin);
+    const media = url.searchParams.get("media") ?? (reference ? "reference" : "complete");
+    if (media === "reference") {
+      const resources = reference ? references : mediaReferences(archive);
+      await verifyReferenceResources(images, resources);
+      return referenceResponse(reference ? bytes : referenceBytes(archive, url.origin, resources), `zhiye-cloud-${id}`);
+    }
+    if (media !== "complete") throw new CloudHttpError(400, "INVALID_BACKUP_REQUEST", "Unknown backup media mode");
+    if (reference) ensureCompleteBackupBudget(archive, encoder.encode(JSON.stringify({ ...archive, documents: uniqueDocumentSources(archive.documents) })).byteLength);
     // Pre-flight every referenced asset so a missing image fails cleanly with a
     // 409 instead of mid-stream, which would otherwise surface as a truncated 200.
     for (const asset of (archive as ArchiveV5).assets ?? []) {
@@ -779,7 +915,7 @@ export async function handleBackupApi(
       headers: {
         "Cache-Control": "no-store",
         "Content-Disposition": `attachment; filename="zhiye-cloud-${id}.zhiye-cloud-backup"`,
-        "Content-Type": CLOUD_ZIP_MIME,
+        "Content-Type": CLOUD_BACKUP_ZIP_MIME,
         "ETag": object.httpEtag,
       },
     });
@@ -787,7 +923,8 @@ export async function handleBackupApi(
   if (match[2] === "verify" && request.method === "POST") {
     const body = await request.json().catch(() => null) as unknown;
     if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length) throw new CloudHttpError(400, "INVALID_BACKUP_REQUEST", "Backup verification accepts an empty JSON object");
-    const { row } = await archiveBytes(db, bucket, id);
+    const { row, references } = await archiveBytes(db, bucket, id, url.origin);
+    await verifyReferenceResources(images, references);
     const verifiedAt = new Date().toISOString();
     await db.prepare("UPDATE cloud_backups SET status = 'verified', verified_at = ?, error_code = NULL WHERE id = ?").bind(verifiedAt, id).run();
     return { body: backupRecord({ ...row, status: "verified", verifiedAt, errorCode: null }) };
@@ -807,13 +944,14 @@ export async function handleBackupApi(
     if (!body || Object.keys(body).some((name) => name !== "allowQuarantine") || (body.allowQuarantine !== undefined && typeof body.allowQuarantine !== "boolean")) {
       throw new CloudHttpError(400, "INVALID_BACKUP_REQUEST", "Backup restore request is invalid");
     }
-    const { bytes } = await archiveBytes(db, bucket, id);
-    const archive = parseArchive(bytes);
+    const { archive, reference, references } = await archiveBytes(db, bucket, id, url.origin);
     if (!expectedEpoch) throw new CloudHttpError(409, "STALE_DATA_EPOCH", "Cloud restore requires the current data epoch");
+    await verifyReferenceResources(images, references);
     await verifyHomeCoverFiles(archive, images);
     const reservation = await reserveRestore(db, expectedEpoch);
     try {
-      const preRestore = await createBackup(db, bucket, images, "pre-restore");
+      const preRestore = await createBackup(db, bucket, images, reference ? "reference" : "complete", url.origin, "pre-restore");
+      await verifyReferenceResources(images, references);
       const finalEpoch = `cloud-${crypto.randomUUID()}`;
       await restoreArchive(db, archive, reservation, finalEpoch);
       return {
