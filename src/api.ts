@@ -161,8 +161,9 @@ async function requestResponse(path: string, init: RequestInit = {}, replaceData
       // Non-JSON failures still surface with a useful HTTP fallback.
     }
     const code = payload?.error?.code || "REQUEST_FAILED";
+    const messageCode = cloudRuntime && code === "BACKUP_ARCHIVE_TOO_LARGE" ? "CLOUD_BACKUP_ARCHIVE_TOO_LARGE" : code;
     throw dataScopeFailure(new ApiRequestError(
-      userErrorMessage(code, response.status),
+      userErrorMessage(messageCode, response.status),
       response.status,
       code,
       payload?.error?.document,
