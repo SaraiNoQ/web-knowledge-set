@@ -458,6 +458,14 @@ test("LLM API requires preview confirmation, reuses results, cancels, and disabl
     const settings = (await settingsResponse.json()) as LlmSettings;
     assert.equal(settings.apiKeyConfigured, false);
 
+    const retiredPreview = await fetch(`${base}/api/documents/${created.id}/derived-preview`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ type: "summary", revision: updated.document.revision, customPrompt: "zhiye:textfold:v2" }),
+    });
+    assert.equal(retiredPreview.status, 400);
+    assert.equal((await retiredPreview.json()).error.code, "INVALID_CUSTOM_PROMPT");
+
     const previewResponse = await fetch(`${base}/api/documents/${created.id}/derived-preview`, {
       method: "POST",
       headers,
