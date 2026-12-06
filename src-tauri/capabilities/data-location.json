@@ -7,5 +7,5 @@
   "remote": {
     "urls": ["http://127.0.0.1:*"]
   },
-  "permissions": ["allow-choose-data-directory", "allow-get-data-directory", "allow-change-data-directory", "allow-cancel-staged-data-directory-change", "core:window:allow-close"]
+  "permissions": ["allow-choose-data-directory", "allow-get-data-directory", "allow-change-data-directory", "allow-cancel-staged-data-directory-change", "allow-cloud-login", "core:window:allow-close"]
 }

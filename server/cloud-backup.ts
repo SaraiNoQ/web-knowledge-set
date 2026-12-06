@@ -1,16 +1,20 @@
 import { parseHomeSnapshot, homeRestoreStatements, emptyHomeSnapshot, validateCover, type HomeSnapshot } from "../shared/home.js";
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { StatementSync } from "node:sqlite";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { unzipSync } from "fflate";
+import { CLOUD_REFERENCE_BACKUP_MIME } from "../shared/cloud-backup-format.js";
 
 import { BackupError, createBackup, type VerifiedBackup } from "./backup.js";
 import { parseReadingSnapshot, insertAnnotationSql, annotationValues, insertConnectionSql, connectionValues, type ReadingSnapshot } from "../shared/reading-snapshot.js";
 import { emptyStudySnapshot, parseStudySnapshot, studyRestoreStatements, type StudySnapshot } from "../shared/study-snapshot.js";
 import { restoreLocalStudyTags } from "./study-portable.js";
 import { CURRENT_SCHEMA_VERSION, KnowledgeDatabase, derivedTargetLanguage } from "./db.js";
+import { detectImageMime } from "./assets.js";
 import type { BackupRecord, DerivedResultType } from "../shared/types.js";
 import { TRANSLATION_LANGUAGES } from "../shared/types.js";
 
@@ -31,6 +35,9 @@ import { TRANSLATION_LANGUAGES } from "../shared/types.js";
 
 const FORMAT = "zhiye-cloud-backup";
 const MAX_CLOUD_ARCHIVE_BYTES = 8 * 1024 * 1024;
+const CLOUD_ORIGIN = "https://zhiye.sarainoq.cn";
+const CLOUD_SESSION = /^CF_Authorization=[A-Za-z0-9_.~-]+(?:; CF_Binding=[A-Za-z0-9_.~=%+-]+)?$/u;
+const PULL_ASSET_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "video/mp4"]);
 const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 const safeIdentifier = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,199}$/u;
 const sha256Re = /^[a-f0-9]{64}$/u;
@@ -93,7 +100,13 @@ interface CloudDerivedAsset {
 }
 
 interface CloudArchive {
-  version: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  paperData?: {
+    files: CloudDerivedAsset[];
+    papers: Record<string, unknown>[];
+    extractions: Record<string, unknown>[];
+    pages: Record<string, unknown>[];
+  };
   home: HomeSnapshot;
   readingData: ReadingSnapshot;
   studyData: StudySnapshot;
@@ -129,18 +142,18 @@ function nonNegativeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) >= 0;
 }
 
-function safeUrl(value: unknown) {
+function safeUrl(value: unknown, paper = false) {
   if (typeof value !== "string" || value.length > 8_192) return false;
   try {
     const url = new URL(value);
     return ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) ||
-      (url.protocol === "zhiye:" && url.hostname === "article" && /^\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(url.pathname));
+      (url.protocol === "zhiye:" && (url.hostname === "article" || paper && url.hostname === "paper") && /^\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(url.pathname));
   } catch {
     return false;
   }
 }
 
-function parseCloudArchive(bytes: Uint8Array): CloudArchive {
+function parseCloudArchive(bytes: Uint8Array, pull = false): CloudArchive {
   if (bytes.byteLength > MAX_CLOUD_ARCHIVE_BYTES) {
     fail("BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup exceeds 8 MiB");
   }
@@ -152,12 +165,12 @@ function parseCloudArchive(bytes: Uint8Array): CloudArchive {
   }
   if (!record(value)) fail("INVALID_BACKUP_ARCHIVE", "Cloud backup must be an object");
   const version = value.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 7 && version !== 8 && version !== 9) {
+  if (typeof version !== "number" || ![1, 2, 3, 4, 5, 7, 8, 9, ...(pull ? [6] : [])].includes(version)) {
     fail("UNSUPPORTED_FORMAT", "Unsupported cloud backup format version");
   }
   if (value.format !== FORMAT) fail("INVALID_BACKUP_ARCHIVE", "Cloud backup format is unknown");
   if (version !== 8 && version !== 9 && Object.hasOwn(value, "studyData")) fail("INVALID_BACKUP_ARCHIVE", "Research data requires cloud backup v8");
-  if ((version === 7 || version === 8 || version === 9) && ["papers", "paperExtractions", "paperPages", "paperFiles"].some((key) => !Array.isArray(value[key]) || value[key].length)) {
+  if (!pull && (version === 7 || version === 8 || version === 9) && ["papers", "paperExtractions", "paperPages", "paperFiles"].some((key) => !Array.isArray(value[key]) || value[key].length)) {
     fail("UNSUPPORTED_FORMAT", "Cloud paper archives cannot yet be converted to desktop backups");
   }
   if (!timestamp(value.createdAt)) fail("INVALID_BACKUP_ARCHIVE", "Cloud backup createdAt is invalid");
@@ -193,7 +206,7 @@ function parseCloudArchive(bytes: Uint8Array): CloudArchive {
     const folderId = version === 1 ? null : entry.folder_id ?? null;
     const deletedAt = version >= 3 ? (entry.deleted_at ?? null) : null;
     const favorite = version >= 4 ? (entry.favorite ?? 0) : 0;
-    if (!identifier(id) || documentIds.has(id) || typeof sourceUrl !== "string" || !safeUrl(sourceUrl) ||
+    if (!identifier(id) || documentIds.has(id) || typeof sourceUrl !== "string" || !safeUrl(sourceUrl, pull) ||
       typeof title !== "string" || !title.trim() || title.length > 1_000 ||
       typeof markdown !== "string" || typeof entry.source_note !== "string" || entry.source_note.length > 50_000 ||
       control.test(title) || control.test(markdown) || control.test(entry.source_note) ||
@@ -300,6 +313,7 @@ function parseCloudArchive(bytes: Uint8Array): CloudArchive {
     for (const cover of home.covers) if (!assets.some(a=>a.hash===cover.hash&&a.mime===cover.mime&&a.bytes===cover.bytes)) fail("INVALID_BACKUP_ARCHIVE","Cloud backup cover asset is missing");
   } else if (Object.hasOwn(value,"home")) fail("INVALID_BACKUP_ARCHIVE","Home data requires cloud backup v9");
   return {
+    paperData: pull ? parsePulledPapers(value, parsedDocuments) : undefined,
     home,
     readingData,
     studyData,
@@ -332,6 +346,66 @@ function parseLlmSettingsValue(value: string): boolean {
     typeof local.trusted === "boolean";
 }
 
+function parsePulledPapers(archive: Record<string, unknown>, documents: CloudDocument[]): CloudArchive["paperData"] {
+  const expected = new Set(documents.filter(({ sourceUrl }) => new URL(sourceUrl).hostname === "paper" && sourceUrl.toLowerCase().startsWith("zhiye:")).map(({ id }) => id));
+  const rows = (name: string) => {
+    const value = archive[name];
+    if (value === undefined && archive.version === 5) return [];
+    if (!Array.isArray(value) || !value.every(record)) fail("INVALID_BACKUP_ARCHIVE", "Cloud paper data is invalid");
+    return value;
+  };
+  const hashes = new Set<string>();
+  const files = rows("paperFiles").map(({ hash, mime, bytes, r2_key }) => {
+    if (typeof hash !== "string" || !sha256Re.test(hash) || hashes.has(hash) || mime !== "application/pdf" ||
+      !positiveInteger(bytes) || Number(bytes) > 50 * 1024 * 1024 || r2_key !== `paper/${hash}`) {
+      fail("INVALID_BACKUP_ARCHIVE", "Cloud paper file reference is invalid");
+    }
+    hashes.add(hash);
+    return { hash, mime, bytes: Number(bytes) };
+  });
+  const papers = rows("papers");
+  const sourceByPaper = new Map<unknown, unknown>();
+  for (const paper of papers) {
+    if (typeof paper.id !== "string" || !expected.delete(paper.id) || typeof paper.source_hash !== "string" || !hashes.has(paper.source_hash)) {
+      fail("INVALID_BACKUP_ARCHIVE", "Cloud paper is missing its document or PDF");
+    }
+    sourceByPaper.set(paper.id, paper.source_hash);
+  }
+  if (expected.size) fail("INVALID_BACKUP_ARCHIVE", "Cloud backup is missing paper records");
+  const extractions = rows("paperExtractions");
+  const paperByExtraction = new Map<unknown, unknown>();
+  for (const extraction of extractions) {
+    if (!identifier(extraction.id) || paperByExtraction.has(extraction.id) || !sourceByPaper.has(extraction.paper_id) ||
+      extraction.source_hash !== sourceByPaper.get(extraction.paper_id)) fail("INVALID_BACKUP_ARCHIVE", "Cloud paper extraction is invalid");
+    paperByExtraction.set(extraction.id, extraction.paper_id);
+  }
+  const pages = rows("paperPages");
+  if (papers.some((paper) => paper.extraction_id != null && paperByExtraction.get(paper.extraction_id) !== paper.id) ||
+    pages.some((page) => !paperByExtraction.has(page.extraction_id) || paperByExtraction.get(page.extraction_id) !== page.paper_id)) {
+    fail("INVALID_BACKUP_ARCHIVE", "Cloud backup contains an invalid paper page relationship");
+  }
+  return { files, papers, extractions, pages };
+}
+
+function ingestPulledPapers(database: KnowledgeDatabase, data: NonNullable<CloudArchive["paperData"]>) {
+  const createdAt = new Date().toISOString();
+  const file = database.sql.prepare("INSERT INTO paper_files(hash, mime, bytes, created_at) VALUES (?, ?, ?, ?)");
+  for (const { hash, mime, bytes } of data.files) file.run(hash, mime, bytes, createdAt);
+  const insert = (table: string, columns: string[], rows: Record<string, unknown>[]) => {
+    const statement = database.sql.prepare(`INSERT INTO ${table}(${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`);
+    for (const row of rows) statement.run(...columns.map((column) => {
+      const value = row[column] ?? null;
+      if (value !== null && typeof value !== "string" && !(typeof value === "number" && Number.isSafeInteger(value))) {
+        fail("INVALID_BACKUP_ARCHIVE", "Cloud paper contains invalid column data");
+      }
+      return value as string | number | null;
+    }));
+  };
+  insert("papers", ["id", "source_kind", "source_url", "original_file_name", "source_hash", "page_count", "status", "extraction_id", "created_at", "updated_at"], data.papers);
+  insert("paper_extractions", ["id", "paper_id", "status", "content_mode", "model", "endpoint_id", "prompt_version", "source_hash", "page_count", "completed_pages", "error_code", "error_message", "created_at", "finished_at"], data.extractions);
+  insert("paper_pages", ["paper_id", "extraction_id", "page_number", "original_json", "translation_json", "revision", "created_at", "updated_at"], data.pages);
+}
+
 function ingest(database: KnowledgeDatabase, archive: CloudArchive) {
   const sql = database.sql;
   const timestamp = new Date().toISOString();
@@ -346,12 +420,13 @@ function ingest(database: KnowledgeDatabase, archive: CloudArchive) {
 
     const insertDocument = sql.prepare(
       `INSERT INTO documents(
-         id, source_url, final_url, canonical_url, title, author, published_at, markdown, status,
+         id, kind, source_url, final_url, canonical_url, title, author, published_at, markdown, status,
          title_edited, markdown_edited, author_edited, published_at_edited, favorite, archived_at,
          source_note, folder_id, revision, deleted_at, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', 1, 1, 1, 1, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 1, 1, 1, 1, ?, NULL, ?, ?, ?, ?, ?, ?)`,
     );
     const sourceUrls = new Set<string>();
+    const paperIds = new Set(archive.paperData?.papers.map(({ id }) => id));
     for (const document of archive.documents) {
       let sourceUrl = document.sourceUrl;
       if (sourceUrls.has(sourceUrl)) {
@@ -367,12 +442,13 @@ function ingest(database: KnowledgeDatabase, archive: CloudArchive) {
       }
       sourceUrls.add(sourceUrl);
       insertDocument.run(
-        document.id, sourceUrl, document.finalUrl, document.canonicalUrl, document.title,
+        document.id, paperIds.has(document.id) ? "paper" : "article", sourceUrl, document.finalUrl, document.canonicalUrl, document.title,
         document.author, document.publishedAt, document.markdown, document.favorite ? 1 : 0,
         document.sourceNote, document.folderId, document.revision, document.deletedAt,
         document.createdAt, document.updatedAt,
       );
     }
+    if (archive.paperData) ingestPulledPapers(database, archive.paperData);
 
     const insertDerived = sql.prepare(
       `INSERT OR IGNORE INTO derived_results(
@@ -447,7 +523,7 @@ function ingestDerivedResult(
   );
 }
 
-function ingestAssets(database: KnowledgeDatabase, archive: CloudArchive, assetBytes: Map<string, Uint8Array>) {
+function ingestAssets(database: KnowledgeDatabase, archive: CloudArchive, assetBytes?: Map<string, Uint8Array>) {
   if (!archive.assets.length) return;
   const timestamp = new Date().toISOString();
   if (!existsSync(database.assetsDir)) mkdirSync(database.assetsDir, { recursive: true, mode: 0o700 });
@@ -461,11 +537,11 @@ function ingestAssets(database: KnowledgeDatabase, archive: CloudArchive, assetB
        status = 'ready', asset_hash = ?, error_code = NULL, error_message = NULL, updated_at = excluded.updated_at`,
   );
   for (const asset of archive.assets) {
-    const bytes = assetBytes.get(asset.hash);
-    if (!bytes || bytes.byteLength !== asset.bytes) {
-      fail("INVALID_BACKUP_ARCHIVE", "Cloud backup asset bytes are missing");
+    if (assetBytes) {
+      const bytes = assetBytes.get(asset.hash);
+      if (!bytes || bytes.byteLength !== asset.bytes) fail("INVALID_BACKUP_ARCHIVE", "Cloud backup asset bytes are missing");
+      writeFileSync(database.assetFilePath(asset.hash), bytes, { mode: 0o600, flag: "wx" });
     }
-    writeFileSync(database.assetFilePath(asset.hash), bytes, { mode: 0o600, flag: "wx" });
     insertAsset.run(asset.hash, asset.mime, asset.bytes, timestamp);
     for (const document of archive.documents) {
       const uri = `zhiye://asset/${asset.hash}`;
@@ -609,4 +685,131 @@ function verifiedRecord(backup: VerifiedBackup): BackupRecord {
     errorCode: null,
     errorMessage: null,
   };
+}
+
+export async function pullCloudBackup(
+  db: KnowledgeDatabase,
+  backupRoot: string,
+  session: string,
+  signal: AbortSignal,
+  fetcher: typeof fetch = fetch,
+): Promise<BackupRecord> {
+  if (session.length > 12_000 || !CLOUD_SESSION.test(session)) fail("CLOUD_PULL_AUTH_REQUIRED", "Invalid cloud session");
+  const get = async (path: string) => {
+    let response: Response;
+    try {
+      response = await fetcher(`${CLOUD_ORIGIN}${path}`, {
+        headers: { Cookie: session }, redirect: "manual", signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+      });
+    } catch {
+      if (signal.aborted) fail("REQUEST_ABORTED", "Cloud pull was cancelled");
+      fail("CLOUD_PULL_UNAVAILABLE", "The cloud service could not be reached");
+    }
+    if (response.status === 401 || response.status === 403 || response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      fail("CLOUD_PULL_AUTH_REQUIRED", "Cloud Access requires a new session");
+    }
+    return response;
+  };
+
+  const snapshot = await get("/api/data-safety/pull");
+  if (!snapshot.ok || !snapshot.body || snapshot.headers.get("Content-Type")?.split(";", 1)[0] !== CLOUD_REFERENCE_BACKUP_MIME) {
+    await snapshot.body?.cancel().catch(() => undefined);
+    fail(snapshot.status === 413 ? "CLOUD_BACKUP_ARCHIVE_TOO_LARGE" : "CLOUD_PULL_UNAVAILABLE", "Cloud data pull failed");
+  }
+  const reader = snapshot.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_CLOUD_ARCHIVE_BYTES) fail("CLOUD_BACKUP_ARCHIVE_TOO_LARGE", "Cloud snapshot is too large");
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  let envelope: unknown;
+  try { envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))); }
+  catch { fail("INVALID_BACKUP_ARCHIVE", "Cloud snapshot is invalid JSON"); }
+  if (!record(envelope) || envelope.format !== "zhiye-cloud-reference-backup" || envelope.version !== 1 || envelope.origin !== CLOUD_ORIGIN || !Array.isArray(envelope.resources)) {
+    fail("INVALID_BACKUP_ARCHIVE", "Cloud snapshot format is invalid");
+  }
+
+  const archive = parseCloudArchive(Buffer.from(JSON.stringify(envelope.archive)), true);
+  if (archive.assets.some(({ mime }) => !PULL_ASSET_TYPES.has(mime))) fail("INVALID_BACKUP_ARCHIVE", "Cloud asset type is unsupported");
+  const files = [
+    ...archive.assets.map((asset) => ({ ...asset, kind: "asset" })),
+    ...(archive.paperData?.files ?? []).map((asset) => ({ ...asset, kind: "paper" })),
+  ];
+  const declarations = new Map(envelope.resources.filter(record).map((file) => [file.path, file]));
+  const paths = files.map((file) => `/api/data-safety/resources/${file.kind}/${file.hash}`);
+  const assets = new Set(archive.assets.map(({ hash }) => hash));
+  if (files.length !== envelope.resources.length || new Set(files.map(({ hash }) => hash)).size !== files.length ||
+    declarations.size !== files.length || files.some((file, i) => {
+      const item = declarations.get(paths[i]);
+      return !item || item.hash !== file.hash || item.kind !== file.kind || item.bytes !== file.bytes || item.mime !== file.mime;
+    }) || archive.documents.some(({ markdown }) => [...markdown.matchAll(/zhiye:\/\/asset\/([a-f0-9]{64})/gu)].some((match) => !assets.has(match[1]!)))) {
+    fail("INVALID_BACKUP_ARCHIVE", "Cloud media references do not match the snapshot");
+  }
+  const videos = new Set(archive.assets.filter(({ mime }) => mime === "video/mp4").map(({ hash }) => hash));
+  const localFiles = files.filter(({ mime }) => mime !== "video/mp4");
+  if (localFiles.reduce((total, file) => total + file.bytes, 0) > 2 * 1024 * 1024 * 1024) {
+    fail("BACKUP_ARCHIVE_TOO_LARGE", "Cloud media exceeds the local backup budget");
+  }
+  // Desktop backups keep videos as links because the local asset table stores images.
+  archive.assets = archive.assets.filter(({ mime }) => mime !== "video/mp4");
+  for (const document of archive.documents) {
+    document.markdown = document.markdown.replace(/(!?)(\[[^\]\r\n]*\]\()zhiye:\/\/asset\/([a-f0-9]{64})(?=[)\s])/gu,
+      (match, _image: string, label: string, hash: string) => videos.has(hash) ? `${label}${CLOUD_ORIGIN}/api/data-safety/resources/asset/${hash}` : match);
+  }
+
+  const temporaryDataDir = mkdtempSync(join(tmpdir(), "zhiye-cloud-pull-"));
+  let staged: KnowledgeDatabase | undefined;
+  try {
+    staged = new KnowledgeDatabase(temporaryDataDir);
+    for (const file of localFiles) {
+      const response = await get(`/api/data-safety/resources/${file.kind}/${file.hash}`);
+      if (!response.ok || !response.body || (snapshot.headers.has("X-Zhiye-Data-Epoch") &&
+        snapshot.headers.get("X-Zhiye-Data-Epoch") !== response.headers.get("X-Zhiye-Data-Epoch"))) {
+        await response.body?.cancel().catch(() => undefined);
+        fail("BACKUP_RESOURCE_UNAVAILABLE", "A cloud resource was removed or the cloud library changed");
+      }
+      const hash = createHash("sha256");
+      let bytes = 0;
+      const prefix = Buffer.alloc(4096);
+      let prefixLength = 0;
+      const validate = new Transform({ transform(chunk: Buffer, _encoding, next) {
+        bytes += chunk.length;
+        if (bytes > file.bytes) return next(new BackupError("INVALID_BACKUP_ARCHIVE", "Cloud resource exceeds declared size"));
+        if (prefixLength < prefix.length) prefixLength += chunk.copy(prefix, prefixLength);
+        hash.update(chunk);
+        next(null, chunk);
+      } });
+      const filename = staged.assetFilePath(file.hash);
+      await pipeline(Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>), validate,
+        createWriteStream(filename, { mode: 0o600, flags: "wx" }), { signal });
+      if (bytes !== file.bytes || hash.digest("hex") !== file.hash) fail("INVALID_BACKUP_ARCHIVE", "Cloud resource checksum does not match");
+      const signature = prefix.subarray(0, prefixLength);
+      const validMime = file.kind === "paper" ? signature.subarray(0, 5).toString("ascii") === "%PDF-"
+        : detectImageMime(signature) === file.mime;
+      if (!validMime) fail("INVALID_BACKUP_ARCHIVE", "Cloud resource does not match its media type");
+      if (archive.home.covers.some((cover) => cover.hash === file.hash)) {
+        try { validateCover(readFileSync(filename)); }
+        catch { fail("INVALID_BACKUP_ARCHIVE", "Cloud backup cover image is invalid"); }
+      }
+    }
+    signal.throwIfAborted();
+    ingest(staged, archive);
+    ingestAssets(staged, archive);
+    const record = verifiedRecord(await createBackup({ dataDir: temporaryDataDir, backupRoot, database: staged.sql, reason: "manual" }));
+    db.upsertBackupRecord(record);
+    return record;
+  } finally {
+    staged?.close();
+    rmSync(temporaryDataDir, { recursive: true, force: true });
+  }
 }

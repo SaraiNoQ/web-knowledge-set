@@ -1,4 +1,5 @@
 mod external;
+mod cloud_login;
 mod keychain;
 mod launcher;
 
@@ -438,6 +439,7 @@ pub fn run() {
             external::read_external_text,
             external::read_external_binary,
             external::discard_external_tokens,
+            cloud_login::cloud_login,
             keychain::llm_keychain_status,
             keychain::set_llm_api_key,
             keychain::delete_llm_api_key,

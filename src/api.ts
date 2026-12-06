@@ -618,13 +618,19 @@ export const api = {
     return `/api/data-safety/backups/${encodeURIComponent(id)}/export.zhiye-backup${media ? `?media=${media}` : ""}`;
   },
 
-  async downloadCloudBackup(id?: string, media: "complete" | "reference" = "reference") {
-    const response = await requestResponse(id ? api.backupExportUrl(id, media) : "/api/data-safety/pull");
+  async downloadCloudBackup(id: string, media: "complete" | "reference") {
+    const response = await requestResponse(api.backupExportUrl(id, media));
     const mime = media === "reference" ? CLOUD_REFERENCE_BACKUP_MIME : CLOUD_BACKUP_ZIP_MIME;
     if (response.headers.get("Content-Type")?.split(";", 1)[0] !== mime) {
       throw new ApiRequestError(userErrorMessage("CLOUD_BACKUP_DOWNLOAD_INVALID"), response.status, "CLOUD_BACKUP_DOWNLOAD_INVALID");
     }
     return response.blob();
+  },
+
+  pullCloudBackup(requestId: string) {
+    return request<BackupRecord>("/api/data-safety/cloud-pull", {
+      method: "POST", body: JSON.stringify({ requestId }),
+    });
   },
 
   importBackup(file: File) {
