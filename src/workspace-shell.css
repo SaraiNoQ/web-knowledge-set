@@ -248,6 +248,7 @@
 /* One import surface and compact paper-like reading controls. */
 .editor-shell .workspace { min-height: calc(100dvh - 80px); }
 .bulk-import-card { border-radius: 4px; border-color: var(--line-strong); box-shadow: 0 18px 52px rgba(31,29,25,.18); }
+.bulk-import-card .form-message:not(:empty) { margin-top: 10px; }
 .upload-list-heading { display: flex; justify-content: space-between; gap: 16px; margin: 20px 0 8px; color: var(--ink-soft); font-size: var(--font-ui); }
 .upload-file-list { max-height: 240px; overflow: auto; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .upload-file-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
