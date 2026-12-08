@@ -91,6 +91,8 @@ test("settings retain AI fields across categories and save the reading margin", 
   await expect(link).toHaveAttribute("href", url);
   await expect(link).toHaveAttribute("rel", "noreferrer noopener");
   await link.press("Escape");
+  await page.getByRole("button", { name: "返回首页", exact: true }).click();
+  await expect(page.getByRole("region", { name: "首页书架" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "资料库", exact: true }).click();
   const rowBounds = await row.boundingBox();
