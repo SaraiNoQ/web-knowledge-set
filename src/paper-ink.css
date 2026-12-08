@@ -1,0 +1,118 @@
+/* Interface palette is independent of the reader's font, margins and page style. */
+:root[data-interface-theme="paper-ink"] {
+  --paper: #f4f2eb;
+  --paper-light: #faf9f4;
+  --paper-deep: #ebeae2;
+  --ink: #273a36;
+  --ink-soft: #52615c;
+  --ink-faint: #616d67;
+  --line: #d5d8cf;
+  --line-strong: #a8b2aa;
+  --vermilion: #273c38;
+  --vermilion-dark: #15564d;
+  --on-accent: var(--paper-light);
+  --moss: #466955;
+  --gold: #836129;
+  --selected: #dfe4dc;
+  --alert-ink: #a43627;
+  --scrollbar-track: var(--paper);
+  --scrollbar-thumb: var(--line-strong);
+  --scrollbar-thumb-hover: var(--ink-soft);
+  --type-page: 500 2rem/1.35 var(--font-sans);
+  --type-section: 500 1.45rem/1.45 var(--font-sans);
+  --control-radius: 5px;
+  --shadow: none;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+:root[data-interface-theme="paper-ink"][data-theme="dark"] {
+  --paper: #1e2827;
+  --paper-light: #273331;
+  --paper-deep: #192220;
+  --ink: #e3e5dd;
+  --ink-soft: #b8c4be;
+  --ink-faint: #a1afa9;
+  --line: #394744;
+  --line-strong: #62736d;
+  --vermilion: #e6e7de;
+  --vermilion-dark: #b4dbcd;
+  --on-accent: var(--paper-deep);
+  --moss: #b3d3b4;
+  --gold: #dfbf83;
+  --selected: #31423e;
+  --alert-ink: #ffa792;
+}
+
+/* Keep the existing controls, scroll containers and responsive panel behavior. */
+:root[data-interface-theme="paper-ink"] {
+  & body, & :is(.workspace-rail, .capture-band, .library-panel, .document-tabbar,
+    .reader-panel, .document-head, .document-tools, .editor-grid, .preview-pane, .editor-toolbar) {
+    background: var(--paper);
+  }
+  & body::before { display: none; }
+  & .editor-shell { --ink-faint: var(--ink-soft); }
+  & ::selection { background: var(--selected); color: var(--ink); }
+  & .markdown-editor .cm-editor .cm-selectionBackground { background: var(--selected); }
+  & .brand strong, & .title-field input, & .home-heading h1 { font-family: var(--font-sans); font-weight: 500; }
+  & .document-tab.is-active { background: var(--paper-light); box-shadow: inset 0 -1px var(--ink); }
+  & .workspace-rail .ui-icon-button[aria-pressed="true"],
+  & .editor-shell .directory-document-row.is-selected,
+  & .settings-navigation button[aria-current="page"] { background: var(--selected); color: var(--ink); }
+  & .document-actions .translation-button,
+  & .editor-shell .folder-node:has(> button[aria-expanded="true"]) { background: transparent; color: var(--ink); border-color: var(--line); }
+  & :is(.capture-form, .search-field):focus-within { border-color: var(--ink-soft); }
+  & .markdown-preview a { text-decoration-color: var(--ink-faint); }
+  & .markdown-preview :not(pre) > code { background: var(--paper-deep); color: var(--ink); }
+  & .markdown-preview pre { background: var(--paper-deep); color: var(--ink); border: 1px solid var(--line); }
+  & :is(.notice.error, .inline-error, .ui-inline-notice--error, .ui-button--danger, .ai-test-result.is-error) {
+    --vermilion: var(--alert-ink);
+    --vermilion-dark: var(--alert-ink);
+  }
+  & .reader-sidebar-tabs > button.ui-button[aria-pressed="true"] {
+    color: var(--ink);
+    background: var(--selected);
+    border-color: transparent;
+  }
+  & .reader-sidebar-tabs > button.ui-button[aria-pressed="true"]:focus-visible { outline-color: var(--ink); }
+  & .document-tools li:has(> .outline-heading) { position: relative; margin-left: 4px; border-left: 1px solid var(--line); }
+  & .document-tools li:has(> .outline-heading)::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: 18px;
+    width: 5px;
+    height: 5px;
+    background: var(--paper);
+    border: 1px solid var(--ink-faint);
+    border-radius: 50%;
+  }
+  & .document-tools li:has(> .outline-heading[aria-current])::before { background: var(--ink); }
+}
+
+/* Reserve space before the engraving loads, outside edited or split-pane content. */
+@media screen and (forced-colors: none) {
+  :root[data-interface-theme="paper-ink"] .editor-shell:not(.is-immersive) :is(
+    .home-workspace:has(> .home-folder-tabs),
+    .cloud-reader > .markdown-preview,
+    .mode-preview > .preview-pane > .markdown-preview
+  )::before {
+    content: "";
+    display: block;
+    width: min(100%, 780px);
+    aspect-ratio: 3;
+    max-height: 26vh;
+    margin: 0 auto 1rem;
+    background: url("./paper-ink.webp") center / contain no-repeat;
+    mix-blend-mode: multiply;
+    filter: contrast(1.08) opacity(.9);
+  }
+  :root[data-interface-theme="paper-ink"][data-theme="dark"] .editor-shell:not(.is-immersive) :is(
+    .home-workspace:has(> .home-folder-tabs),
+    .cloud-reader > .markdown-preview,
+    .mode-preview > .preview-pane > .markdown-preview
+  )::before {
+    mix-blend-mode: screen;
+    filter: invert(1) contrast(1.08) opacity(.9);
+  }
+}

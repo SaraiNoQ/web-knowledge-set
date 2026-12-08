@@ -107,3 +107,58 @@ test("settings retain AI fields across categories and save the reading margin", 
   await expect(link).toBeVisible();
   await expect(page.getByRole("button", { name: "删除资料", exact: true })).toHaveCount(0);
  });
+
+test("web interface theme persists independently of light and dark appearance", async ({ page, request }, testInfo) => {
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const title = "阅读的另一半是写作";
+  const { document: doc } = await (await request.post("/api/documents", { headers, data: { title } })).json();
+  const markdown = "# 阅读的另一半是写作\n\n每次读完，先合上书，写一段话给明天的自己。\n\n## 从一句话开始\n\n今天读到的哪一句话，让你停下来想了一会儿？\n\n## 用自己的话重写\n\n试着向朋友讲清楚一个想法。\n\n## 让笔记彼此相遇\n\n把新笔记放回旧笔记旁边。";
+  expect((await request.patch(`/api/documents/${doc.id}`, { headers, data: { revision: doc.revision, markdown } })).ok()).toBe(true);
+
+  await page.goto("/");
+  const settings = page.getByRole("button", { name: "设置", exact: true });
+  const theme = page.getByRole("combobox", { name: "界面主题" });
+  const body = page.locator("body");
+  await settings.click();
+  await expect(theme).toHaveText("默认");
+  await theme.click();
+  await page.getByRole("option", { name: "纸墨", exact: true }).click();
+  await expect(body).toHaveCSS("background-color", "rgb(244, 242, 235)");
+  await page.getByRole("button", { name: "返回列表" }).click();
+  await page.locator(".library-directory").getByRole("button", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "展开侧栏" }).click();
+  const article = page.locator(".cloud-reader > .markdown-preview");
+  await expect(article).toBeVisible();
+  await expect.poll(() => article.evaluate(el => getComputedStyle(el, "::before").backgroundImage)).toContain("paper-ink");
+  await page.screenshot({ path: testInfo.outputPath("light.png") });
+  await page.getByRole("button", { name: "深色外观" }).click();
+  await expect(body).toHaveCSS("background-color", "rgb(30, 40, 39)");
+  await page.screenshot({ path: testInfo.outputPath("dark.png") });
+  await page.reload();
+  await settings.click();
+  await expect(theme).toHaveText("纸墨");
+  await expect(body).toHaveCSS("background-color", "rgb(30, 40, 39)");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(theme).toBeInViewport();
+  await theme.click();
+  await page.getByRole("option", { name: "默认", exact: true }).click();
+  await expect(body).toHaveCSS("background-color", "rgb(37, 35, 31)");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).not.toHaveAttribute("data-interface-theme", "paper-ink");
+});
+
+test("desktop ignores the web interface theme", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("zhiye.interfaceTheme", "paper-ink");
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: { invoke: async () => [] } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "阅读外观" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "界面主题" })).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-interface-theme", "paper-ink");
+});

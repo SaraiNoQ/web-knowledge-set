@@ -13,6 +13,10 @@ import "./ui-system.css";
 import "./markdown-workspace.css";
 import "./reader-tools/reader-tools.css";
 import "./study/study.css";
+import "./paper-ink.css";
+import { restoreInterfaceTheme } from "./components/ThemeToggle";
+
+restoreInterfaceTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
