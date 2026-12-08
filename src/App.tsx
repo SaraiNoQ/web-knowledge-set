@@ -724,6 +724,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   }, []);
   const [sidebarSearch, setSidebarSearch] = useState(false);
   const [immersiveMode, setImmersiveMode] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [appearanceLoaded, setAppearanceLoaded] = useState(false);
   const [appearanceSaving, setAppearanceSaving] = useState(false);
   const immersiveToggleRef = useRef<HTMLButtonElement>(null);
@@ -806,7 +807,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [onboarding, setOnboarding] = useState<OnboardingState | "unavailable" | null>(null);
   const [offline, setOffline] = useState(() => !navigator.onLine);
   const runtimeMode = initialRuntime;
-  const [browserPairingCount, setBrowserPairingCount] = useState<number | null>(null);
   const [cloudEditing, setCloudEditing] = useState(false);
   const [safetyRecovery, setSafetyRecovery] = useState(false);
   const [readingText, setReadingText] = useState(loadReadingText);
@@ -943,11 +943,18 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const selectionEnabled = !cloudMode && !desktopRuntime;
   const workspaceVisible = !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen;
   const directoryVisible = workspaceVisible && !graphMode && !libraryCollapsed && !(narrowWorkspace && selectedId) && (!narrowWorkspace || Boolean(selectedId) || homeDirectoryOpen);
-  const immersiveActive = immersiveMode && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen;
+  const immersiveActive = !cloudMode && immersiveMode && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen;
   useEffect(() => {
     if (runtimeMode === null) return;
+    if (cloudMode) {
+      const syncFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+      syncFullscreen();
+      document.addEventListener("fullscreenchange", syncFullscreen);
+      setAppearanceLoaded(true);
+      return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+    }
     const controller = new AbortController();
-    void api.getAppearance(cloudMode, controller.signal).then((settings) => {
+    void api.getAppearance(controller.signal).then((settings) => {
       if (!controller.signal.aborted) setImmersiveMode(settings.immersiveMode);
     }).catch(() => {
       // A display preference must never prevent opening the knowledge base.
@@ -957,14 +964,23 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return () => controller.abort();
   }, [runtimeMode, cloudMode]);
 
-  const toggleImmersive = async () => {
+  const toggleDisplayMode = async () => {
     if (appearanceSaving || closing) return;
+    if (cloudMode) {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        toast.error("浏览器未能切换全屏，请使用浏览器菜单中的全屏选项。");
+      }
+      return;
+    }
     const next = !immersiveMode;
     setImmersiveMode(next);
     setAppearanceSaving(true);
     window.requestAnimationFrame(() => immersiveToggleRef.current?.focus());
     try {
-      await api.saveAppearance({ immersiveMode: next }, cloudMode);
+      await api.saveAppearance({ immersiveMode: next });
     } catch {
       toast.error("显示模式已切换，但未能记住选择。请稍后重新切换以保存。");
     } finally {
@@ -984,19 +1000,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   }, [selectedId, Boolean(draft), cloudEditing, immersiveActive, libraryCollapsed, mode, derivedOpen, aiSettingsOpen, safetyOpen, diagnosticsOpen, guideOpen]);
 
   const longPreviewAllowed = !longArticle || longPreviewDocumentId === currentDoc?.id;
-  useEffect(() => {
-    if (!cloudMode) return;
-    const controller = new AbortController();
-    const refresh = () => void api.getBrowserExtensionPairings(controller.signal)
-      .then(({ pairings }) => setBrowserPairingCount(pairings.length))
-      .catch(() => undefined);
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => {
-      controller.abort();
-      window.removeEventListener("focus", refresh);
-    };
-  }, [cloudMode]);
 
   useEffect(() => {
     const refresh = (event: Event) => {
@@ -2154,7 +2157,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       if (cloudMode) queueAutoTitle(result.document.id);
       if (force) keptDuplicateIdsRef.current.add(result.document.id);
       if (!await revealDocument(result.document, guard)) return;
-      setImportNotice(force ? "已保留为另一张织片，两篇内容都不会被删除。" : "");
+      const notice = force ? "已保留为另一张织片，两篇内容都不会被删除。" : "";
+      if (cloudMode) {
+        setBulkImportOpen(false);
+        toast.success(notice || "网页已加入保存队列。");
+      } else setImportNotice(notice);
       void loadCaptureQueue();
     } catch (error) {
       if (canApplyNavigation(guard)) setImportError((error as Error).message);
@@ -2230,7 +2237,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       if (!await revealDocument(prompt.document, guard)) return;
       setImportUrl("");
       setImportDuplicate(null);
-      setImportNotice(prompt.document.deletedAt ? "已有知识在回收站中，可在右侧恢复。" : "已打开已有知识，没有创建重复条目。");
+      const notice = prompt.document.deletedAt ? "已有知识在回收站中，可在右侧恢复。" : "已打开已有知识，没有创建重复条目。";
+      if (cloudMode) {
+        setBulkImportOpen(false);
+        toast.success(notice);
+      } else setImportNotice(notice);
     } catch (error) {
       if (canApplyNavigation(guard)) setImportError((error as Error).message);
     } finally {
@@ -2271,7 +2282,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       return true;
     } catch (error) {
       if (bulkImportResult) {
-        setImportNotice(`批量导入已完成（新增 ${bulkImportResult.counts.created}，更新 ${bulkImportResult.counts.updated}）；临时导入记录将在稍后清理。`);
+        const notice = `批量导入已完成（新增 ${bulkImportResult.counts.created}，更新 ${bulkImportResult.counts.updated}）；临时导入记录将在稍后清理。`;
+        if (cloudMode) toast.success(notice);
+        else setImportNotice(notice);
         return true;
       }
       setBulkImportError((error as Error).message);
@@ -2279,6 +2292,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     } finally {
       setBulkImportBusy(false);
     }
+  };
+
+  const openImport = () => {
+    if (!bulkImportPreview) setBulkImportKind("urls");
+    setBulkImportOpen(true);
   };
 
   const closeBulkImport = async () => {
@@ -2306,7 +2324,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (kind === "paper") { setBulkImportOpen(false); setPaperImportOpen(true); setPaperImportError(""); }
     else { setPaperImportOpen(false); setBulkImportOpen(true); setBulkImportKind(kind); setBulkImportStrategy("skip"); setBulkImportFiles([]); setBulkImportText(""); setBulkImportError(""); setBulkImportNotice(""); }
   };
-  const importTabs = (active: ImportKind | "paper", disabled: boolean) => <SegmentedControl label="导入格式" className="import-format-tabs" value={active} disabled={disabled} options={([["urls", "网页链接"], ["bookmarks", "浏览书签"], ["markdown", "Markdown"], ["bundle", "资料包"], ["paper", "论文 PDF"]] as const).map(([value, label]) => ({ value, label, disabled: cloudMode && ["urls", "bookmarks", "bundle"].includes(value) }))} onChange={switchImportFormat} />;
+  const importTabs = (active: ImportKind | "paper", disabled: boolean) => <SegmentedControl label="导入格式" className="import-format-tabs" value={active} disabled={disabled} options={([["urls", "网页链接"], ["bookmarks", "浏览书签"], ["markdown", "Markdown"], ["bundle", "资料包"], ["paper", "论文 PDF"]] as const).map(([value, label]) => ({ value, label, disabled: cloudMode && (value === "bookmarks" || value === "bundle") }))} onChange={switchImportFormat} />;
 
   externalIntentHandlerRef.current = async (intents) => {
     const externalError = intents.find((intent): intent is Extract<ExternalIntent, { kind: "error" }> => intent.kind === "error");
@@ -2510,7 +2528,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setHomeRefresh((value) => value + 1);
       void loadCaptureQueue();
       void loadCollections();
-      setImportNotice(`批量导入完成：新增 ${result.counts.created}，更新 ${result.counts.updated}，跳过 ${result.counts.skipped}。`);
+      if (!cloudMode) setImportNotice(`批量导入完成：新增 ${result.counts.created}，更新 ${result.counts.updated}，跳过 ${result.counts.skipped}。`);
       setBulkImportNotice(bulkImportPreview.studyRecords ? "研究记录已处理，可在研究工作台查看。" : bulkImportPreview.kind === "bundle" ? "知识包已导入，资料库已刷新。" : "导入完成，资料库已刷新。");
       const currentId = selectedIdRef.current;
       if (currentId && result.items.some((item) => item.status === "updated" && item.documentId === currentId)) {
@@ -2893,7 +2911,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       }
       if (currentDoc) keptDuplicateIdsRef.current.add(currentDoc.id);
       keptDuplicateIdsRef.current.add(duplicate.id);
-      setImportNotice(duplicate.deletedAt ? "重复知识在回收站中，可在右侧恢复。" : "已打开已有知识；当前条目仍完整保留。");
+      const notice = duplicate.deletedAt ? "重复知识在回收站中，可在右侧恢复。" : "已打开已有知识；当前条目仍完整保留。";
+      if (cloudMode) toast.success(notice);
+      else setImportNotice(notice);
     } catch (error) {
       if (canApplyNavigation(guard)) {
         setResolvedDuplicate(duplicate);
@@ -3876,6 +3896,33 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return <Onboarding state={onboarding} onComplete={setOnboarding} onLater={() => undefined} />;
   }
 
+  const displayModeLabel = cloudMode
+    ? (fullscreen ? "退出全屏" : "全屏")
+    : (immersiveMode ? "退出专注" : "专注阅读");
+  const cloudLinkImport = cloudMode && !paperImportOpen && bulkImportKind === "urls";
+  const captureImportBusy = cloudLinkImport && importing;
+  const captureForm = <>
+    <form className="capture-form" onSubmit={handleImport}>
+      <label className="sr-only" htmlFor="capture-url">网页链接</label>
+      <span className="url-prefix" aria-hidden="true">URL</span>
+      <Input id="capture-url" value={importUrl} onChange={(event) => { setImportUrl(event.target.value); setImportDuplicate(null); setImportError(""); setImportNotice(""); }} placeholder={cloudMode ? "https://example.com/article" : "https://example.com/an-article"} inputMode="url" autoComplete="url" disabled={importing || closing || navigationMutationLocked} />
+      <Button className="primary-button" type="submit" disabled={closing || importing || navigationMutationLocked || !importUrl.trim()}>
+        {importing ? <><Spinner />{cloudMode ? "入队中" : "收取中"}</> : <><span>保存网页</span>{!cloudMode && <Icon><path d="M5 12h14M13 6l6 6-6 6" /></Icon>}</>}
+      </Button>
+    </form>
+    <div className="form-message" aria-live="polite">
+      {importError ? <span className="error-text">{importError}</span> : importDuplicate ? (
+        <div className="import-duplicate" role="status">
+          <span>{importDuplicate.kind === "source" ? "这个网页已经保存过。" : "这个链接对应的织片已存在。"}{importDuplicate.document.deletedAt ? " 已有织片在回收站中。" : ""}</span>
+          <span className="import-duplicate-actions">
+            <Button type="button" onClick={() => void openImportedDuplicate()} disabled={importing || closing || navigationMutationLocked}>打开已有</Button>
+            {importDuplicate.kind === "resolved" && <Button type="button" onClick={() => void keepImportedDuplicate()} disabled={importing || closing || navigationMutationLocked}>保留两篇</Button>}
+          </span>
+        </div>
+      ) : !cloudMode && importNotice && <span className="notice-text">{importNotice}</span>}
+    </div>
+  </>;
+
   return (
     <div className={`app-shell editor-shell${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
@@ -3895,13 +3942,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         <IconButton label="资料库" title={directoryVisible ? "收起资料目录" : "展开资料目录"} ref={libraryRailRef} aria-expanded={directoryVisible} aria-controls={workspaceVisible ? "library-panel" : undefined} aria-pressed={workspaceVisible && !libraryCollapsed && !sidebarSearch && !graphMode && libraryView === "all"} disabled={closing} onClick={() => void toggleDirectory()}><WorkspaceIcon name="document" /></IconButton>
         <IconButton label="快捷查找" aria-haspopup="dialog" aria-expanded={quickActionsOpen} disabled={closing} onClick={openQuickActions}><WorkspaceIcon name="quickSearch" /></IconButton>
         <IconButton label="知识地图" aria-pressed={workspaceVisible && graphMode} disabled={closing} onClick={() => { setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); void openKnowledgeMap(); }}><WorkspaceIcon name="map" /></IconButton>
-        <IconButton label="导入" disabled={closing} onClick={() => { if (!bulkImportPreview) setBulkImportKind(cloudMode ? "markdown" : "urls"); setBulkImportOpen(true); }}><WorkspaceIcon name="import" /></IconButton>
+        <IconButton label="导入" disabled={closing} onClick={openImport}><WorkspaceIcon name="import" /></IconButton>
         <IconButton label="研究" aria-pressed={studyOpen} disabled={closing} onClick={() => {if(!studyOpen)void openStudy();}}><WorkspaceIcon name="paper" /></IconButton>
         <div className="rail-spacer" />
         <IconButton label="使用帮助" disabled={closing} onClick={() => setShortcutHelp(true)}><WorkspaceIcon name="help" /></IconButton>
         <IconButton label="备份恢复" aria-pressed={safetyOpen} disabled={closing} onClick={() => { setAiSettingsOpen(false); setDiagnosticsOpen(false); setSafetyOpen(true); }}><WorkspaceIcon name="shield" /></IconButton>
         <ThemeToggle />
-        <IconButton ref={immersiveToggleRef} label={immersiveMode ? "退出专注" : "专注阅读"} aria-pressed={immersiveMode} aria-disabled={appearanceSaving || closing} onClick={() => void toggleImmersive()}><WorkspaceIcon name="immersive" /></IconButton>
+        <IconButton ref={immersiveToggleRef} label={displayModeLabel} aria-pressed={cloudMode ? fullscreen : immersiveMode} aria-disabled={appearanceSaving || closing} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" /></IconButton>
         <IconButton label="设置" aria-pressed={aiSettingsOpen} disabled={closing} onClick={() => { setDerivedOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); setAiSettingsOpen(true); }}><WorkspaceIcon name="settings" /></IconButton>
       </nav>
 
@@ -3919,7 +3966,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {shortcutHelp && <Modal open panel={false} className="shortcut-backdrop" title="使用帮助" onClose={() => setShortcutHelp(false)}>
         <section className="shortcut-card help-card">
           <header><h2 id="help-title">使用帮助</h2><IconButton autoFocus label="关闭帮助" onClick={() => setShortcutHelp(false)}><WorkspaceIcon name="close" /></IconButton></header>
-          {safetyRecovery ? <p className="notice warning">恢复资料后才能生成扩展连接码。</p> : <BrowserExtension onPairingCountChange={setBrowserPairingCount} />}
+          {safetyRecovery ? <p className="notice warning">恢复资料后才能生成扩展连接码。</p> : <BrowserExtension />}
           <section className="help-shortcuts" aria-labelledby="shortcut-title">
             <h3 id="shortcut-title">快捷键</h3>
             <dl className="shortcut-list"><div><dt><kbd>⌘</kbd><kbd>K</kbd></dt><dd>打开快捷搜索</dd></div><div><dt><kbd>/</kbd></dt><dd>打开快捷搜索</dd></div><div><dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>在列表中移动</dd></div>{!cloudMode && <div><dt><kbd>X</kbd></dt><dd>选中或取消当前行</dd></div>}<div><dt><kbd>↵</kbd></dt><dd>打开当前行</dd></div>{!cloudMode && <div><dt><kbd>⌘</kbd><kbd>S</kbd></dt><dd>立即保存</dd></div>}<div><dt><kbd>Esc</kbd></dt><dd>关闭面板或返回列表</dd></div><div><dt><kbd>?</kbd></dt><dd>显示本帮助</dd></div></dl>
@@ -3947,7 +3994,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           panel={false}
           className="shortcut-backdrop bulk-import-backdrop"
           title="导入"
-          dismissible={!paperImportBusy && (!bulkImportBusy || Boolean(bulkImportTask))}
+          dismissible={!paperImportBusy && !captureImportBusy && (!bulkImportBusy || Boolean(bulkImportTask))}
           onClose={() => { if (paperImportOpen) { if (!paperImportBusy) setPaperImportOpen(false); } else if (bulkImportTask) cancelBulkImportTask(); else void closeBulkImport(); }}
         >
           <section className="bulk-import-card">
@@ -3955,16 +4002,16 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               <div><h2 id="bulk-import-title">导入</h2>{(paperImportOpen || bulkImportKind === "bundle") && <p>{paperImportOpen ? "保存论文，生成分页中文对照。" : "导入资料包；完整备份请到“备份恢复”。"}</p>}</div>
               {bulkImportTask
                 ? <Button className="bulk-cancel-task" type="button" autoFocus onClick={cancelBulkImportTask}>{bulkImportTask === "validating" ? "取消校验" : "取消导入"}</Button>
-                : <Button type="button" autoFocus onClick={() => { if (paperImportOpen) setPaperImportOpen(false); else void closeBulkImport(); }} disabled={bulkImportBusy || paperImportBusy} aria-label="关闭导入">×</Button>}
+                : <Button type="button" autoFocus onClick={() => { if (paperImportOpen) setPaperImportOpen(false); else void closeBulkImport(); }} disabled={bulkImportBusy || paperImportBusy || captureImportBusy} aria-label="关闭导入">×</Button>}
             </header>
 
-            {!bulkImportPreview && importTabs(paperImportOpen ? "paper" : bulkImportKind, bulkImportBusy || paperImportBusy || uploadPreparing)}
+            {!bulkImportPreview && importTabs(paperImportOpen ? "paper" : bulkImportKind, bulkImportBusy || paperImportBusy || uploadPreparing || captureImportBusy)}
             {paperImportOpen ? <div className="paper-import-content">
               <SegmentedControl label="论文来源类型" className="paper-import-tabs" value={paperImportMode} disabled={paperImportBusy} options={[{ value: "url", label: "论文链接" }, { value: "pdf", label: "上传文件" }]} onChange={setPaperImportMode} />
               {paperImportMode === "url" ? <label className="paper-import-field"><span>论文链接</span><Input type="url" value={paperImportUrl} onChange={(event) => setPaperImportUrl(event.target.value)} placeholder="https://arxiv.org/abs/..." disabled={paperImportBusy} /><small>支持 arXiv 页面和直接 PDF；IEEE / ACM 等请上传文件。</small></label> : <FilePicker title="拖入论文文件，或点击选择。" label="选择文件" icon="paper" accept="application/pdf,.pdf" file={paperImportFile} disabled={paperImportBusy} onFile={setPaperImportFile} hint="每份限 50 MiB，保留原始文件。" />}
               {paperImportError && <p className="paper-import-error" role="alert">{paperImportError}</p>}
               <footer className="bulk-dialog-actions paper-import-actions"><Button type="button" onClick={() => setPaperImportOpen(false)} disabled={paperImportBusy}>取消</Button><Button type="button" className="primary-button" onClick={() => void importPaper()} disabled={paperImportBusy || (paperImportMode === "url" ? !paperImportUrl.trim() : !paperImportFile)}>{paperImportBusy ? <><Spinner />处理中…</> : "添加论文"}</Button></footer>
-            </div> : !bulkImportPreview ? <>
+            </div> : cloudLinkImport ? captureForm : !bulkImportPreview ? <>
 
               {bulkImportKind === "urls" ? (
                 <label className="bulk-text"><span>每行一个公开网页链接</span><Textarea value={bulkImportText} onChange={(event) => { setBulkImportText(event.target.value); setBulkImportError(""); }} rows={10} placeholder={'https://example.com/article-one\nhttps://example.com/article-two'} disabled={bulkImportBusy} /></label>
@@ -4030,28 +4077,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           onDiagnostics={() => { setSafetyOpen(false); setDiagnosticsOpen(true); }}
         />
       ) : <>
-      <section className="capture-band" aria-labelledby="capture-title">
-        {cloudMode ? browserPairingCount === 0 ? <>
-          <div className="capture-index" aria-hidden="true">01</div>
-          <div className="capture-copy">
-            <h1 id="capture-title">网页助手</h1>
-            <p>用浏览助手保存登录网页；请在帮助中连接。</p>
-          </div>
-          <Button type="button" className="primary-button" onClick={() => setShortcutHelp(true)}>连接助手</Button>
-        </> : <>
-          <div className="capture-index" aria-hidden="true">01</div>
-          <div className="capture-copy">
-            <h1 id="capture-title">保存网页</h1>
-            <p>输入公开网页链接；登录网页请用浏览助手。</p>
-          </div>
-          <form className="capture-form" onSubmit={handleImport}>
-            <label className="sr-only" htmlFor="capture-url">网页链接</label>
-            <span className="url-prefix" aria-hidden="true">URL</span>
-            <Input id="capture-url" value={importUrl} onChange={(event) => { setImportUrl(event.target.value); setImportError(""); setImportNotice(""); }} placeholder="https://example.com/article" inputMode="url" autoComplete="url" disabled={importing || closing} />
-            <Button className="primary-button" type="submit" disabled={importing || closing || !importUrl.trim()}>{importing ? <><Spinner />入队中</> : "保存网页"}</Button>
-          </form>
-          <div className="form-message" aria-live="polite">{importError ? <span className="error-text">{importError}</span> : importNotice && <span className="notice-text">{importNotice}</span>}</div>
-        </> : <>
+      {!cloudMode && <section className="capture-band" aria-labelledby="capture-title">
         <div className="capture-index" aria-hidden="true">01</div>
         <div className="capture-copy">
           <h1 id="capture-title">保存网页</h1>
@@ -4065,27 +4091,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           </div>
           {queueError && <span className="queue-error" role="alert">队列状态不可用：{queueError}</span>}
         </div>
-        <form className="capture-form" onSubmit={handleImport}>
-          <label className="sr-only" htmlFor="capture-url">网页链接</label>
-          <span className="url-prefix" aria-hidden="true">URL</span>
-          <Input id="capture-url" value={importUrl} onChange={(event) => { setImportUrl(event.target.value); setImportDuplicate(null); setImportError(""); setImportNotice(""); }} placeholder="https://example.com/an-article" inputMode="url" autoComplete="url" disabled={importing || closing || navigationMutationLocked} />
-          <Button className="primary-button" type="submit" disabled={closing || importing || navigationMutationLocked || !importUrl.trim()}>
-            {importing ? <><Spinner />收取中</> : <><span>保存网页</span><Icon><path d="M5 12h14M13 6l6 6-6 6" /></Icon></>}
-          </Button>
-        </form>
-        <div className="form-message" aria-live="polite">
-          {importError ? <span className="error-text">{importError}</span> : importDuplicate ? (
-            <div className="import-duplicate" role="status">
-              <span>{importDuplicate.kind === "source" ? "这个网页已经保存过。" : "这个链接对应的织片已存在。"}{importDuplicate.document.deletedAt ? " 已有织片在回收站中。" : ""}</span>
-              <span className="import-duplicate-actions">
-                <Button type="button" onClick={() => void openImportedDuplicate()} disabled={importing || closing || navigationMutationLocked}>打开已有</Button>
-                {importDuplicate.kind === "resolved" && <Button type="button" onClick={() => void keepImportedDuplicate()} disabled={importing || closing || navigationMutationLocked}>保留两篇</Button>}
-              </span>
-            </div>
-          ) : importNotice && <span className="notice-text">{importNotice}</span>}
-        </div>
-        </>}
-      </section>
+        {captureForm}
+      </section>}
 
       <main className={workspaceClassName}>
         <aside id="library-panel" className={`library-panel ${libraryCollapsed ? "is-collapsed" : ""}`} aria-label="知识列表">
@@ -4177,7 +4184,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {selectedId === currentDoc?.id && tweetVideoState && (tweetVideoState.status === "queued" || tweetVideoState.status === "processing" || tweetVideoState.errorCode === "VIDEO_TOO_LARGE" || tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" || tweetVideoState.status === "failed") && <p className="tweet-video-status" role="status">{tweetVideoState.errorCode === "VIDEO_TOO_LARGE" ? "视频超过本条推文的大小上限，已跳过；文字和图片已保留。" : tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" ? "该视频暂无可下载的 MP4，文字和图片已保留。" : tweetVideoState.status === "failed" ? "视频暂未保存，文字和图片已保留。" : "正在后台保存推文视频，文字和图片可正常阅读。"}</p>}
           {graphMounted && <div className={`knowledge-map-host ${graphMode && !selectedId ? "is-active" : "is-dormant"}`} aria-hidden={!graphMode || Boolean(selectedId)}><Suspense fallback={<div className="map-load-fallback" role="status">正在准备知识地图…</div>}><KnowledgeMap active={graphMode && !selectedId} cloud={cloudMode} libraryView={libraryView === "trash" ? "all" : libraryView} query={query} onQueryChange={setQuery} onOpenDocument={(id) => void openGraphDocument(id)} refreshKey={listRefresh + semanticRefresh} /></Suspense></div>}
           {graphMode && !selectedId ? null : !selectedId ? (
-            <HomeShelf cache={homeCache} view={homeView} refreshKey={homeRefresh} onDirtyChange={setHomeDirty} discardRevision={homeDiscardRevision} onOpenDocument={selectDocument} onImport={() => { if (!bulkImportPreview) setBulkImportKind(cloudMode ? "markdown" : "urls"); setBulkImportOpen(true); }} />
+            <HomeShelf cache={homeCache} view={homeView} refreshKey={homeRefresh} onDirtyChange={setHomeDirty} discardRevision={homeDiscardRevision} onOpenDocument={selectDocument} onImport={openImport} />
           ) : detailLoading && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
             <StatePanel kind="loading" title="正在打开织片…" />
           ) : detailError && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (

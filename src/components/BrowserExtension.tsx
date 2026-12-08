@@ -3,17 +3,14 @@ import { useEffect, useState } from "react";
 import type { BrowserExtensionPairing, BrowserExtensionPairingCode } from "../../shared/types";
 import { api } from "../api";
 
-export function BrowserExtension({ onPairingCountChange }: { onPairingCountChange?: (count: number) => void }) {
+export function BrowserExtension() {
   const [pairings, setPairings] = useState<BrowserExtensionPairing[]>([]);
   const [code, setCode] = useState<BrowserExtensionPairingCode | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const load = (signal?: AbortSignal) => api.getBrowserExtensionPairings(signal)
-    .then(({ pairings: value }) => {
-      setPairings(value);
-      onPairingCountChange?.(value.length);
-    });
+    .then(({ pairings: value }) => setPairings(value));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,11 +32,7 @@ export function BrowserExtension({ onPairingCountChange }: { onPairingCountChang
     setError("");
     try {
       await api.revokeBrowserExtensionPairing(pairing.id);
-      setPairings((current) => {
-        const next = current.filter(({ id }) => id !== pairing.id);
-        onPairingCountChange?.(next.length);
-        return next;
-      });
+      setPairings((current) => current.filter(({ id }) => id !== pairing.id));
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }
   };
