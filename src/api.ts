@@ -568,16 +568,11 @@ export const api = {
     });
   },
 
-  async getAppearance(cloud: boolean, signal?: AbortSignal): Promise<AppearanceSettings> {
-    if (cloud) return { immersiveMode: globalThis.localStorage.getItem("zhiye:immersive-mode") === "true" };
+  getAppearance(signal?: AbortSignal) {
     return request<AppearanceSettings>("/api/settings/appearance", { signal });
   },
 
-  async saveAppearance(settings: AppearanceSettings, cloud: boolean): Promise<AppearanceSettings> {
-    if (cloud) {
-      globalThis.localStorage.setItem("zhiye:immersive-mode", String(settings.immersiveMode));
-      return settings;
-    }
+  saveAppearance(settings: AppearanceSettings) {
     return request<AppearanceSettings>("/api/settings/appearance", { method: "PUT", body: JSON.stringify(settings) });
   },
 

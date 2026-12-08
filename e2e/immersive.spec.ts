@@ -164,29 +164,75 @@ test("preference writes disable repeated toggles while keeping keyboard focus", 
   await expect(exit).toHaveAttribute("aria-disabled", "false");
 });
 
-test("cloud preference uses browser storage and survives refresh without the local appearance API", async ({ page }) => {
+test("cloud fullscreen follows the browser and ignores the old focus preference", async ({ page }) => {
   await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
-  let appearanceRequests = 0;
-  page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/settings/appearance") appearanceRequests += 1; });
+  await page.addInitScript(() => localStorage.setItem("zhiye:immersive-mode", "true"));
   await page.goto("/");
-  await enter(page);
-  expect(await page.evaluate(() => localStorage.getItem("zhiye:immersive-mode"))).toBe("true");
-  await page.reload();
-  await expect(page.getByRole("button", { name: "退出专注" })).toBeVisible();
-  await page.getByRole("button", { name: "退出专注" }).click();
-  await expect(page.getByRole("button", { name: "专注阅读" })).toHaveAttribute("aria-disabled", "false");
-  expect(await page.evaluate(() => localStorage.getItem("zhiye:immersive-mode"))).toBe("false");
-  expect(appearanceRequests).toBe(0);
+  const enterFullscreen = page.getByRole("button", { name: "全屏", exact: true });
+  const exitFullscreen = page.getByRole("button", { name: "退出全屏", exact: true });
+  await expect(enterFullscreen).toHaveAttribute("aria-pressed", "false");
+  await enterFullscreen.click();
+  await expect(exitFullscreen).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+  await exitFullscreen.click();
+  await expect(enterFullscreen).toHaveAttribute("aria-pressed", "false");
+  await enterFullscreen.click();
+  await expect(exitFullscreen).toBeVisible();
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(enterFullscreen).toHaveAttribute("aria-pressed", "false");
 });
 
-test("unavailable cloud storage still allows entering and exiting", async ({ page }) => {
+test("cloud fullscreen reports browser rejection", async ({ page }) => {
   await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
-  await page.addInitScript(() => Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage blocked", "SecurityError"); } }));
+  await page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen blocked"));
+  });
   await page.goto("/");
-  await enter(page);
-  await expect(page.getByText("显示模式已切换，但未能记住选择。请稍后重新切换以保存。")).toBeVisible();
-  await page.getByRole("button", { name: "退出专注" }).click();
-  await expect(page.locator(".masthead")).toHaveCount(0);
+  const enterFullscreen = page.getByRole("button", { name: "全屏", exact: true });
+  await enterFullscreen.click();
+  await expect(page.getByText("浏览器未能切换全屏，请使用浏览器菜单中的全屏选项。")).toBeVisible();
+  await expect(enterFullscreen).toHaveAttribute("aria-pressed", "false");
+});
+
+test("cloud webpage import uses the capture queue from the import dialog", async ({ page }, info) => {
+  await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.goto("/");
+  const openImport = page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name: "导入", exact: true });
+  const dialog = page.getByRole("dialog", { name: "导入", exact: true });
+  const url = dialog.getByRole("textbox", { name: "网页链接" });
+  const save = dialog.getByRole("button", { name: "保存网页" });
+  await expect(page.locator(".capture-band")).toHaveCount(0);
+  await openImport.click();
+  await expect(dialog.getByRole("button", { name: "网页链接", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("cloud-import.png") });
+  await dialog.getByRole("button", { name: "Markdown", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "选择文件", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "网页链接", exact: true }).click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(save).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("cloud-import-narrow.png") });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await url.fill("example.com");
+  await save.click();
+  await expect(dialog.getByText("请输入完整的 http(s) 网页链接。")).toBeVisible();
+  const source = "https://example.com/cloud-dialog-capture";
+  await url.fill(source);
+  const capture = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/documents" && response.request().method() === "POST");
+  await url.press("Enter");
+  const response = await capture;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON()).toEqual({ url: source });
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("网页已加入保存队列。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "修改标题：远端测试文章", exact: true })).toBeVisible({ timeout: 8_000 });
+
+  await openImport.click();
+  await url.fill(source);
+  await save.click();
+  await expect(dialog.getByText("这个网页已经保存过。")).toBeVisible();
+  await dialog.getByRole("button", { name: "打开已有" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("已打开已有知识，没有创建重复条目。")).toBeVisible();
 });
 
 test("immersive knowledge map keeps its canvas mounted and fills the viewport", async ({ page, request }) => {
