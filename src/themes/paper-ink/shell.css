@@ -28,18 +28,17 @@
   & .ink-brand > button:first-child { gap:7px; }
   & .ink-brand strong {font-size:21px; font-weight:600;}
   & .ink-brand small {font-size:14px; font-weight:400; color:var(--ink-soft);}
-  & .ink-library-nav { padding-inline:17px; }
+  & .ink-library-nav { flex:none; padding-inline:17px; }
   & fieldset.ink-library-tabs { gap:2px; padding:3px; border:1px solid var(--line); border-radius:6px; }
-  & .ink-library-tabs > .ui-floating-anchor { display:grid; }
-  & .ink-library-tabs button.ui-button {
+  & fieldset.ink-library-tabs > button.ui-button {
     display:grid; place-items:center; width:100%; min-width:0; min-height:32px; padding:0;
     border:0; border-radius:3px; background:transparent; box-shadow:none; color:var(--ink-soft);
   }
-  & .ink-library-tabs button.ui-button:hover:not(:disabled) { background:var(--row-hover); color:var(--ink); }
-  & .ink-library-tabs button.ui-button[aria-pressed="true"] { background:var(--selected); color:var(--ink); }
-  & .ink-library-tabs button.ui-button:active:not(:disabled) { background:var(--row-down); }
-  & .ink-library-tabs button.ui-button:focus-visible { outline-offset:-2px; }
-  @media (pointer:coarse) { & .ink-library-tabs button.ui-button { min-height:44px; } }
+  & fieldset.ink-library-tabs > button.ui-button:hover:not(:disabled) { background:var(--row-hover); color:var(--ink); }
+  & fieldset.ink-library-tabs > button.ui-button[aria-pressed="true"] { background:var(--selected); color:var(--ink); }
+  & fieldset.ink-library-tabs > button.ui-button:active:not(:disabled) { background:var(--row-down); }
+  & fieldset.ink-library-tabs > button.ui-button:focus-visible { outline-offset:-2px; }
+  @media (pointer:coarse) { & fieldset.ink-library-tabs > button.ui-button { min-height:44px; } }
   @media (forced-colors:active) { & .ink-library-tabs button[aria-pressed="true"] { outline:2px solid Highlight; } }
   & .ink-nav-item { width:100%; display:flex; justify-content:flex-start; min-height:35px; gap:10px; padding:5px 10px; font-weight:400; }
   & .sidebar-scroll-region { scrollbar-gutter:auto; }
