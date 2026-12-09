@@ -4,7 +4,7 @@
 
 ## Targeted verification
 
-<!-- Exact relevant check/manual observation and result; independent review. Full validation is only for an explicit release. -->
+<!-- Name the focused check and its result. Include independent review when the contributor guide requires it. -->
 
 ## Relevant risks (omit when none)
 
