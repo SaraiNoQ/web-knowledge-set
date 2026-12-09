@@ -1,0 +1,45 @@
+/* Interface palette is independent of the reader's font, margins and page style. */
+:root[data-interface-theme="paper-ink"] {
+  --paper: #f4f2eb;
+  --paper-light: #faf9f4;
+  --paper-deep: #ebeae2;
+  --ink: #273a36;
+  --ink-soft: #52615c;
+  --ink-faint: #616d67;
+  --line: #d5d8cf;
+  --line-strong: #a8b2aa;
+  --vermilion: #273c38;
+  --vermilion-dark: #15564d;
+  --on-accent: var(--paper-light);
+  --moss: #466955;
+  --gold: #836129;
+  --selected: #dfe4dc;
+  --alert-ink: #a43627;
+  --scrollbar-track: var(--paper);
+  --scrollbar-thumb: var(--line-strong);
+  --scrollbar-thumb-hover: var(--ink-soft);
+  --type-page: 500 2rem/1.35 var(--font-sans);
+  --type-section: 500 1.45rem/1.45 var(--font-sans);
+  --control-radius: 5px;
+  --shadow: none;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+:root[data-interface-theme="paper-ink"][data-theme="dark"] {
+  --paper: #1e2827;
+  --paper-light: #273331;
+  --paper-deep: #192220;
+  --ink: #e3e5dd;
+  --ink-soft: #b8c4be;
+  --ink-faint: #a1afa9;
+  --line: #394744;
+  --line-strong: #62736d;
+  --vermilion: #e6e7de;
+  --vermilion-dark: #b4dbcd;
+  --on-accent: var(--paper-deep);
+  --moss: #b3d3b4;
+  --gold: #dfbf83;
+  --selected: #31423e;
+  --alert-ink: #ffa792;
+}

@@ -15,7 +15,7 @@ const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4n
 async function configure(db:KnowledgeDatabase) {
   const document=db.createArticle("封面文章");
   const {hash}=uploadHomeCover(db,{image:png.toString("base64")});
-  const presentation={documentId:document.id,featured:true,position:3,coverHash:hash,color:"sage" as const,shortTitle:"封面",fit:"contain" as const};
+  const presentation={documentId:document.id,featured:true,position:3,coverHash:hash,color:"sage" as const,skin:"binding" as const,shortTitle:"封面",fit:"contain" as const};
   await localHome(db,()=>{}).save({revision:1,changes:[presentation]});
   return {document,hash,presentation};
 }
@@ -35,6 +35,7 @@ test("local backup restores cover-only resources and presentation without changi
     db.close();
     await restoreBackup({dataDir:data,backupRoot:backups,backupPath:backup.path,supportedSchemaVersion:CURRENT_SCHEMA_VERSION,prepareStaging:path=>{openDatabase(path).close();}});
     db=openDatabase(data);
+    assert.equal(db.sql.prepare("SELECT skin FROM home_presentations WHERE document_id=?").get(document.id)?.skin,"binding");
     assert.equal(db.sql.prepare("SELECT cover_hash FROM home_presentations WHERE document_id=?").get(document.id)?.cover_hash,hash);
     assert.deepEqual(readFileSync(db.assetFilePath(hash)),png);
     db.cleanupUnreferencedAssets();
@@ -52,9 +53,12 @@ test("portable covers round-trip, copy rebinds IDs, skip preserves settings and 
     const bundle=await createPortableBundle(source,[document.id]);
     const files=unzipSync(bundle),manifest=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
     assert.equal(manifest.version,4);assert.ok(files[`covers/${hash}.png`]);
+    assert.equal(Object.hasOwn(manifest.home.presentations[0],"skin"),false);
+    assert.equal(manifest.homeCoverSkins[document.id],"binding");
     const apply=async(strategy:"skip"|"copy"|"update")=>{const preview=await stagePortableBundle(target,bundle);promotePortableAssets(target,preview.id);return target.applyImportBatch(preview.id,strategy)!;};
     const first=await apply("copy");const id=first.items[0]!.documentId!;
     assert.notEqual(id,document.id);
+    assert.equal(target.sql.prepare("SELECT skin FROM home_presentations WHERE document_id=?").get(id)?.skin,"binding");
     assert.equal(target.sql.prepare("SELECT revision FROM home_settings WHERE id=1").get()?.revision,2);
     assert.equal(target.sql.prepare("SELECT cover_hash FROM home_presentations WHERE document_id=?").get(id)?.cover_hash,hash);
     target.sql.prepare("UPDATE home_presentations SET short_title='我的标题' WHERE document_id=?").run(id);

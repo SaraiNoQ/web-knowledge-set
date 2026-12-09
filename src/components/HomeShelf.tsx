@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type KeyboardEvent } from "react";
-import { HOME_COLORS, HOME_MAX_IMAGE_BYTES, type HomeCard, type HomePage, type HomePresentation } from "../../shared/home";
+import { HOME_SKINS, HOME_COLORS, HOME_MAX_IMAGE_BYTES, type HomeCard, type HomePage, type HomePresentation } from "../../shared/home";
 import { api, currentDataEpoch } from "../api";
 import type { HomeShelfCache } from "../home-cache";
+import { interfaceThemes, useInterfaceTheme } from "../themes/registry";
 import { ArticleCover } from "./ArticleCover";
 import { Button, Checkbox, Input, Select } from "./ui/Controls";
 import { FileSelectButton } from "./ui/Uploads";
@@ -10,8 +11,9 @@ import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import "../home-bookshelf.css";
 
 export interface HomeViewState { folder: string; page: number; scroll: number }
+const skinLabels = { classic: "经典", binding: "线装", stripes: "条纹", arch: "拱窗" };
 const colorLabels: Record<HomePresentation["color"], string> = { ochre: "麦黄", rust: "陶红", sage: "苔绿", sky: "雾蓝", paper: "原纸" };
-const presentation = ({ documentId, featured, position, coverHash, color, shortTitle, fit }: HomeCard): HomePresentation => ({ documentId, featured, position, coverHash, color, shortTitle, fit });
+const presentation = ({ documentId, featured, position, coverHash, color, skin, shortTitle, fit }: HomeCard): HomePresentation => ({ documentId, featured, position, coverHash, color, skin, shortTitle, fit });
 
 async function imageForCover(file: File) {
   if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error("请选择不超过 10 MB 的 PNG、JPEG、WebP 或 GIF 图片。");
@@ -56,6 +58,7 @@ interface HomeShelfProps {
 }
 
 export function HomeShelf({ onOpenDocument, onImport, refreshKey, onDirtyChange, discardRevision, view, cache }: HomeShelfProps) {
+  const showIntroduction = interfaceThemes[useInterfaceTheme()].workspace === "rail";
   const [editing, setEditing] = useState(false);
   const [folder, setFolder] = useState(view.current.folder);
   const [page, setPage] = useState(view.current.page);
@@ -115,7 +118,7 @@ export function HomeShelf({ onOpenDocument, onImport, refreshKey, onDirtyChange,
   };
   return <section ref={root} className="home-workspace" aria-label={editing ? "首页布置" : "首页书架"}>
     {editing ? <HomeEditor cache={cache} onClose={saved => { if (saved) cache.invalidate(); setEditing(false); }} onDirtyChange={onDirtyChange} discardRevision={discardRevision} /> : <>
-      <header className="home-heading"><div><h1>首页书架</h1><p>把值得重读的文章，留在眼前。</p></div><Button onClick={() => { setEditing(true); scroller()?.scrollTo({ top: 0 }); }}><WorkspaceIcon name="edit" size={16} />布置首页</Button></header>
+      <header className="home-heading"><div><h1>首页书架</h1>{showIntroduction && <p>把值得重读的文章，留在眼前。</p>}</div><Button onClick={() => { setEditing(true); scroller()?.scrollTo({ top: 0 }); }}><WorkspaceIcon name="edit" size={16} />布置首页</Button></header>
       <div className="home-folder-tabs" role="tablist" aria-label="首页文件夹" onKeyDown={tabKeys}>
         {[{ id: "", name: "全部" }, ...(data?.folders ?? [])].map(item => <Button key={item.id} role="tab" aria-selected={folder === item.id} aria-controls="home-shelf-panel" tabIndex={folder === item.id ? 0 : -1} onClick={() => switchPage(1, item.id)}>{item.name}</Button>)}
       </div>
@@ -285,6 +288,7 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
           <p className="home-cover-hint">图片不超过 10 MB；无图时自动展示文字书封。</p>
           {editingCard.coverHash ? <label className="home-field">图片展示<Select aria-label="封面图片展示" value={editingCard.fit} disabled={busy} onChange={event => update(editingCard, { fit: event.target.value as HomePresentation["fit"] })}><option value="contain">完整显示</option><option value="cover">填满裁切</option></Select></label> : <>
             <label className="home-field">封面短标题<Input aria-label="封面短标题" value={editingCard.shortTitle} maxLength={100} placeholder="默认使用文章标题" disabled={busy} onChange={event => update(editingCard, { shortTitle: event.target.value })} /></label>
+            {!("__TAURI_INTERNALS__" in globalThis) && <label className="home-field">书封版式<Select aria-label="书封版式" value={editingCard.skin ?? "classic"} disabled={busy} onChange={event => update(editingCard, { skin: event.target.value as HomeCard["skin"] })}>{HOME_SKINS.map(skin => <option key={skin} value={skin}>{skinLabels[skin]}</option>)}</Select></label>}
             <fieldset className="home-color-options"><legend>书封配色</legend>{HOME_COLORS.map(color => <button type="button" key={color} className={`home-color home-color--${color}`} aria-label={colorLabels[color]} aria-pressed={editingCard.color === color} disabled={busy} onClick={() => update(editingCard, { color })}><span />{colorLabels[color]}</button>)}</fieldset>
           </>}
         </> : <div className="home-editor-placeholder"><WorkspaceIcon name="paper" size={38} /><h2>为文章挑一张封面</h2><p>选择一篇文章，预览并调整它在首页的样子。</p></div>}

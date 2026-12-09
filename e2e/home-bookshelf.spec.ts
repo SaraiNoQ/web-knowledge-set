@@ -37,6 +37,8 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
   await editor.getByRole("textbox", { name: "搜索首页候选文章" }).fill(prefix);
   await editor.getByRole("checkbox", { name: `在首页展示：${textArticle.title}`, exact: true }).check();
   await editor.getByRole("textbox", { name: "封面短标题", exact: true }).fill("值得重读的研究");
+  await editor.getByRole("combobox", { name: "书封版式" }).click();
+  await page.getByRole("listbox", { name: "书封版式" }).getByRole("option", { name: "拱窗", exact: true }).click();
   await editor.getByRole("button", { name: "苔绿", exact: true }).click();
   await expect(editor.locator(".home-cover-preview .article-cover-title")).toHaveText("值得重读的研究");
   await editor.getByRole("checkbox", { name: `在首页展示：${imageArticle.title}`, exact: true }).check();
@@ -51,6 +53,7 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
   await editor.getByRole("button", { name: "保存布置", exact: true }).click();
 
   await expect(shelf).toBeVisible();
+  await expect(shelf.getByRole("button", { name: `阅读：${textArticle.title}`, exact: true }).locator(".article-cover")).toHaveAttribute("data-cover-skin", "arch");
   await expect(shelf.locator(".home-book-name")).toHaveText([imageArticle.title, textArticle.title]);
   await expect(shelf.getByRole("button", { name: `阅读：${hiddenArticle.title}`, exact: true })).toHaveCount(0);
   await expect(shelf.getByRole("tab", { name: hiddenFolder.name, exact: true })).toHaveCount(0);

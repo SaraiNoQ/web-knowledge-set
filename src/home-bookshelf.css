@@ -133,3 +133,21 @@
   .home-article-list > li { gap: 8px; padding-inline: 0; }
   .home-mini-cover { display: none; }
 }
+
+/* Text-cover artwork belongs to the book across workspace themes. */
+.article-cover[data-cover-skin="binding"] {background:linear-gradient(90deg,#293a36 0 9%,var(--cover-paper) 9% 100%);}
+.article-cover[data-cover-skin="binding"]::before {inset:6% auto 6% 4%;width:3px;background:repeating-linear-gradient(to bottom,#e9e3c9 0 3px,transparent 3px 18%);}
+.article-cover[data-cover-skin="binding"] .article-cover-type {align-items:flex-end;padding:9% 9% 9% 14%;}
+.article-cover[data-cover-skin="binding"] .article-cover-category {align-self:flex-start;border:0;margin:0;padding:0;}
+.article-cover[data-cover-skin="binding"] .article-cover-title {display:block;writing-mode:vertical-rl;max-height:70%;max-width:84%;padding:5% 3%;line-height:1.3;letter-spacing:.08em;border:1px solid currentColor;background:#faf6e8;}
+.article-cover[data-cover-skin="binding"] .article-cover-imprint {padding:0;align-self:flex-start;}
+.article-cover[data-cover-skin="stripes"] {background:var(--cover-paper);}
+.article-cover[data-cover-skin="stripes"]::after {content:"";position:absolute;inset:62% 0 0;background:repeating-linear-gradient(122deg,#233a36 0 7px,transparent 7px 14px);pointer-events:none;}
+.article-cover[data-cover-skin="stripes"] .article-cover-title {font-family:var(--font-sans);font-size:clamp(18px,2vw,32px);font-weight:680;-webkit-line-clamp:3;}
+.article-cover[data-cover-skin="stripes"] .article-cover-category {margin-bottom:6%;padding-bottom:4%;}
+.article-cover[data-cover-skin="stripes"] .article-cover-imprint {position:relative;z-index:1;align-self:flex-start;background:var(--cover-paper);padding:2px 6px;}
+.article-cover[data-cover-skin="arch"] {color:#f8f4e7;background:#263b36;}
+.article-cover[data-cover-skin="arch"]::after {content:"";position:absolute;width:84%;aspect-ratio:1;bottom:-24%;left:8%;border-radius:50% 50% 0 0;background:repeating-radial-gradient(ellipse at 50% 110%,var(--cover-paper) 0 4px,transparent 5px 11px);}
+.article-cover[data-cover-skin="arch"] .article-cover-category {color:var(--cover-paper);border-color:var(--cover-paper);}
+.article-cover[data-cover-skin="arch"] .article-cover-title {font-weight:450;-webkit-line-clamp:3;}
+.article-cover[data-cover-skin="arch"] .article-cover-imprint {position:relative;z-index:1;align-self:flex-end;padding:2px 6px;background:#263b36;}

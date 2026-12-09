@@ -128,6 +128,8 @@ test("web interface theme persists independently of light and dark appearance", 
   await expect(theme).toHaveText("默认");
   await theme.click();
   await page.getByRole("option", { name: "纸墨", exact: true }).click();
+  await expect(page.locator(".ink-section-bar")).toBeVisible();
+  await expect(page.locator(".workspace-rail")).toHaveCount(0);
   await expect(body).toHaveCSS("background-color", "rgb(244, 242, 235)");
   await page.getByRole("button", { name: "返回列表" }).click();
   await page.locator(".library-directory").getByRole("button", { name: title, exact: true }).click();
@@ -164,7 +166,11 @@ test("web interface theme persists independently of light and dark appearance", 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(sidebar).toHaveCount(0);
   await page.getByRole("button", { name: "切换资料目录" }).click();
-  await expect(library.getByRole("button", { name: "采集网页" })).toBeVisible();
+  await library.getByRole("button", { name: "采集与导入" }).click();
+  const importDialog = page.getByRole("dialog", { name: "导入", exact: true });
+  await expect(importDialog.getByRole("textbox", { name: "网页链接" })).toBeVisible();
+  await importDialog.getByRole("button", { name: "Markdown", exact: true }).click();
+  await importDialog.getByRole("button", { name: "关闭导入" }).click();
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.reload();
   await settings.click();

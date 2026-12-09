@@ -1,0 +1,42 @@
+import { useSyncExternalStore } from "react";
+import { DefaultNavigation } from "./default/Shell";
+import { PaperBrand, PaperNavigation, PaperTopbar, PaperWordmark } from "./paper-ink/Shell";
+
+export const interfaceThemes = {
+  default: { label: "默认", workspace: "rail", workspaceClass: "", sectionClass: "", Wordmark: null, motion: "spring", Navigation: DefaultNavigation, Brand: null, Topbar: null },
+  "paper-ink": { label: "纸墨", workspace: "library", workspaceClass: "ink-workbench", sectionClass: "ink-secondary", Wordmark: PaperWordmark, motion: "flat", Navigation: PaperNavigation, Brand: PaperBrand, Topbar: PaperTopbar },
+} as const;
+
+export type InterfaceTheme = keyof typeof interfaceThemes;
+const key = "zhiye.interfaceTheme";
+export const isDesktop = "__TAURI_INTERNALS__" in globalThis;
+let current: InterfaceTheme = "default";
+const listeners = new Set<() => void>();
+
+function apply(value: string | null) {
+  current = !isDesktop && value && Object.hasOwn(interfaceThemes, value) ? value as InterfaceTheme : "default";
+  if (current === "default") delete document.documentElement.dataset.interfaceTheme;
+  else document.documentElement.dataset.interfaceTheme = current;
+  for (const notify of listeners) notify();
+}
+
+export function restoreInterfaceTheme() {
+  if (isDesktop) return;
+  try { apply(localStorage.getItem(key)); } catch { apply(null); }
+}
+
+export function setInterfaceTheme(value: string) {
+  apply(value);
+  try { localStorage.setItem(key, current); return true; } catch { return false; }
+}
+
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => { listeners.delete(notify); };
+}
+
+export function useInterfaceTheme() {
+  return useSyncExternalStore(subscribe, () => current);
+}
+
+export function currentMotion() { return interfaceThemes[current].motion; }

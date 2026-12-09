@@ -1,4 +1,4 @@
-import { captureHomeSnapshot, emptyHomeSnapshot, parseHomeSnapshot, validateCover, type HomeSnapshot } from "../shared/home.js";
+import { homeManifestFields, captureHomeSnapshot, emptyHomeSnapshot, parseHomeSnapshot, validateCover, type HomeSnapshot } from "../shared/home.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -294,7 +294,7 @@ export async function createPortableBundle(database: KnowledgeDatabase, document
   const manifest: PortableManifest = {
     format: FORMAT,
     version: hasHome ? FORMAT_VERSION : hasStudy ? 3 : hasReading ? 2 : 1,
-    ...(hasHome ? { home } : {}),
+    ...(hasHome ? homeManifestFields(home) : {}),
     ...(hasReading || hasStudy || hasHome ? { readingData } : {}),
     ...(hasStudy || hasHome ? { studyData } : {}),
     createdAt: new Date().toISOString(),
@@ -654,7 +654,7 @@ async function parseManifest(files: Record<string, Uint8Array>, signal?: AbortSi
   if (input.version === 3 || input.version === 4) try { studyData = parseStudySnapshot(input.studyData, ids, readingData); if (studyData.tables.study_merge_history.length || studyData.tables.study_source_checks.length) throw new Error(); } catch { throw new PortableError(400, "INVALID_MANIFEST", "Research records or references are invalid"); }
   let home = emptyHomeSnapshot();
   if (input.version === 4) {
-    try { home = parseHomeSnapshot(input.home, ids); }
+    try { home = parseHomeSnapshot(input.home, ids, input.homeCoverSkins); }
     catch { throw new PortableError(400,"INVALID_MANIFEST","首页布置数据无效。"); }
     for (const cover of home.covers) {
       const path = `covers/${cover.hash}.png`, bytes = files[path];

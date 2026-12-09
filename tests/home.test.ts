@@ -10,7 +10,7 @@ import { localHome, localHomeCover, uploadHomeCover } from "../server/home.js";
 import { handleHome } from "../cloud/home.js";
 import type { D1Database, D1Result, D1Statement } from "../cloud/extension.js";
 import type { R2Bucket } from "../cloud/backup.js";
-import { createHomeRepository, HOME_SCHEMA, HOME_MAX_IMAGE_BYTES, homePresentation, parseHomeSnapshot, validateCover, type HomePage, type HomePresentation } from "../shared/home.js";
+import { createHomeRepository, HOME_SCHEMA, HOME_SKIN_MIGRATION, HOME_MAX_IMAGE_BYTES, homePresentation, parseHomeSnapshot, validateCover, type HomePage, type HomePresentation } from "../shared/home.js";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGN4dmnVfwAIZgNiqZBFKAAAAABJRU5ErkJggg==", "base64");
 const url = (query = "") => new URL(`http://localhost/api/home${query}`);
@@ -127,6 +127,7 @@ function cloudFixture() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE cloud_folders(id TEXT PRIMARY KEY,name TEXT); CREATE TABLE cloud_documents(id TEXT PRIMARY KEY,title TEXT,kind TEXT,status TEXT,deleted_at TEXT,folder_id TEXT,created_at TEXT);");
   sqlite.exec(HOME_SCHEMA.replace("REFERENCES documents(", "REFERENCES cloud_documents("));
+  sqlite.exec(HOME_SKIN_MIGRATION);
   const requests = { all: 0, batch: 0 };
   const db: D1Database = { prepare: sql => new SqliteStatement(sqlite, sql, requests), batch: async statements => {
     requests.batch++;
@@ -153,7 +154,7 @@ test("cloud home reads one batch and supports adapters without batching", async 
   const f = cloudFixture();
   try {
     f.sqlite.exec("INSERT INTO cloud_documents VALUES('article','Cloud title','article','ready',NULL,NULL,'2026-10-30T00:00:00.000Z')");
-    f.sqlite.exec("INSERT INTO home_presentations VALUES('article',1,0,NULL,'sage','','contain')");
+    f.sqlite.exec("INSERT INTO home_presentations VALUES('article',1,0,NULL,'sage','','contain','classic')");
     const batched = await f.call("/api/home") as HomePage;
     assert.equal(batched.total, 1);
     assert.deepEqual(f.requests, { all: 0, batch: 1 });
@@ -185,4 +186,17 @@ test("cloud home maps validation errors, stores uploaded covers and atomically g
     await assert.rejects(f.call("/api/home/covers", "POST", { image: "AAAA" }));
     assert.equal(f.objects.size, 1);
   } finally { f.sqlite.close(); }
+});
+
+test("cover skin survives legacy edits and rejects unknown skins", async () => {
+  const f = fixture();
+  try {
+    const id = f.db.createArticle("纸墨").id;
+    await f.repo.save({ revision: 1, changes: [presentation(id, 0, { skin: "arch" })] });
+    await f.repo.save({ revision: 2, changes: [presentation(id, 0, { color: "rust" })] });
+    const [card] = (await f.repo.list(url())).items;
+    assert.equal(card.skin, "arch");
+    assert.equal(card.color, "rust");
+    assert.throws(() => homePresentation({ ...presentation(id), skin: "unknown" }));
+  } finally { f.close(); }
 });

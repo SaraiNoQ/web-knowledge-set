@@ -1,3 +1,4 @@
+import { interfaceThemes, useInterfaceTheme } from "./themes/registry";
 import { HomeShelf, type HomeViewState } from "./components/HomeShelf";
 import { HomeShelfCache } from "./home-cache";
 import {
@@ -664,10 +665,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const toast = useToast();
   useEffect(() => { if (initialCloseNotice) toast.error(initialCloseNotice); }, [initialCloseNotice, toast]);
   const [items, setItems] = useState<DocumentSummary[]>([]);
-  const [paperInk, setPaperInk] = useState(() => document.documentElement.dataset.interfaceTheme === "paper-ink");
+  const themeId = useInterfaceTheme();
+  const { Navigation, Topbar, Brand, Wordmark, workspace, workspaceClass, sectionClass } = interfaceThemes[themeId];
+  const paperInk = themeId === "paper-ink";
   const [inkTools, setInkTools] = useState<boolean | null>(null);
   const [inkDirectory, setInkDirectory] = useState(false);
-  const [inkCapture, setInkCapture] = useState(false);
   const [assistantDock, setAssistantDock] = useState<HTMLDivElement | null>(null);
   const [inkGroup, setInkGroup] = useState<"集合" | "标签" | null>(null);
   const [inkArchive, setInkArchive] = useState(false);
@@ -818,6 +820,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [cloudEditing, setCloudEditing] = useState(false);
   const [safetyRecovery, setSafetyRecovery] = useState(false);
   const [readingText, setReadingText] = useState(() => loadReadingText(paperInk));
+  const previousTheme = useRef(themeId);
+  useEffect(() => {
+    if (previousTheme.current === themeId) return;
+    previousTheme.current = themeId;
+    setReadingText(loadReadingText(paperInk));
+    setInkArchive(false); setInkGroup(null);
+  }, [themeId, paperInk]);
   const [restoreReadingPosition, setRestoreReadingPosition] = useState(loadRestoreReadingPosition);
   const [readingAnchorTarget, setReadingAnchorTarget] = useState<string | null>(null);
   const [readingMargin, setReadingMargin] = useState(loadReadingMargin);
@@ -950,8 +959,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const webArticleMode = cloudMode || desktopRuntime;
   const selectionEnabled = !cloudMode && !desktopRuntime;
   const workspaceVisible = !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen;
-  const inkWorkspace = paperInk && workspaceVisible && !guideOpen;
-  const showTools = inkWorkspace ? (inkTools ?? !narrowWorkspace) : toolsOpen;
+  const inkWorkspace = workspace === "library" && workspaceVisible && !guideOpen;
+  const showTools = inkWorkspace ? (inkTools ?? (!narrowWorkspace && Boolean(selectedId))) : toolsOpen;
   const directoryVisible = workspaceVisible && !graphMode && !libraryCollapsed && !(narrowWorkspace && selectedId) && (!narrowWorkspace || Boolean(selectedId) || homeDirectoryOpen);
   const immersiveActive = !cloudMode && immersiveMode && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen;
   useEffect(() => {
@@ -2168,7 +2177,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       if (force) keptDuplicateIdsRef.current.add(result.document.id);
       if (!await revealDocument(result.document, guard)) return;
       const notice = force ? "已保留为另一张织片，两篇内容都不会被删除。" : "";
-      if (cloudMode) {
+      if (cloudMode || (paperInk && bulkImportOpen)) {
         setBulkImportOpen(false);
         toast.success(notice || "网页已加入保存队列。");
       } else setImportNotice(notice);
@@ -2248,7 +2257,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setImportUrl("");
       setImportDuplicate(null);
       const notice = prompt.document.deletedAt ? "已有知识在回收站中，可在右侧恢复。" : "已打开已有知识，没有创建重复条目。";
-      if (cloudMode) {
+      if (cloudMode || (paperInk && bulkImportOpen)) {
         setBulkImportOpen(false);
         toast.success(notice);
       } else setImportNotice(notice);
@@ -3913,7 +3922,17 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     ? (fullscreen ? "退出全屏" : "全屏")
     : (immersiveMode ? "退出专注" : "专注阅读");
   const cloudLinkImport = cloudMode && !paperImportOpen && bulkImportKind === "urls";
-  const captureImportBusy = cloudLinkImport && importing;
+  const captureImportBusy = (cloudLinkImport || (inkWorkspace && bulkImportKind === "urls")) && importing;
+  const queueControls = <>
+          <div className={`queue-control ${captureQueue?.paused ? "is-paused" : ""}`}>
+            <span role="status"><i />{queueLabel}</span>
+            <Button type="button" aria-pressed={captureQueue?.paused || false} onClick={() => void toggleCaptureQueue()} disabled={!captureQueue || queueUpdating || closing}>
+              {queueUpdating ? "调整中…" : captureQueue?.paused ? "继续收取" : "暂停收取"}
+            </Button>
+            {!inkWorkspace && <Button type="button" onClick={() => setBulkImportOpen(true)} disabled={closing || importing}>批量导入</Button>}
+          </div>
+          {queueError && <span className="queue-error" role="alert">队列状态不可用：{queueError}</span>}
+  </>;
   const captureForm = <>
     <form className="capture-form" onSubmit={handleImport}>
       <label className="sr-only" htmlFor="capture-url">网页链接</label>
@@ -3982,10 +4001,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     } catch (cause) { toast.error(userErrorFrom(cause, "无法读取分类。")); }
   };
   return (
-    <div className={`app-shell editor-shell${inkWorkspace ? " ink-workbench" : ""}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
+    <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
-      {!inkWorkspace && <nav className="workspace-rail" aria-label="工作台导航" onClickCapture={guardNavigation}>
-        <Button type="button" className="rail-brand" aria-label="返回首页" disabled={closing} onClick={() => void returnToLibrary()}>织</Button>
+      {!inkWorkspace && <Navigation onClickCapture={guardNavigation}>
+        <Button type="button" className="rail-brand" aria-label="返回首页" disabled={closing} onClick={() => void returnToLibrary()}>{Wordmark ? <Wordmark /> : "织"}</Button>
         <IconButton label="资料库" title={directoryVisible ? "收起资料目录" : "展开资料目录"} ref={libraryRailRef} aria-expanded={directoryVisible} aria-controls={workspaceVisible ? "library-panel" : undefined} aria-pressed={workspaceVisible && !libraryCollapsed && !sidebarSearch && !graphMode && libraryView === "all"} disabled={closing} onClick={() => void toggleDirectory()}><WorkspaceIcon name="document" /></IconButton>
         <IconButton label="快捷查找" aria-haspopup="dialog" aria-expanded={quickActionsOpen} disabled={closing} onClick={openQuickActions}><WorkspaceIcon name="quickSearch" /></IconButton>
         <IconButton label="知识地图" aria-pressed={workspaceVisible && graphMode} disabled={closing} onClick={() => { setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); void openKnowledgeMap(); }}><WorkspaceIcon name="map" /></IconButton>
@@ -3997,7 +4016,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         <ThemeToggle />
         <IconButton ref={immersiveToggleRef} label={displayModeLabel} aria-pressed={cloudMode ? fullscreen : immersiveMode} aria-disabled={appearanceSaving || closing} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" /></IconButton>
         <IconButton label="设置" aria-pressed={aiSettingsOpen} disabled={closing} onClick={() => { setDerivedOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); setAiSettingsOpen(true); }}><WorkspaceIcon name="settings" /></IconButton>
-      </nav>}
+      </Navigation>}
 
       {offline && <div className="offline-banner" role="status">{cloudMode ? "云端服务当前不可达，请恢复网络后继续。" : "系统报告当前离线；本地阅读、编辑与搜索仍可使用，网页抓取和远程 AI 可能失败。"}</div>}
 
@@ -4059,6 +4078,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               {paperImportError && <p className="paper-import-error" role="alert">{paperImportError}</p>}
               <footer className="bulk-dialog-actions paper-import-actions"><Button type="button" onClick={() => setPaperImportOpen(false)} disabled={paperImportBusy}>取消</Button><Button type="button" className="primary-button" onClick={() => void importPaper()} disabled={paperImportBusy || (paperImportMode === "url" ? !paperImportUrl.trim() : !paperImportFile)}>{paperImportBusy ? <><Spinner />处理中…</> : "添加论文"}</Button></footer>
             </div> : cloudLinkImport ? captureForm : !bulkImportPreview ? <>
+              {inkWorkspace && bulkImportKind === "urls" && <div className="ink-single-capture">{captureForm}{queueControls}</div>}
 
               {bulkImportKind === "urls" ? (
                 <label className="bulk-text"><span>每行一个公开网页链接</span><Textarea value={bulkImportText} onChange={(event) => { setBulkImportText(event.target.value); setBulkImportError(""); }} rows={10} placeholder={'https://example.com/article-one\nhttps://example.com/article-two'} disabled={bulkImportBusy} /></label>
@@ -4070,7 +4090,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 <FilePicker title="导入资料包" hint="选择 .zip 知识包，文件上限 100 MiB" accept=".zip,application/zip" file={bulkImportFiles[0]} disabled={bulkImportBusy} onFile={(file) => chooseBulkFiles(file ? [file] : [])} />
               )}
 
-              <div className="bulk-dialog-actions"><Button className="primary-button" type="button" onClick={() => void previewBulkImport()} disabled={bulkImportBusy || uploadPreparing || !bulkImportReady}>{bulkImportBusy ? <><Spinner />检查中</> : "检查内容"}</Button></div>
+              <div className="bulk-dialog-actions"><Button className="primary-button" type="button" onClick={() => void previewBulkImport()} disabled={bulkImportBusy || captureImportBusy || uploadPreparing || !bulkImportReady}>{bulkImportBusy ? <><Spinner />检查中</> : "检查内容"}</Button></div>
             </> : <>
               <div className={`bulk-counts ${bulkImportPreview.kind === "bundle" ? "has-assets" : ""}`} aria-label="导入检查统计">
                 <span><strong>{bulkImportPreview.counts.total}</strong>{bulkImportPreview.kind === "bundle" ? "文档" : "总计"}</span>
@@ -4114,7 +4134,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {studyOpen ? <div className="study-host"><Suspense fallback={<p role="status">正在打开研究工作台…</p>}><StudyWorkspace currentDocumentId={selectedId ?? undefined} onOpenDocument={(id,anchor)=>void openStudyDocument(id,anchor)} onDirtyChange={setStudyDirty} /></Suspense></div> : diagnosticsOpen ? (
         <Diagnostics onClose={() => { setDiagnosticsOpen(false); setSafetyOpen(true); }} />
       ) : aiSettingsOpen ? (
-        <WorkspaceSettings onThemeChange={value => { setPaperInk(value); setReadingText(loadReadingText(value)); setInkArchive(false); setInkGroup(null); }} restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
+        <WorkspaceSettings restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
       ) : safetyOpen ? (
         <DataSafety
           cloud={cloudMode}
@@ -4124,46 +4144,37 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           onDiagnostics={() => { setSafetyOpen(false); setDiagnosticsOpen(true); }}
         />
       ) : <>
-      {inkWorkspace && <header className="ink-topbar">
-        <IconButton ref={libraryRailRef} label="切换资料目录" aria-expanded={narrowWorkspace ? inkDirectory : !libraryCollapsed} onClick={() => { if (narrowWorkspace) { setInkDirectory(!inkDirectory); setLibraryCollapsed(false); } else setLibraryCollapsed(!libraryCollapsed); }}><WorkspaceIcon name="panel" size={16} /></IconButton>
-        {([-1, 1] as const).map(step => <IconButton key={step} label={step < 0 ? "上一个标签页" : "下一个标签页"} disabled={!openDocuments[activeTab + step]} onClick={() => void selectTab(openDocuments[activeTab + step].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>)}
-        <span className="ink-path"><WorkspaceIcon name="folder" size={15} />{folders.find(f => f.id === currentDoc?.folderId)?.name || "资料库"}<WorkspaceIcon name="chevron" size={12} /></span>
-        {documentTabs}<IconButton label="打开资料" onClick={openQuickActions}><WorkspaceIcon name="plus" size={16} /></IconButton>
-        <span className="ink-space" />
-        <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
-        <IconButton label={displayModeLabel} ref={immersiveToggleRef} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" size={16} /></IconButton>
-        <IconButton className="ink-tools-toggle" label={showTools ? "收起侧栏" : "展开侧栏"} aria-expanded={showTools} onClick={() => { setInkTools(!showTools); setInkDirectory(false); }}><WorkspaceIcon name="panelRight" size={16} /></IconButton>
-      </header>}
-      {!cloudMode && (!inkWorkspace || inkCapture) && <section className="capture-band" aria-labelledby="capture-title">
+      {inkWorkspace && Topbar && <Topbar
+        directory={<IconButton ref={libraryRailRef} label="切换资料目录" aria-expanded={narrowWorkspace ? inkDirectory : !libraryCollapsed} onClick={() => { if (narrowWorkspace) { setInkDirectory(!inkDirectory); setLibraryCollapsed(false); } else setLibraryCollapsed(!libraryCollapsed); }}><WorkspaceIcon name="panel" size={16} /></IconButton>}
+        previous={<IconButton label="上一个标签页" disabled={!openDocuments[activeTab - 1]} onClick={() => void selectTab(openDocuments[activeTab - 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
+        next={<IconButton label="下一个标签页" disabled={!openDocuments[activeTab + 1]} onClick={() => void selectTab(openDocuments[activeTab + 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
+        folder={folders.find(f => f.id === currentDoc?.folderId)?.name || "资料库"} documents={documentTabs}
+        open={<IconButton label="打开资料" onClick={openQuickActions}><WorkspaceIcon name="plus" size={16} /></IconButton>}
+        style={<MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />}
+        display={<IconButton label={displayModeLabel} ref={immersiveToggleRef} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" size={16} /></IconButton>}
+        tools={<IconButton className="ink-tools-toggle" label={showTools ? "收起侧栏" : "展开侧栏"} aria-expanded={showTools} onClick={() => { setInkTools(!showTools); setInkDirectory(false); }}><WorkspaceIcon name="panelRight" size={16} /></IconButton>}
+      />}
+      {!cloudMode && !inkWorkspace && <section className="capture-band" aria-labelledby="capture-title">
         <div className="capture-index" aria-hidden="true">01</div>
         <div className="capture-copy">
           <h1 id="capture-title">保存网页</h1>
           <p>输入网址，保存正文和来源。</p>
-          <div className={`queue-control ${captureQueue?.paused ? "is-paused" : ""}`}>
-            <span role="status"><i />{queueLabel}</span>
-            <Button type="button" aria-pressed={captureQueue?.paused || false} onClick={() => void toggleCaptureQueue()} disabled={!captureQueue || queueUpdating || closing}>
-              {queueUpdating ? "调整中…" : captureQueue?.paused ? "继续收取" : "暂停收取"}
-            </Button>
-            <Button type="button" onClick={() => setBulkImportOpen(true)} disabled={closing || importing}>批量导入</Button>
-          </div>
-          {queueError && <span className="queue-error" role="alert">队列状态不可用：{queueError}</span>}
+          {queueControls}
         </div>
         {captureForm}
       </section>}
 
       <main className={workspaceClassName}>
         <aside id="library-panel" className={`library-panel ${libraryCollapsed ? "is-collapsed" : ""}`} aria-label="知识列表">
-          {inkWorkspace && <header className="ink-brand" onClickCapture={guardNavigation}>
-            <Button variant="ghost" aria-label="返回首页" onClick={async () => { if (await returnToLibrary()) { setInkDirectory(false); setGraphMode(false); } }}><svg aria-hidden="true" viewBox="0 0 32 32" width="31" height="31">{Array.from({length: 9}, (_, i) => <path key={i} d={`M${3+i*3.2} ${10-Math.abs(i-4)*1.8}v19`} stroke="currentColor" strokeWidth="2.3" strokeDasharray="2.2 1.2"/>)}</svg><strong>织页</strong><small>Zhiye</small></Button>
-            <IconButton label="新建笔记" onClick={() => void createArticle()}><WorkspaceIcon name="edit" size={17} /></IconButton>
-          </header>}
+          {inkWorkspace && Brand && <Brand guard={guardNavigation} onHome={async () => {
+            if (await returnToLibrary()) { setInkDirectory(false); setGraphMode(false); }
+          }} onImport={openImport} onCreate={() => void createArticle()} />}
           {!inkWorkspace && <nav className="sidebar-tabbar" aria-label="目录分类">
             <SegmentedControl label="目录视图切换" className="sidebar-category-toggle" value={sidebarSearch ? "search" : libraryView} disabled={closing || batchBusy} options={([["all", "全部资料"], ["favorites", "收藏"], ["paper", "论文"], ["trash", "回收站"], ["search", "搜索"]] as const).map(([value, label]) => ({ value, label, icon: <WorkspaceIcon name={({ all: "list", favorites: "star", paper: "paper", trash: "trash", search: "search" } as const)[value]} size={18} /> }))} onChange={(value) => { if (value === "search") void openSidebarSearch(); else void applyLibraryView(value); }} />
             <IconButton className="sidebar-collapse-button" label="收起资料目录" aria-controls="library-panel" disabled={closing} onClick={() => { setHomeDirectoryOpen(false); setLibraryCollapsed(true); libraryRailRef.current?.focus(); }}><WorkspaceIcon name="panelCollapse" size={18} /></IconButton>
           </nav>}
           <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
           {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类">
-            <div className="ink-acquire"><Button variant="primary" onClick={() => { if (cloudMode) openImport(); else setInkCapture(!inkCapture); }}><WorkspaceIcon name="document" size={15} />采集网页</Button><Button onClick={() => { if (!bulkImportPreview) setBulkImportKind("markdown"); setBulkImportOpen(true); }}><WorkspaceIcon name="import" size={15} />导入</Button></div>
             {inkNavItem("搜索","search",openQuickActions,false,<kbd>⌘ K</kbd>)}
             {inkNavItem("全部资料","list",() => void browseInk("all"),false,libraryView === "all" && !tag && !collectionFilter && !archived ? <small>{total}</small> : null)}
             {inkNavItem("我的收藏","star",() => void browseInk("favorites"),libraryView === "favorites")}
