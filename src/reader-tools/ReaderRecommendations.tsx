@@ -1,3 +1,4 @@
+import { WorkspaceIcon } from "../components/ui/WorkspaceIcon";
 import { useEffect, useRef, useState } from "react";
 import { readerDataApi } from "../api";
 import { studyApi } from "../study/api";
@@ -9,7 +10,7 @@ import type { DocumentConnection, ReadingAnnotation } from "../../shared/reader-
 import type { StudyTopic } from "../../shared/study-types";
 import "./recommendations.css";
 
-export function ReaderRecommendations({ documentId, revision }: { documentId: string; revision: number }) {
+export function ReaderRecommendations({ documentId, revision, compact = false }: { documentId: string; revision: number; compact?: boolean }) {
   const [result, setResult] = useState<RelatedResult | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [topics, setTopics] = useState<StudyTopic[]>([]), [topicId, setTopicId] = useState("");
   const request = useRef<AbortController | null>(null), toast = useToast();
@@ -30,15 +31,22 @@ export function ReaderRecommendations({ documentId, revision }: { documentId: st
   };
   useEffect(() => { setResult(null); void load(); return () => request.current?.abort(); }, [documentId, revision]);
   useEffect(() => {
+    if (compact) return;
     const controller = new AbortController();
     void studyApi.listTopics(controller.signal).then((value) => { if (!controller.signal.aborted) setTopics(value); }).catch(() => {});
     return () => controller.abort();
-  }, [documentId]);
+  }, [documentId, compact]);
   const add = async (id: string) => {
     const topic = topics.find((entry) => entry.id === topicId); if (!topic) return;
     try { const updated = await studyApi.addDocument(topic, id); setTopics((values) => values.map((entry) => entry.id === updated.id ? updated : entry)); toast.success("已加入专题。"); }
     catch (cause) { toast.error((cause as Error).message); }
   };
+  if (compact) return <section className="ink-related">
+    <h3><WorkspaceIcon name="map" size={16} />关联文档</h3>
+    {error ? <Button onClick={() => void load()}>重新加载关联文档</Button> : !result ? <p>正在读取…</p> : result.items.length ? result.items.slice(0, 3).map(item =>
+      <Button variant="ghost" key={item.document.id} onClick={() => readerTools.openDocument(item.document.id)}><WorkspaceIcon name="document" size={15} />{item.document.title || "未命名资料"}</Button>
+    ) : <p>暂无关联文档</p>}
+  </section>;
   return <section className="reader-recommendations" aria-label="相关资料推荐">
     <h3>相关资料</h3>
     {topics.length > 0 && <div className="reader-topic-target"><Select aria-label="推荐资料加入的专题" value={topicId} onChange={(event) => setTopicId(event.target.value)}><option value="">选择专题</option>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</Select><Button disabled={!topicId} onClick={() => void add(documentId)}>加入当前资料</Button></div>}

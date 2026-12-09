@@ -197,6 +197,7 @@ function FolderActions({ folder, onRename, onDelete }: {
 }
 
 export const LibraryDirectory = memo(function LibraryDirectory({
+  heading = "资料目录",
   total,
   folders,
   filters,
@@ -216,6 +217,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   onSelect,
   activeFolderId,
 }: {
+  heading?: string;
   total: number;
   folders: KnowledgeFolder[];
   filters: Omit<DocumentFilters, "folderId" | "unfiled" | "page" | "trash">;
@@ -465,7 +467,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
     ...folders.map((folder) => ({ folder, document: null, updatedAt: folder.updatedAt, id: `folder:${folder.id}` })),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)), [root?.items, root?.context, filterKey, folders]);
   return <section className="library-directory" aria-labelledby="folder-directory-title">
-    <header className="panel-heading"><div className="library-title-group"><h2 id="folder-directory-title">资料目录</h2><span className="total-count">{total}<small>篇</small></span></div><IconButton ref={createButton} label="新建" aria-haspopup="dialog" aria-controls={createMenuId} popoverTarget={createMenuId} onClick={prepareCreateMenu}><WorkspaceIcon name="plus" size={18} /></IconButton><div ref={createMenu} id={createMenuId} popover="auto" className="directory-action-menu" role="dialog" aria-label="新建" onToggle={(event) => { const open = event.currentTarget.matches(":popover-open"); if (open) { positionCreateMenu(); event.currentTarget.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true }); window.addEventListener("scroll", closeCreateMenu, true); } else { window.removeEventListener("resize", closeCreateMenu); window.removeEventListener("scroll", closeCreateMenu, true); if (event.currentTarget.contains(globalThis.document.activeElement)) createButton.current?.focus(); } }}><Button type="button" onClick={() => { createMenu.current?.hidePopover(); void createFolder(); }}>新建分组</Button><Button type="button" onClick={() => { createMenu.current?.hidePopover(); void onCreateArticle(); }}>新建文章</Button><Button type="button" onClick={() => { createMenu.current?.hidePopover(); onCreatePaper(); }}>导入论文</Button></div></header>
+    <header className="panel-heading"><div className="library-title-group"><h2 id="folder-directory-title">{heading}</h2><span className="total-count">{total}<small>篇</small></span></div><IconButton ref={createButton} label="新建" aria-haspopup="dialog" aria-controls={createMenuId} popoverTarget={createMenuId} onClick={prepareCreateMenu}><WorkspaceIcon name="plus" size={18} /></IconButton><div ref={createMenu} id={createMenuId} popover="auto" className="directory-action-menu" role="dialog" aria-label="新建" onToggle={(event) => { const open = event.currentTarget.matches(":popover-open"); if (open) { positionCreateMenu(); event.currentTarget.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true }); window.addEventListener("scroll", closeCreateMenu, true); } else { window.removeEventListener("resize", closeCreateMenu); window.removeEventListener("scroll", closeCreateMenu, true); if (event.currentTarget.contains(globalThis.document.activeElement)) createButton.current?.focus(); } }}><Button type="button" onClick={() => { createMenu.current?.hidePopover(); void createFolder(); }}>新建分组</Button><Button type="button" onClick={() => { createMenu.current?.hidePopover(); void onCreateArticle(); }}>新建文章</Button><Button type="button" onClick={() => { createMenu.current?.hidePopover(); onCreatePaper(); }}>导入论文</Button></div></header>
     <div ref={listRef} className="folder-tree" onKeyDown={onListKeyDown}>
       <div className="root-contents" role="region" aria-label="未分组内容" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={(event) => void drop(event, null)}>
         {entries.map((entry) => {
