@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 const shapes = {
+  arrowUpRight: <path d="M6 18 18 6M7 6h11v11" />,
   languages: <path d="M3 6h12M9 3v3m4 0c-1.3 5-4.5 8.5-10 11m2-8c1.4 2.8 3.6 5 7 7m1 5 4-10 4 10m-6.5-4h5" />,
   zoomIn: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6M7 10h6M10 7v6" /></>,
   zoomOut: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6M7 10h6" /></>,
