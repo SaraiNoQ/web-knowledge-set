@@ -67,6 +67,7 @@ import { revealReaderAnchor } from "./reader-tools/selection";
 import type { SourceAnchor } from "../shared/reader-tools";
 import { useReaderContext } from "./reader-tools/useReaderContext";
 import { readerTools } from "./reader-tools/runtime";
+import { PaperLandscape } from "./themes/paper-ink/PaperLandscape";
 import { MarkdownStyleSelect } from "./components/MarkdownStyleSelect";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./components/MarkdownEditor";
 import { LibrarySearch } from "./components/LibrarySearch";
@@ -939,7 +940,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     }
   }, [initialStartup]);
 
-  useEffect(() => setDerivedOpen(false), [selectedId]);
+  useEffect(() => {
+    setDerivedOpen(false);
+    setTitleEdit(edit => edit?.id === selectedId ? edit : null);
+  }, [selectedId]);
 
   useEffect(() => {
     setShowBackToTitle(false);
@@ -3823,7 +3827,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const directoryOpen = useStableCallback((id: string) => { if (id === selectedId) setInkDirectory(false); else if (inkWorkspace && graphMode) void openGraphDocument(id); else void selectDocument(id); });
   const directoryMove = useStableCallback(moveDocumentToFolder);
   const directoryTrash = useStableCallback(trashDirectoryDocument);
-  const directoryRename = useStableCallback(promptRenameDocument);
+  const directoryRename = useStableCallback(async (target: DocumentSummary) => {
+    if (!inkWorkspace || target.kind !== "article") return promptRenameDocument(target);
+    if (target.id !== selectedId && !await selectDocument(target.id, false)) return;
+    setInkDirectory(false);
+    setGraphMode(false);
+    setTitleEdit({ id: target.id, revision: target.revision, title: target.title });
+  });
   const directoryCreateArticle = useStableCallback(() => createArticle().then(() => undefined));
   const directoryCreatePaper = useStableCallback(() => { setPaperImportOpen(true); setPaperImportError(""); });
   const directoryKeyDown = useStableCallback(handleListKeyDown);
@@ -3986,6 +3996,32 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       inkWorkspace ? ".ink-topbar .ink-tools-toggle" : ".document-tabbar > .ui-icon-button"
     )?.focus());
   };
+  function renderTitleControl(heading: boolean) {
+    const title = currentDoc?.title || (heading ? "未命名文章" : "正在打开…");
+    const start = () => {
+      if (currentDoc) setTitleEdit({ id: currentDoc.id, revision: currentDoc.revision, title: currentDoc.title });
+    };
+    if (titleEdit && titleEdit.id === currentDoc?.id) {
+      return <Input autoFocus aria-label="文章标题" className={heading ? "ink-title-input" : "breadcrumb-title-input"}
+        maxLength={1000} size={heading ? undefined : Math.max(1, Math.min(20, Array.from(titleEdit.title).length))}
+        value={titleEdit.title} onFocus={event => event.target.select()}
+        onChange={event => setTitleEdit({ ...titleEdit, title: event.target.value })} onBlur={() => setTitleEdit(null)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+          event.preventDefault();
+          setTitleEdit(null);
+          if (event.key === "Enter" && titleEdit.title.trim() !== currentDoc.title) void renameDocument(titleEdit, titleEdit.title);
+          requestAnimationFrame(() => readerPanelRef.current?.querySelector<HTMLButtonElement>(".ink-title-button, .breadcrumb-title")?.focus({ preventScroll: true }));
+        }} />;
+    }
+    const TitleButton = heading ? "button" : Button;
+    return <TitleButton type="button" className={heading ? "ink-title-button" : "breadcrumb-title"} title={heading ? "双击修改标题" : currentDoc?.title || "双击修改标题"}
+      aria-label={heading ? title : `修改标题：${title}`} disabled={!currentDoc || organizationLocked || metadataDirty || paperDirty}
+      onDoubleClick={start} onClick={event => { if (event.detail === 0) start(); }}
+      onKeyDown={event => { if (event.key === "F2") { event.preventDefault(); start(); } }}>
+      {heading ? title : Array.from(title).slice(0, 20).join("") + (Array.from(title).length > 20 ? "…" : "")}
+    </TitleButton>;
+  }
   const activeTab = openDocuments.findIndex(tab => tab.id === selectedId);
   const inkRead = inkWorkspace && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt && !cloudEditing && !dirty && !metadataDirty;
   const openInkMode = (mode: DerivedMode) => {
@@ -4162,7 +4198,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         next={<IconButton label="下一个标签页" disabled={!openDocuments[activeTab + 1]} onClick={() => void selectTab(openDocuments[activeTab + 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
         folder={folders.find(f => f.id === currentDoc?.folderId)?.name || "资料库"} documents={documentTabs}
         open={<IconButton label="打开资料" onClick={openQuickActions}><WorkspaceIcon name="plus" size={16} /></IconButton>}
-        style={<MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />}
         display={<IconButton label={displayModeLabel} ref={immersiveToggleRef} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" size={16} /></IconButton>}
         tools={<IconButton className="ink-tools-toggle" label={showTools ? "收起侧栏" : "展开侧栏"} aria-expanded={showTools} onClick={() => { setInkTools(!showTools); setInkDirectory(false); }}><WorkspaceIcon name="panelRight" size={16} /></IconButton>}
       />}
@@ -4285,7 +4320,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {selectedId && <ReadingProgress documentId={selectedId} restorePosition={restoreReadingPosition && readingAnchorTarget !== selectedId} />}
           {selectedId && !inkWorkspace && <div className="workspace-location">
             <IconButton label="返回目录" disabled={closing} onClick={() => void closeDocument()}><Icon size={18}><path d="M20 12H4m6-6-6 6 6 6" /></Icon></IconButton>
-            <span>{folders.find((folder) => folder.id === currentDoc?.folderId)?.name ?? "目录"}</span><WorkspaceIcon name="chevron" size={13} />{titleEdit?.id === currentDoc?.id && titleEdit ? <Input autoFocus className="breadcrumb-title-input" aria-label="文章标题" maxLength={1000} size={Math.max(1, Math.min(20, Array.from(titleEdit.title).length))} value={titleEdit.title} onChange={(event) => setTitleEdit({ ...titleEdit, title: event.target.value })} onBlur={() => setTitleEdit(null)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Escape") { event.preventDefault(); setTitleEdit(null); } if (event.key === "Enter") { event.preventDefault(); const edit = titleEdit; setTitleEdit(null); void renameDocument(edit, edit.title); } }} /> : <Button type="button" className="breadcrumb-title" aria-label={`修改标题：${currentDoc?.title || "正在打开…"}`} title={currentDoc?.title || "双击修改标题"} disabled={!currentDoc || organizationLocked || metadataDirty || paperDirty} onDoubleClick={() => { if (currentDoc) setTitleEdit({ id: currentDoc.id, revision: currentDoc.revision, title: currentDoc.title }); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "F2") { event.preventDefault(); if (currentDoc) setTitleEdit({ id: currentDoc.id, revision: currentDoc.revision, title: currentDoc.title }); } }}>{Array.from(currentDoc?.title || "正在打开…").slice(0, 20).join("")}{Array.from(currentDoc?.title || "").length > 20 ? "…" : ""}</Button>}
+            <span>{folders.find((folder) => folder.id === currentDoc?.folderId)?.name ?? "目录"}</span><WorkspaceIcon name="chevron" size={13} />{renderTitleControl(false)}
 
           </div>}
 
@@ -4304,6 +4339,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             <>
               <Button type="button" className="mobile-back" onClick={closeDocument}><Icon size={16}><path d="m15 18-6-6 6-6" /></Icon>返回列表</Button>
               {!inkRead && <header ref={documentHeadRef} className="document-head compact-document-head">
+                {inkWorkspace && titleEdit?.id === currentDoc.id && renderTitleControl(true)}
                 <div className="document-kicker">
                   <DocumentStatus status={currentDoc.status} favorite={currentDoc.favorite} />
                   {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : <span>本地文章</span>}
@@ -4321,13 +4357,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               </header>}
               <section className={cloudEditing ? "cloud-article-body" : "preview-pane cloud-reader"} aria-label={cloudEditing ? "文章编辑区域" : "Markdown 预览"}>
               {inkRead && <header ref={documentHeadRef} className="ink-article-head" data-repeats-title={currentDoc.markdown.trimStart().split("\n",1)[0].replace(/^#\s+/, "").trim() === currentDoc.title.trim() || undefined}>
-                <div className="ink-engraving" aria-hidden="true" />
-                <h1 data-heading-offset={currentDoc.markdown.startsWith("# " + currentDoc.title + "\n") ? 0 : undefined}>{currentDoc.title || "未命名文章"}</h1>
+                <PaperLandscape articleId={currentDoc.id} />
+                <h1 data-heading-offset={currentDoc.markdown.startsWith("# " + currentDoc.title + "\n") ? 0 : undefined}>{renderTitleControl(true)}</h1>
                 <div className="ink-article-actions">
                   <Button variant="primary" disabled={editorLocked} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="edit" size={15} />编辑</Button>
                   <Button variant="secondary" aria-pressed={currentDoc.favorite} disabled={organizationLocked || metadataDirty} onClick={() => void toggleFavorite()}><WorkspaceIcon name="star" size={15} />{currentDoc.favorite ? "取消收藏" : "收藏"}</Button>
                   <Button onClick={openTranslation}><WorkspaceIcon name="languages" size={15} />翻译</Button>
-                  <details><summary aria-label="更多文章操作"><WorkspaceIcon name="more" size={18} /></summary><div><Button onClick={() => void promptRenameDocument(currentDoc)}>修改标题</Button><Button onClick={toggleDerived}>智能助手</Button></div></details>
+                  <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
                 </div>
                 <dl>{[["来源", /^https?:/i.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}</a> : "个人笔记"], ["更新日期", formatDate(currentDoc.updatedAt)], ["字数", currentDoc.markdown.replace(/[\s#>]/gu,"").length.toLocaleString()+" 字"], ["标签",currentDoc.tags.join(" · ") || "—"]].map(([label,value]) => <div key={String(label)}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               </header>}

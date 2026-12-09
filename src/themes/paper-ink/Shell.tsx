@@ -30,13 +30,13 @@ export function PaperBrand({ onHome, onImport, onCreate, guard }: {
   </header>;
 }
 
-export function PaperTopbar({ directory, previous, next, folder, documents, open, style, display, tools }: {
+export function PaperTopbar({ directory, previous, next, folder, documents, open, display, tools }: {
   directory: ReactNode; previous: ReactNode; next: ReactNode; folder: string; documents: ReactNode;
-  open: ReactNode; style: ReactNode; display: ReactNode; tools: ReactNode;
+  open: ReactNode; display: ReactNode; tools: ReactNode;
 }) {
   return <header className="ink-topbar">
     {directory}{previous}{next}
     <span className="ink-path"><WorkspaceIcon name="folder" size={15} />{folder}<WorkspaceIcon name="chevron" size={12} /></span>
-    {documents}{open}<span className="ink-space" />{style}{display}{tools}
+    {documents}{open}<span className="ink-space" />{display}{tools}
   </header>;
 }
