@@ -44,13 +44,13 @@ test("directory categories align with article tabs and reuse existing views", as
   await expect(categories.getByRole("button", { name: "收起资料目录", exact: true })).toBeVisible();
   await expect(categories.getByRole("button", { name: "全部资料", exact: true })).toHaveAttribute("aria-pressed", "true");
   for (const immersive of [false, true]) {
-    if (immersive) await page.getByRole("button", { name: "专注阅读", exact: true }).click();
+    if (immersive) await page.getByRole("button", { name: "全屏", exact: true }).click();
     const header = await categories.boundingBox();
     const articleTabs = await page.locator(".document-tabbar").boundingBox();
     expect(header!.height).toBe(42);
     expect(header!.y).toBe(articleTabs!.y);
     expect(header!.height).toBe(articleTabs!.height);
-    if (immersive) await page.getByRole("button", { name: "退出专注", exact: true }).click();
+    if (immersive) await page.getByRole("button", { name: "退出全屏", exact: true }).click();
   }
   await categories.getByRole("button", { name: "收藏", exact: true }).click();
   await expect(page.locator(".directory-document-row").getByRole("button", { name: document.title, exact: true })).toBeVisible();
@@ -387,6 +387,7 @@ test("mobile rail opens quick actions without leaving the current search or read
   const document = await seed(request, "手机搜索返回验收", "MobileReturnToken 正文用于验证手机搜索返回。");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name: "资料库", exact: true }).click();
   const panel = await search(page, "MobileReturnToken");
   const resultTitle = panel.locator(".library-search-result-title");
   await expect(resultTitle).toHaveText(document.title);
