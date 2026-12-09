@@ -246,13 +246,13 @@ for (const cloud of [false, true]) {
     await expect(page.getByRole("textbox", { name: "Markdown 编辑器" })).toHaveText("尚未保存的内容。");
     await page.setViewportSize({ width: 1440, height: 600 });
     for (const immersive of [false, true]) {
-      if (immersive) await page.getByRole("button", { name: "专注阅读", exact: true }).click();
+      if (immersive) await page.getByRole("button", { name: cloud ? "全屏" : "专注阅读", exact: true }).click();
       await page.locator(".editor-toolbar").evaluate((element) => element.scrollIntoView({ block: "start" }));
       const toolbar = await page.locator(".editor-toolbar").boundingBox();
       const bar = await page.locator(".document-tabbar").boundingBox();
       expect(toolbar!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
       await expect(page.getByRole("button", { name: "保存", exact: true })).toBeVisible();
-      if (immersive) await page.getByRole("button", { name: "退出专注", exact: true }).click();
+      if (immersive) await page.getByRole("button", { name: cloud ? "退出全屏" : "退出专注", exact: true }).click();
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     while (await page.getByRole("button", { name: "关闭通知", exact: true }).count()) await page.getByRole("button", { name: "关闭通知", exact: true }).first().click();
@@ -274,6 +274,8 @@ for (const cloud of [false, true]) {
     while (await page.getByRole("button", { name: "关闭通知", exact: true }).count()) await page.getByRole("button", { name: "关闭通知", exact: true }).first().click();
     await page.screenshot({ path: info.outputPath(`workspace-mobile-${cloud ? "web" : "local"}.png`) });
     await page.getByRole("button", { name: "关闭文章：第一篇工作笔记" }).click();
+    await expect(page.getByRole("region", { name: "首页书架" })).toBeVisible();
+    await page.getByRole("button", { name: "资料库", exact: true }).click();
     await expect(page.getByRole("complementary", { name: "知识列表" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "工作台导航" })).toBeVisible();
   });
