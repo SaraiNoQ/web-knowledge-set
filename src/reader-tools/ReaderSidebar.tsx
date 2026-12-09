@@ -75,12 +75,13 @@ function ReadingDataPanel() {
   </div>;
 }
 
-export function ReaderSidebar({ outline, onClose }: { outline: ReactNode; onClose: () => void }) {
+export function ReaderSidebar({ outline, onClose, dockRef }: { outline: ReactNode; onClose: () => void; dockRef?: (node: HTMLDivElement | null) => void }) {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
   const [tab, setTab] = useState("outline");
   const tool = state.tools[tab];
   return <aside id="document-tools" className="document-tools reader-sidebar" aria-label="右侧功能区">
-    <header><nav className="reader-sidebar-tabs" aria-label="阅读功能"><Button aria-pressed={tab === "outline"} onClick={() => setTab("outline")}>大纲</Button><Button aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>管理</Button>{Object.entries(state.tools).map(([id, entry]) => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{entry.module.manifest.name}</Button>)}</nav><IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton></header>
-    <div className="reader-sidebar-content">{tab === "outline" ? outline : tab === "notes" ? <ReadingDataPanel key={state.context?.id ?? "empty"} /> : tool ? <ReaderToolBoundary key={tab} onClose={() => setTab("outline")}><tool.module.Panel api={tool.api} selection={state.selection} active={!state.overlay} /></ReaderToolBoundary> : <ReaderToolSettings />}</div>
+    <header><nav className="reader-sidebar-tabs" aria-label="阅读功能"><Button aria-pressed={tab === "outline"} onClick={() => setTab("outline")}>{dockRef ? "文章大纲" : "大纲"}</Button><Button aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>管理</Button>{Object.entries(state.tools).map(([id, entry]) => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{entry.module.manifest.name}</Button>)}</nav><IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton></header>
+    <div className="reader-sidebar-content">{tab === "outline" ? <>{outline}{dockRef && state.context && <ReaderRecommendations key={state.context.id} documentId={state.context.id} revision={state.context.revision} compact />}</> : tab === "notes" ? <ReadingDataPanel key={state.context?.id ?? "empty"} /> : tool ? <ReaderToolBoundary key={tab} onClose={() => setTab("outline")}><tool.module.Panel api={tool.api} selection={state.selection} active={!state.overlay} /></ReaderToolBoundary> : <ReaderToolSettings />}</div>
+    {dockRef && <div className="ink-dock" ref={dockRef} />}
   </aside>;
 }

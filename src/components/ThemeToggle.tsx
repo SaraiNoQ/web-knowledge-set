@@ -13,13 +13,14 @@ export function restoreInterfaceTheme() {
   } catch { /* Storage can be unavailable in private browsing. */ }
 }
 
-export function InterfaceThemeSelect() {
+export function InterfaceThemeSelect({ onChange }: { onChange: (paperInk: boolean) => void }) {
   const toast = useToast();
   const [value, setValue] = useState(() => document.documentElement.dataset.interfaceTheme ?? "default");
   if (desktop) return null;
 
   function change(next: string) {
     setValue(next);
+    onChange(next === "paper-ink");
     if (next === "paper-ink") document.documentElement.dataset.interfaceTheme = next;
     else delete document.documentElement.dataset.interfaceTheme;
     try { localStorage.setItem(interfaceKey, next); }

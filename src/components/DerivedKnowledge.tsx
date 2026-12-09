@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -84,6 +85,8 @@ function DerivedOutput({ result, markdown, onLoadMarkdown }: {
 }
 
 interface DerivedKnowledgeProps {
+  dock?: HTMLElement | null;
+  onOpenMode?: (mode: DerivedMode) => void;
   cloud?: boolean;
   hideTagSuggestions?: boolean;
   document: KnowledgeDocument;
@@ -95,7 +98,7 @@ interface DerivedKnowledgeProps {
   onAdoptTags: (tags: string[]) => Promise<void>;
 }
 
-export function DerivedKnowledge({ cloud = false, hideTagSuggestions = false, document, open, preferredType: type, onTypeChange, onClose, generationBlockedReason, onAdoptTags }: DerivedKnowledgeProps) {
+export function DerivedKnowledge({ dock, onOpenMode, cloud = false, hideTagSuggestions = false, document, open, preferredType: type, onTypeChange, onClose, generationBlockedReason, onAdoptTags }: DerivedKnowledgeProps) {
   const dialogs = useDialogs();
   const toast = useToast();
   const [settings, setSettings] = useState<LlmSettings | null>(null);
@@ -295,11 +298,7 @@ export function DerivedKnowledge({ cloud = false, hideTagSuggestions = false, do
   const taskLabel = task ? typeLabel(task.type, task.targetLanguage, task.preview.promptVersion) : "";
   const loadResultMarkdown = (resultId: string) => setMarkdownResults((current) => new Set(current).add(resultId));
 
-  return (
-    <>
-      {pinned && !open && <section className={`derived-pinned ${pinned.stale ? "is-stale" : ""}`} aria-label="固定摘要"><div><span>PINNED SUMMARY</span>{pinned.stale && <em>正文已修改，建议重新生成。</em>}</div><DerivedOutput result={pinned} markdown={markdownResults.has(pinned.id)} onLoadMarkdown={() => loadResultMarkdown(pinned.id)} /></section>}
-      {open && (
-        <aside id="derived-knowledge" className="derived-panel" aria-label="智能助手">
+  const panel = open && (<aside id="derived-knowledge" className="derived-panel" aria-label="智能助手">
           <header><h3>智能助手</h3><IconButton label="关闭助手" onClick={onClose}><WorkspaceIcon name="close" /></IconButton></header>
 
           {loading ? <div className="derived-state" role="status">正在读取生成记录…</div> : (
@@ -335,8 +334,18 @@ export function DerivedKnowledge({ cloud = false, hideTagSuggestions = false, do
               </section>
             </>
           )}
-        </aside>
-      )}
-    </>
-  );
+        </aside>);
+  const launcher = <section className="ink-assistant" aria-label="文章 AI 助手">
+    <h3><WorkspaceIcon name="quickSearch" size={17} />AI 助手</h3>
+    <div className="ink-presets">{([["summary","摘要"],["outline","提纲"],["keywords","关键词"],["translation","翻译"]] as const).map(([mode,label]) =>
+      <Button key={mode} density="compact" onClick={() => onOpenMode?.(mode)}>{label}</Button>)}</div>
+    <form onSubmit={event => { event.preventDefault(); if (customPrompt.trim()) onOpenMode?.("custom"); }}>
+      <Textarea aria-label="就这篇文章提问" placeholder="就这篇文章提问…" rows={2} maxLength={4000} value={customPrompt} onChange={event => setCustomPrompt(event.target.value)} />
+      <footer><WorkspaceIcon name="document" size={14} />当前文章<Button type="submit" aria-label="继续提问" disabled={!customPrompt.trim()}>↑</Button></footer>
+    </form>
+  </section>;
+  return <>
+      {pinned && !open && <section className={`derived-pinned ${pinned.stale ? "is-stale" : ""}`} aria-label="固定摘要"><div><span>PINNED SUMMARY</span>{pinned.stale && <em>正文已修改，建议重新生成。</em>}</div><DerivedOutput result={pinned} markdown={markdownResults.has(pinned.id)} onLoadMarkdown={() => loadResultMarkdown(pinned.id)} /></section>}
+    {dock ? createPortal(open ? panel : launcher, dock) : panel}
+  </>;
 }

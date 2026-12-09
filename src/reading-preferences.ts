@@ -45,8 +45,12 @@ export function applyReadingStyle(settings: ReadingTextSettings, style: ReadingS
   const preset = READING_STYLES[style];
   return { ...settings, style, font: preset.font, lineHeight: preset.lineHeight };
 }
-export function loadReadingText() {
-  try { return normalizeReadingText(JSON.parse(localStorage.getItem(TEXT_KEY) || "null")); } catch { return { ...DEFAULT_READING_TEXT }; }
+export function loadReadingText(paperInk = false) {
+  const fallback = paperInk ? applyReadingStyle(DEFAULT_READING_TEXT, "minimal") : DEFAULT_READING_TEXT;
+  try {
+    const saved = localStorage.getItem(TEXT_KEY);
+    return saved ? normalizeReadingText(JSON.parse(saved)) : { ...fallback };
+  } catch { return { ...fallback }; }
 }
 export function saveReadingText(value: ReadingTextSettings) {
   try { localStorage.setItem(TEXT_KEY, JSON.stringify(normalizeReadingText(value))); return true; } catch { return false; }

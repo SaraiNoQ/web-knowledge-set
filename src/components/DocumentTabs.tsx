@@ -4,7 +4,8 @@ import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 
 export interface OpenDocumentTab { id: string; title: string }
 
-export function DocumentTabs({ documents, selectedId, dirty, disabled, onSelect, onClose, toolsOpen, onToggleTools }: {
+export function DocumentTabs({ documents, selectedId, dirty, disabled, toolbar = true, onSelect, onClose, toolsOpen, onToggleTools }: {
+  toolbar?: boolean;
   documents: OpenDocumentTab[];
   selectedId: string | null;
   dirty: boolean;
@@ -50,6 +51,6 @@ export function DocumentTabs({ documents, selectedId, dirty, disabled, onSelect,
         <IconButton label={`关闭文章：${document.title || "未命名织片"}`} disabled={disabled} onClick={(event) => { const button = event.currentTarget; void onClose(document.id).then(() => window.requestAnimationFrame(() => { if (!button.isConnected) { const target = list.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? globalThis.document.querySelector<HTMLInputElement>('#library-panel input'); target?.focus(); } })); }}><WorkspaceIcon name="close" size={14} /></IconButton>
       </div>)}
     </div>
-    <IconButton label={toolsOpen ? "收起侧栏" : "展开侧栏"} aria-expanded={toolsOpen} aria-controls={toolsOpen ? "document-tools" : undefined} onClick={onToggleTools}><WorkspaceIcon name="panelRight" size={19} /></IconButton>
+    {toolbar && <IconButton label={toolsOpen ? "收起侧栏" : "展开侧栏"} aria-expanded={toolsOpen} aria-controls={toolsOpen ? "document-tools" : undefined} onClick={onToggleTools}><WorkspaceIcon name="panelRight" size={19} /></IconButton>}
   </div>;
 }
