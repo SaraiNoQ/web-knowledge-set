@@ -9,8 +9,10 @@ CREATE TABLE home_presentations (
 );
 CREATE INDEX home_presentations_order ON home_presentations(featured,position,document_id);
 `;
+export const HOME_SKINS = ["classic", "binding", "stripes", "arch"] as const;
+export const HOME_SKIN_MIGRATION = "ALTER TABLE home_presentations ADD COLUMN skin TEXT";
 export const HOME_COLORS = ["ochre", "rust", "sage", "sky", "paper"] as const;
-export interface HomePresentation { documentId: string; featured: boolean; position: number; coverHash: string | null; color: typeof HOME_COLORS[number]; shortTitle: string; fit: "contain" | "cover" }
+export interface HomePresentation { documentId: string; featured: boolean; position: number; coverHash: string | null; color: typeof HOME_COLORS[number]; skin?: typeof HOME_SKINS[number]; shortTitle: string; fit: "contain" | "cover" }
 export interface HomeCard extends HomePresentation { title: string; folderId: string | null; folderName: string | null; createdAt: string }
 export interface HomePage { revision: number; items: HomeCard[]; total: number; page: number; folders: Array<{ id: string; name: string }>; libraryTotal: number }
 export interface HomeSnapshot { presentations: HomePresentation[]; covers: Array<{ hash: string; mime: string; bytes: number }> }
@@ -19,13 +21,16 @@ export const HOME_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export class HomeError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 export function homePresentation(value: unknown): HomePresentation {
   const v = value as HomePresentation;
-  if (!v || typeof v !== "object" || Object.keys(v).some(k => !["documentId","featured","position","coverHash","color","shortTitle","fit"].includes(k)) || typeof v.documentId !== "string" || !v.documentId || v.documentId.length > 200 || typeof v.featured !== "boolean" || !Number.isSafeInteger(v.position) || Math.abs(v.position) > 1_000_000 || !(v.coverHash === null || typeof v.coverHash === "string" && /^[a-f0-9]{64}$/.test(v.coverHash)) || !HOME_COLORS.includes(v.color) || typeof v.shortTitle !== "string" || v.shortTitle.length > 100 || /\p{Cc}/u.test(v.shortTitle) || !["contain","cover"].includes(v.fit)) throw new HomeError(400,"首页配置无效，请检查输入。");
-  return { documentId:v.documentId, featured:v.featured, position:v.position, coverHash:v.coverHash, color:v.color, shortTitle:v.shortTitle.trim(), fit:v.fit };
+  if (!v || typeof v !== "object" || Object.keys(v).some(k => !["documentId","featured","position","coverHash","color","shortTitle","fit","skin"].includes(k)) || typeof v.documentId !== "string" || !v.documentId || v.documentId.length > 200 || typeof v.featured !== "boolean" || !Number.isSafeInteger(v.position) || Math.abs(v.position) > 1_000_000 || !(v.coverHash === null || typeof v.coverHash === "string" && /^[a-f0-9]{64}$/.test(v.coverHash)) || !HOME_COLORS.includes(v.color) || (v.skin !== undefined && !HOME_SKINS.includes(v.skin)) || typeof v.shortTitle !== "string" || v.shortTitle.length > 100 || /\p{Cc}/u.test(v.shortTitle) || !["contain","cover"].includes(v.fit)) throw new HomeError(400,"首页配置无效，请检查输入。");
+  return { documentId:v.documentId, featured:v.featured, position:v.position, coverHash:v.coverHash, color:v.color, ...(v.skin !== undefined ? {skin:v.skin} : {}), shortTitle:v.shortTitle.trim(), fit:v.fit };
 }
-export const homeColumns = "document_id AS documentId, featured, position, cover_hash AS coverHash, color, short_title AS shortTitle, fit";
-export function homeFromRow(row: Record<string, unknown>) { return homePresentation({...row, featured: Boolean(row.featured)}); }
-export const homeInsert = "INSERT INTO home_presentations(document_id,featured,position,cover_hash,color,short_title,fit) VALUES(?,?,?,?,?,?,?)";
-export const homeValues = (v: HomePresentation) => [v.documentId,Number(v.featured),v.position,v.coverHash,v.color,v.shortTitle,v.fit];
+export const homeColumns = "document_id AS documentId, featured, position, cover_hash AS coverHash, color, short_title AS shortTitle, fit, skin";
+export function homeFromRow(row: Record<string, unknown>) {
+  const { skin, ...presentation } = row;
+  return homePresentation({ ...presentation, ...(skin != null && skin !== "classic" ? { skin } : {}), featured: Boolean(row.featured) });
+}
+export const homeInsert = "INSERT INTO home_presentations(document_id,featured,position,cover_hash,color,short_title,fit,skin) VALUES(?,?,?,?,?,?,?,?)";
+export const homeValues = (v: HomePresentation) => [v.documentId,Number(v.featured),v.position,v.coverHash,v.color,v.shortTitle,v.fit,v.skin ?? "classic"];
 export function parseHomeSnapshot(value: unknown, documents: Set<string>): HomeSnapshot {
   const v = value as HomeSnapshot;
   if (!v || !Array.isArray(v.presentations) || !Array.isArray(v.covers) || v.presentations.length > 10000 || v.covers.length > 10000 || Object.keys(v).some(k => k!=="presentations"&&k!=="covers")) throw new HomeError(400,"首页备份格式无效。");
@@ -93,7 +98,7 @@ export function createHomeRepository(db:HomeAdapter) {
       const revisionQuery={sql:"SELECT revision FROM home_settings WHERE id=1",values:[]};
       const queries=[
         revisionQuery,
-        {sql:`SELECT d.id AS documentId,d.title,d.folder_id AS folderId,f.name AS folderName,d.created_at AS createdAt,h.featured,h.position,h.cover_hash AS coverHash,h.color,h.short_title AS shortTitle,h.fit ${from} ORDER BY COALESCE(h.featured,0) DESC,COALESCE(h.position,1000000),d.created_at DESC,d.id LIMIT 24 OFFSET ?`,values:[...values,(page-1)*24]},
+        {sql:`SELECT d.id AS documentId,d.title,d.folder_id AS folderId,f.name AS folderName,d.created_at AS createdAt,h.featured,h.position,h.cover_hash AS coverHash,h.color,h.skin,h.short_title AS shortTitle,h.fit ${from} ORDER BY COALESCE(h.featured,0) DESC,COALESCE(h.position,1000000),d.created_at DESC,d.id LIMIT 24 OFFSET ?`,values:[...values,(page-1)*24]},
         {sql:`SELECT COUNT(*) AS total ${from}`,values},
         {sql:`SELECT DISTINCT f.id,f.name FROM ${db.folders} f JOIN ${db.documents} d ON d.folder_id=f.id JOIN home_presentations h ON h.document_id=d.id WHERE h.featured=1 AND d.kind='article' AND d.deleted_at IS NULL AND d.status='ready' ORDER BY f.name`,values:[]},
         {sql:`SELECT 1 FROM home_presentations h JOIN ${db.documents} d ON d.id=h.document_id WHERE h.featured=1 AND d.kind='article' AND d.deleted_at IS NULL AND d.status='ready' AND d.folder_id IS NULL LIMIT 1`,values:[]},
@@ -107,7 +112,7 @@ export function createHomeRepository(db:HomeAdapter) {
       const [before,rows,totals,folders,unfiled,library,after]=results;
       const sourceRevision=Number(before[0]?.revision??1);
       if (Number(after[0]?.revision??1) !== sourceRevision) throw new HomeError(409,"首页已在其他页面更新，请重新加载。");
-      return {revision:sourceRevision,page,total:Number(totals[0]?.total??0),libraryTotal:Number(library[0]?.total??0),folders:[...folders.map(f=>({id:String(f.id),name:String(f.name)})),...(unfiled.length?[{id:"unfiled",name:"未分组"}]:[])],items:rows.map((r,i)=>({documentId:String(r.documentId),title:String(r.title),folderId:r.folderId as string|null,folderName:r.folderName as string|null,createdAt:String(r.createdAt),featured:Boolean(r.featured),position:Number(r.position??100000+(page-1)*24+i),coverHash:r.coverHash as string|null,color:(r.color??HOME_COLORS[Array.from(String(r.documentId)).reduce((sum,c)=>(sum+c.charCodeAt(0))%HOME_COLORS.length,0)]) as HomePresentation["color"],shortTitle:String(r.shortTitle??""),fit:(r.fit??"contain") as "contain"|"cover"}))};
+      return {revision:sourceRevision,page,total:Number(totals[0]?.total??0),libraryTotal:Number(library[0]?.total??0),folders:[...folders.map(f=>({id:String(f.id),name:String(f.name)})),...(unfiled.length?[{id:"unfiled",name:"未分组"}]:[])],items:rows.map((r,i)=>({documentId:String(r.documentId),title:String(r.title),folderId:r.folderId as string|null,folderName:r.folderName as string|null,createdAt:String(r.createdAt),featured:Boolean(r.featured),position:Number(r.position??100000+(page-1)*24+i),coverHash:r.coverHash as string|null,color:(r.color??HOME_COLORS[Array.from(String(r.documentId)).reduce((sum,c)=>(sum+c.charCodeAt(0))%HOME_COLORS.length,0)]) as HomePresentation["color"],skin:(r.skin ?? "classic") as HomeCard["skin"],shortTitle:String(r.shortTitle??""),fit:(r.fit??"contain") as "contain"|"cover"}))};
     },
     async save(value:unknown) {
       const input=value as {revision:number;changes:unknown[]};
@@ -118,7 +123,7 @@ export function createHomeRepository(db:HomeAdapter) {
       const statements=[{sql:"INSERT OR IGNORE INTO home_settings(id,revision) VALUES(1,1)",values:[] as unknown[]},{sql:"SELECT CASE WHEN (SELECT revision FROM home_settings WHERE id=1)=? THEN 1 ELSE json('HOME_CONFLICT') END",values:[input.revision] as unknown[]}];
       for(const p of entries){
         statements.push({sql:`SELECT CASE WHEN EXISTS(SELECT 1 FROM ${db.documents} WHERE id=? AND deleted_at IS NULL AND kind='article') THEN 1 ELSE json('HOME_CONFLICT') END`,values:[p.documentId]});
-        statements.push({sql:homeInsert+" ON CONFLICT(document_id) DO UPDATE SET featured=excluded.featured,position=excluded.position,cover_hash=excluded.cover_hash,color=excluded.color,short_title=excluded.short_title,fit=excluded.fit",values:homeValues(p)});
+        statements.push({sql:homeInsert+" ON CONFLICT(document_id) DO UPDATE SET featured=excluded.featured,position=excluded.position,cover_hash=excluded.cover_hash,color=excluded.color,short_title=excluded.short_title,fit=excluded.fit"+(p.skin === undefined ? "" : ",skin=excluded.skin"),values:homeValues(p)});
       }
       statements.push({sql:"UPDATE home_settings SET revision=revision+1 WHERE id=1",values:[]});
       await db.batch(statements);return {revision:input.revision+1};

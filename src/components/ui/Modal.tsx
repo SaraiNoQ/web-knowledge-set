@@ -1,3 +1,4 @@
+import { currentMotion } from "../../themes/registry";
 import { useEffect, useId, useRef } from "react";
 
 import type { MouseEvent, ReactNode } from "react";
@@ -46,7 +47,7 @@ export function Modal({
     const surface = dialog.querySelector<HTMLElement>(":scope > section");
     const transform = surface?.style.transform || "";
     let entrance: AnimationPlaybackControls | null = null;
-    if (surface && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (surface && currentMotion() === "spring" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       entrance = animate(surface, { transform: ["scale(.985)", "scale(1)"] }, { ...MATERIAL_SPRING, type: spring, onComplete: () => { entrance?.cancel(); surface.style.transform = transform; } });
     }
 

@@ -7,8 +7,7 @@ import { Button, Checkbox, Select, Input, Range } from "./ui/Controls";
 import { ReaderToolSettings } from "../reader-tools/ReaderSidebar";
 import { DEFAULT_READING_MARGIN, normalizeReadingMargin, saveReadingMargin, DEFAULT_READING_TEXT, READING_FONTS, READING_STYLES, normalizeReadingText, saveReadingText, saveRestoreReadingPosition, type ReadingTextSettings } from "../reading-preferences";
 
-export function WorkspaceSettings({ onThemeChange, cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
-  onThemeChange: (paperInk: boolean) => void;
+export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
   cloud: boolean; semanticRefresh: number; onClose: () => void;
   readingMargin: number; onReadingMarginChange: (value: number) => void;
   readingText: ReadingTextSettings; onReadingTextChange: (value: ReadingTextSettings) => void;
@@ -56,7 +55,7 @@ export function WorkspaceSettings({ onThemeChange, cloud, semanticRefresh, onClo
         <section hidden={section !== "reading"} aria-labelledby="reading-settings-title">
           <h2 id="reading-settings-title">阅读外观</h2>
           <div ref={readingSettingsRef} className="reading-setting">
-            <InterfaceThemeSelect onChange={onThemeChange} />
+            <InterfaceThemeSelect />
             <Checkbox label="打开资料时恢复阅读位置" checked={restoreReadingPosition} onChange={(event) => changeRestorePosition(event.target.checked)} />
             <div className="reading-control"><span>页面风格</span><MarkdownStyleSelect density="regular" value={readingText} onChange={changeText} /><p className="reading-style-description">{READING_STYLES[readingText.style].description}。<br />切换会调整字体和行距，其他设置保留。</p></div>
             <div className="reading-control"><label htmlFor="reading-margin">两侧留白</label><div className="reading-number"><Input type="number" aria-label="两侧留白百分比" min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /><span>%</span></div><Range id="reading-margin"  min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /></div>

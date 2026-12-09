@@ -5,16 +5,17 @@ import { InteractionMotion } from "./components/ui/InteractionMotion";
 import { UiProvider } from "./components/ui/Feedback";
 import { ReaderToolsHost } from "./reader-tools/ReaderToolsHost";
 import "katex/dist/katex.min.css";
+import "./themes/default/colors.css";
 import "./styles.css";
 import "./paper-reader-wireframe.css";
 import "./workspace-shell.css";
-import "./interaction-motion.css";
+import "./themes/default/motion.css";
 import "./ui-system.css";
 import "./markdown-workspace.css";
 import "./reader-tools/reader-tools.css";
 import "./study/study.css";
-import "./paper-ink.css";
-import { restoreInterfaceTheme } from "./components/ThemeToggle";
+import "./themes/paper-ink/index.css";
+import { restoreInterfaceTheme } from "./themes/registry";
 
 restoreInterfaceTheme();
 

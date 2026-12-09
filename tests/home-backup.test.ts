@@ -15,7 +15,7 @@ const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4n
 async function configure(db:KnowledgeDatabase) {
   const document=db.createArticle("封面文章");
   const {hash}=uploadHomeCover(db,{image:png.toString("base64")});
-  const presentation={documentId:document.id,featured:true,position:3,coverHash:hash,color:"sage" as const,shortTitle:"封面",fit:"contain" as const};
+  const presentation={documentId:document.id,featured:true,position:3,coverHash:hash,color:"sage" as const,skin:"binding" as const,shortTitle:"封面",fit:"contain" as const};
   await localHome(db,()=>{}).save({revision:1,changes:[presentation]});
   return {document,hash,presentation};
 }
@@ -35,6 +35,7 @@ test("local backup restores cover-only resources and presentation without changi
     db.close();
     await restoreBackup({dataDir:data,backupRoot:backups,backupPath:backup.path,supportedSchemaVersion:CURRENT_SCHEMA_VERSION,prepareStaging:path=>{openDatabase(path).close();}});
     db=openDatabase(data);
+    assert.equal(db.sql.prepare("SELECT skin FROM home_presentations WHERE document_id=?").get(document.id)?.skin,"binding");
     assert.equal(db.sql.prepare("SELECT cover_hash FROM home_presentations WHERE document_id=?").get(document.id)?.cover_hash,hash);
     assert.deepEqual(readFileSync(db.assetFilePath(hash)),png);
     db.cleanupUnreferencedAssets();

@@ -1,5 +1,5 @@
 import { parseHomeSnapshot, homeRestoreStatements } from "../shared/home.js";
-import { HOME_SCHEMA } from "../shared/home.js";
+import { HOME_SCHEMA, HOME_SKIN_MIGRATION } from "../shared/home.js";
 import type { ImportPayload, PreparedImportItem } from "../shared/types.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmodSync, closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -687,6 +687,7 @@ const migrations = [
   STUDY_SCHEMA + CONNECTION_EVIDENCE_SCHEMA,
   SEMANTIC_ANN_SCHEMA,
   HOME_SCHEMA,
+  HOME_SKIN_MIGRATION,
 ];
 
 export const CURRENT_SCHEMA_VERSION = migrations.length;

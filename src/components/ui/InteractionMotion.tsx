@@ -1,3 +1,4 @@
+import { interfaceThemes, useInterfaceTheme } from "../../themes/registry";
 import { useEffect, type ReactNode } from "react";
 import { animate } from "motion/mini";
 import { spring, type AnimationPlaybackControls } from "motion";
@@ -7,9 +8,10 @@ export const MATERIAL_SPRING = { type: "spring", stiffness: 480, damping: 36, ma
 
 /** Shared physical feedback also covers plain buttons and portalled dialogs. */
 export function InteractionMotion({ children }: { children: ReactNode }) {
+  const motionStyle = interfaceThemes[useInterfaceTheme()].motion;
   const reduced = useReducedMotion();
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || motionStyle !== "spring") return;
     const controls = new Map<HTMLButtonElement, { animation: AnimationPlaybackControls; transform: string; pressed: boolean }>();
     const release = () => {
       for (const [button, state] of controls) {
@@ -51,6 +53,6 @@ export function InteractionMotion({ children }: { children: ReactNode }) {
       window.removeEventListener("blur", release);
       for (const [button, state] of controls) { state.animation.cancel(); button.style.transform = state.transform; }
     };
-  }, [reduced]);
+  }, [reduced, motionStyle]);
   return <MotionConfig reducedMotion="user" transition={MATERIAL_SPRING}>{children}</MotionConfig>;
 }

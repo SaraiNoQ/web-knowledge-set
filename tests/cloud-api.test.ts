@@ -88,11 +88,11 @@ class SqliteD1Database implements D1Database {
 function migratedCloudDatabase() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
-  for (let version = 1; version <= 17; version += 1) {
+  for (let version = 1; version <= 18; version += 1) {
     sqlite.exec(readFileSync(new URL(`../cloud/migrations/${String(version).padStart(4, "0")}_${[
       "cloud_core", "browser_extension", "cloud_ai", "cloud_backups", "cloud_capture", "cloud_folders", "cloud_trash", "cloud_favorites",
       "cloud_papers", "cloud_paper_content_mode",
-      "semantic_indexes", "cloud_imports", "reading_data", "study_workflows", "semantic_ann", "tweet_videos", "home_bookshelf",
+      "semantic_indexes", "cloud_imports", "reading_data", "study_workflows", "semantic_ann", "tweet_videos", "home_bookshelf", "home_cover_skin",
     ][version - 1]}.sql`, import.meta.url), "utf8"));
   }
   return new SqliteD1Database(sqlite);
@@ -2982,7 +2982,7 @@ test("cloud v9 home backup restores cover-only assets and old backups clear pres
     const old=await post("/api/data-safety/backups");assert.equal(old.status,201);const oldId=(await old.json() as {id:string}).id;
     await imagesBucket.put(hash,png,{httpMetadata:{contentType:"image/png"}});
     db.sqlite.prepare("INSERT INTO home_covers VALUES(?,'image/png',?)").run(hash,png.length);
-    db.sqlite.prepare("INSERT INTO home_presentations VALUES(?,1,0,?,'sage','封面','contain')").run(id,hash);
+    db.sqlite.prepare("INSERT INTO home_presentations VALUES(?,1,0,?,'sage','封面','contain','classic')").run(id,hash);
     const created=await post("/api/data-safety/backups");assert.equal(created.status,201,await created.clone().text());const backupId=(await created.json() as {id:string}).id;
     const snapshot=JSON.parse(new TextDecoder().decode(bucket.objects.get(`backups/${backupId}.zhiye-cloud-backup`)!.bytes));
     assert.equal(snapshot.version,9);assert.equal(snapshot.home.presentations[0].coverHash,hash);assert.equal(snapshot.assets[0].hash,hash);

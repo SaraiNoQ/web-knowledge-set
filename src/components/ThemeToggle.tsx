@@ -1,37 +1,20 @@
 import { useLayoutEffect, useState } from "react";
 import { IconButton, Select } from "./ui/Controls";
 import { useToast } from "./ui/Feedback";
-import "../theme.css";
+import { interfaceThemes, isDesktop, setInterfaceTheme, useInterfaceTheme } from "../themes/registry";
 
-const interfaceKey = "zhiye.interfaceTheme";
-const desktop = "__TAURI_INTERNALS__" in globalThis;
-
-export function restoreInterfaceTheme() {
-  if (desktop) return;
-  try {
-    if (localStorage.getItem(interfaceKey) === "paper-ink") document.documentElement.dataset.interfaceTheme = "paper-ink";
-  } catch { /* Storage can be unavailable in private browsing. */ }
-}
-
-export function InterfaceThemeSelect({ onChange }: { onChange: (paperInk: boolean) => void }) {
+export function InterfaceThemeSelect() {
   const toast = useToast();
-  const [value, setValue] = useState(() => document.documentElement.dataset.interfaceTheme ?? "default");
-  if (desktop) return null;
+  const theme = useInterfaceTheme();
+  if (isDesktop) return null;
 
   function change(next: string) {
-    setValue(next);
-    onChange(next === "paper-ink");
-    if (next === "paper-ink") document.documentElement.dataset.interfaceTheme = next;
-    else delete document.documentElement.dataset.interfaceTheme;
-    try { localStorage.setItem(interfaceKey, next); }
-    catch { toast.error("界面主题已切换，但无法保存偏好。"); }
+    if (!setInterfaceTheme(next)) toast.error("界面主题已切换，但无法保存偏好。");
   }
-
   return <div className="reading-control">
     <label htmlFor="interface-theme">界面主题</label>
-    <Select id="interface-theme" aria-label="界面主题" value={value} onChange={event => change(event.target.value)}>
-      <option value="default">默认</option>
-      <option value="paper-ink">纸墨</option>
+    <Select id="interface-theme" aria-label="界面主题" value={theme} onChange={event => change(event.target.value)}>
+      {Object.entries(interfaceThemes).map(([id, entry]) => <option key={id} value={id}>{entry.label}</option>)}
     </Select>
   </div>;
 }
