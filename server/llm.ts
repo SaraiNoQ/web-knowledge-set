@@ -1,3 +1,4 @@
+import { articleExcerptQuery, excerptSource, validQuestionScope, type QuestionScope, type QuestionExcerpt } from "../shared/question-scope.js";
 import { createHash, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import http from "node:http";
@@ -1057,6 +1058,7 @@ export function createDerivedTasks(options: {
     revision: number,
     targetLanguage?: TranslationLanguage,
     customPromptInput?: string,
+    questionScope?: QuestionScope,
   ): DerivedPreview => {
     if (!types.has(type)) throw new LlmError(400, "INVALID_DERIVED_TYPE", "Unknown derived result type");
     const validLanguage = targetLanguage !== undefined && Object.hasOwn(TRANSLATION_LANGUAGES, targetLanguage);
@@ -1079,6 +1081,16 @@ export function createDerivedTasks(options: {
       throw new LlmError(409, "LLM_NOT_CONFIGURED", "The selected LLM endpoint is not configured");
     }
     const language = type === "translation" ? targetLanguage! : null;
+    let scopedVersions = "";
+    let sourceDocument: { title: string; markdown: string } = document;
+    if (questionScope !== undefined) {
+      if (!prompt || !validQuestionScope(questionScope)) throw new LlmError(400, "INVALID_CUSTOM_PROMPT", "文章范围无效");
+      const query = articleExcerptQuery("documents", questionScope, prompt);
+      const source = excerptSource(questionScope, options.database().sql.prepare(query.sql).all(...query.values) as unknown as QuestionExcerpt[]);
+      if (!source) throw new LlmError(409, "DOCUMENT_UNAVAILABLE", "所选范围没有可读取的文章");
+      sourceDocument = source;
+      scopedVersions = JSON.stringify(source.versions);
+    }
     const text = type === "translation"
       ? (() => {
         const translation = markdownTranslationInput(document.markdown);
@@ -1090,7 +1102,7 @@ export function createDerivedTasks(options: {
         };
       })()
       : (() => {
-        const sent = sentDocument(document.title, document.markdown);
+        const sent = sentDocument(sourceDocument.title, sourceDocument.markdown);
         return {
           sourceChars: sent.source.length,
           sentChars: sent.sentChars,
@@ -1098,10 +1110,11 @@ export function createDerivedTasks(options: {
           sentTexts: [sent.sent],
         };
       })();
-    const version = promptVersion(type, language, prompt);
+    const version = promptVersion(type, language, questionScope ? JSON.stringify([prompt, questionScope, scopedVersions, text.sentTexts]) : prompt);
     return {
       type,
       ...(prompt ? { customPrompt: prompt } : {}),
+      ...(questionScope ? { questionScope } : {}),
       targetLanguage: language,
       revision,
       inputHash: derivedInputHash(document.title, document.markdown),
@@ -1133,6 +1146,10 @@ export function createDerivedTasks(options: {
           const document = options.database().getDocument(task.documentId);
           if (!document || document.deletedAt || derivedInputHash(document.title, document.markdown) !== task.preview.inputHash) {
             throw new LlmError(409, "DOCUMENT_CHANGED", "Document changed while the LLM task was running");
+          }
+          if (task.preview.questionScope) {
+            const refreshed = preview(task.documentId, task.type, task.preview.revision, undefined, task.preview.customPrompt, task.preview.questionScope);
+            if (refreshed.sendHash !== task.preview.sendHash) throw new LlmError(409, "DOCUMENT_CHANGED", "所选文章已发生变化，请重新提问。");
           }
           return document;
         };
@@ -1194,7 +1211,7 @@ export function createDerivedTasks(options: {
   const start = (documentId: string, input: StartDerivedTaskInput) => {
     if (stopped || pauseDepth > 0) throw new LlmError(503, "LLM_STOPPING", "LLM tasks are temporarily unavailable");
     if (active) throw new LlmError(409, "LLM_BUSY", "Another LLM task is already running");
-    const current = preview(documentId, input.type, input.revision, input.targetLanguage, input.customPrompt);
+    const current = preview(documentId, input.type, input.revision, input.targetLanguage, input.customPrompt, input.questionScope);
     if (current.inputHash !== input.inputHash || current.sendHash !== input.sendHash ||
         current.settingsRevision !== input.settingsRevision) {
       throw new LlmError(409, "DERIVED_PREVIEW_STALE", "Preview changed; review the text again before sending");
@@ -1325,6 +1342,7 @@ export function createDerivedTasks(options: {
       if (task.status === "running") throw new LlmError(409, "LLM_TASK_RUNNING", "Running tasks cannot be retried");
       return start(task.documentId, {
         type: task.type,
+        ...(task.preview.questionScope ? { questionScope: task.preview.questionScope } : {}),
         ...(task.preview.customPrompt ? { customPrompt: task.preview.customPrompt } : {}),
         ...(task.targetLanguage ? { targetLanguage: task.targetLanguage } : {}),
         revision: task.preview.revision,

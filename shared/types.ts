@@ -360,6 +360,8 @@ export interface DerivedCoverage {
 }
 
 export interface DerivedPreview {
+  inlineGeneration?: true;
+  questionScope?: import("./question-scope.js").QuestionScope;
   type: DerivedResultType;
   customPrompt?: string;
   targetLanguage: TranslationLanguage | null;
@@ -378,6 +380,7 @@ export interface DerivedPreview {
 export type DerivedTaskPreview = Omit<DerivedPreview, "sentTexts">;
 
 export interface StartDerivedTaskInput {
+  questionScope?: import("./question-scope.js").QuestionScope;
   type: DerivedResultType;
   customPrompt?: string;
   targetLanguage?: TranslationLanguage;
