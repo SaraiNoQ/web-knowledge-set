@@ -605,6 +605,12 @@ test("paper ink topbar opens notes, quick search, research and a full-width map"
 
 test("paper ink sidebar keeps all five view tabs on one row", async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.route("**/api/documents?**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("q") || url.searchParams.has("trash")) return route.continue();
+    const items = Array.from({ length: 60 }, (_, index) => result(`ink-row-${index}`, `纸墨滚动验收 ${index + 1}`));
+    return route.fulfill({ json: { items, page: 1, pageSize: items.length, total: items.length } });
+  });
   await page.goto("/");
   const library = page.getByRole("complementary", { name: "知识列表" });
   const nav = library.getByRole("navigation", { name: "目录分类" });
@@ -634,14 +640,23 @@ test("paper ink sidebar keeps all five view tabs on one row", async ({ page }, i
   await page.setViewportSize({ width: 1440, height: 900 });
   const trash = nav.getByRole("button", { name: "回收站" });
   const advanced = nav.getByRole("button", { name: "高级搜索" });
+  const region = library.locator(".sidebar-scroll-region");
+  const bar = (await nav.boundingBox())!;
+  const regionBounds = (await region.boundingBox())!;
+  expect(regionBounds.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await expect.poll(() => region.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await region.evaluate(el => { el.scrollTop = 300; });
+  expect(await region.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  expect((await nav.boundingBox())!.y).toBe(bar.y);
+  await expect(nav.locator("button[title]")).toHaveCount(0);
   await trash.hover();
-  await expect(page.getByRole("tooltip")).toHaveText("回收站");
-  await page.mouse.move(0, 0);
   await advanced.focus();
-  await expect(page.getByRole("tooltip")).toHaveText("高级搜索");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await trash.click();
   await expect(trash).toHaveAttribute("aria-pressed", "true");
   await expect(library.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
+  await expect(library.getByText("已移除的网页", { exact: true })).toHaveCount(0);
+  await expect(library.locator(".result-caption")).toHaveCount(0);
   await trash.press("ArrowRight");
   await expect(library.getByRole("searchbox", { name: "搜索文档" })).toBeFocused();
   await expect(advanced).toHaveAttribute("aria-pressed", "true");

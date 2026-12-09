@@ -4217,9 +4217,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             <SegmentedControl label="目录视图切换" className="sidebar-category-toggle" value={sidebarSearch ? "search" : libraryView} disabled={closing || batchBusy} options={([["all", "全部资料"], ["favorites", "收藏"], ["paper", "论文"], ["trash", "回收站"], ["search", "搜索"]] as const).map(([value, label]) => ({ value, label, icon: <WorkspaceIcon name={({ all: "list", favorites: "star", paper: "paper", trash: "trash", search: "search" } as const)[value]} size={18} /> }))} onChange={(value) => { if (value === "search") void openSidebarSearch(); else void applyLibraryView(value); }} />
             <IconButton className="sidebar-collapse-button" label="收起资料目录" aria-controls="library-panel" disabled={closing} onClick={() => { setHomeDirectoryOpen(false); setLibraryCollapsed(true); libraryRailRef.current?.focus(); }}><WorkspaceIcon name="panelCollapse" size={18} /></IconButton>
           </nav>}
-          <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
-          {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类">
-            <SegmentedControl label="目录视图切换" className="ink-library-tabs" value={sidebarSearch ? "search" : libraryView}
+          {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类" onClickCapture={guardNavigation}>
+            <SegmentedControl label="目录视图切换" className="ink-library-tabs" showIconTitles={false} value={sidebarSearch ? "search" : libraryView}
               disabled={closing || batchBusy}
               options={([
                 ["all", "全部资料", "list"],
@@ -4229,11 +4228,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 ["search", "高级搜索", "quickSearch"],
               ] as const).map(([value, label, icon]) => ({
                 value, label, icon: <WorkspaceIcon name={icon} size={17} />,
-                tooltip: value === "all" && !sidebarSearch && libraryView === "all" && !tag && !collectionFilter
-                  ? `全部资料 · ${total} 篇` : label,
               }))}
               onChange={value => { if (value === "search") void openSidebarSearch(); else void browseInk(value); }} />
           </nav>}
+          <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
           <div className="sidebar-search-host" hidden={!sidebarSearch}><LibrarySearch folders={folders} refreshKey={listRefresh} inputRef={sidebarSearchRef} onOpen={selectDocument} active={sidebarSearch && !libraryCollapsed} /></div>
           <div className="sidebar-directory-body" hidden={sidebarSearch}>
           {inTrash && <div className="panel-heading">
@@ -4268,7 +4266,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               <Button type="button" onClick={() => void runBatchAction()} disabled={batchBusy || !batchAction}>{batchBusy ? "处理中…" : "执行操作"}</Button>
             </div>}
           </> : <>
-            <div className="result-caption"><span>{filteredDescription}</span>{items.some(needsCapturePolling) && <span className="polling-mark"><i />更新中</span>}</div>
+            {!inkWorkspace && <div className="result-caption"><span>{filteredDescription}</span>{items.some(needsCapturePolling) && <span className="polling-mark"><i />更新中</span>}</div>}
             {!!items.length && selectionEnabled && <div className="bulk-toolbar" aria-label="当前页批量操作">
               <label><Checkbox disabled={listLoading || batchBusy || itemsContextRef.current !== listContextKey} checked={items.length > 0 && items.every((item) => selectedIds.has(item.id))} onChange={(event) => { if (itemsContextRef.current !== listContextKey) return; selectionContextRef.current = listContextKey; setSelectedIds(event.target.checked ? new Set(items.map((item) => item.id)) : new Set()); }} />本页全选 <strong>{selectedIds.size}</strong> 篇</label>
               {!!selectedIds.size && <><Select density="compact" aria-label="批量操作" disabled={listLoading || batchBusy} value={batchAction} onChange={(event) => setBatchAction(event.target.value as BatchDocumentAction | "")}><option value="">批量操作</option><option value="add-tag">添加标签</option><option value="remove-tag">移除标签</option><option value="add-collection">加入专题</option><option value="remove-collection">移出专题</option><option value="restore">恢复</option></Select>{(batchAction === "add-collection" || batchAction === "remove-collection") && <Select density="compact" aria-label="批量操作专题" disabled={listLoading || batchBusy} value={batchCollectionId} onChange={(event) => setBatchCollectionId(event.target.value)}><option value="">选择专题</option>{collections.map((value) => <option key={value.id} value={value.id}>{value.name}</option>)}</Select>}<Button type="button" onClick={() => void runBatchAction()} disabled={listLoading || batchBusy || !batchAction}>{batchBusy ? "处理中…" : "执行操作"}</Button></>}
