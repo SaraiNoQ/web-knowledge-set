@@ -485,3 +485,60 @@ test("search explains source scope only when selected", async ({ page }) => {
   await chooseSearchOption(page, "搜索范围", "标题");
   await expect(help).toHaveCount(0);
 });
+
+test("paper ink search cycles sort modes and shows readable matches and history", async ({ page, request }, info) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  const hash = "3a7f".repeat(16);
+  const title = "AI 只打草稿，定稿还得设计师来";
+  await seed(request, title, `![插图](zhiye://asset/${hash})\n\n让 AI 做个开关、做个按钮，出来的只是草稿。真正定稿时，还要判断每个状态是否清楚。`);
+  await seed(request, "设计笔记：从草稿到成品", "用 AI 做第一版，再把时间留给排版与交互。");
+  await page.goto("/");
+  await page.getByRole("button", { name: "高级搜索", exact: true }).click();
+  const panel = page.getByRole("region", { name: "搜索文档" });
+  const input = panel.getByRole("searchbox");
+  await input.fill("草稿");
+  await expect(panel.locator(".library-search-result")).toHaveCount(2);
+  await input.fill("AI");
+  await expect(panel.locator(".library-search-result")).toHaveCount(2);
+  await expect(input).toHaveCSS("outline-style", "none");
+  await expect(panel.locator(".library-search-input")).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  const sort = panel.getByRole("button", { name: /^搜索结果排序/ });
+  const icons = new Set<string>();
+  await sort.hover();
+  await expect(page.getByRole("tooltip")).toContainText("最近修改");
+  await page.mouse.move(0, 0);
+  await sort.focus();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  for (const [value, label] of [["created","最近添加"], ["title","标题排序"], ["updated","最近修改"]]) {
+    icons.add(await sort.locator("svg").innerHTML());
+    const changed = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname === "/api/documents" && url.searchParams.get("q") === "AI" && url.searchParams.get("sort") === value;
+    });
+    await sort.press("Enter");
+    await changed;
+    await expect(sort).toHaveAccessibleName("搜索结果排序：" + label);
+    await expect(page.getByRole("tooltip")).toContainText(label);
+  }
+  expect(icons.size).toBe(3);
+  await sort.press("Escape");
+  const item = panel.locator(".library-search-result").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+  await expect(item.locator(".library-search-snippets")).toContainText("让 AI 做个开关");
+  await expect(item.locator(".library-search-snippets")).not.toContainText("3a7f");
+  await item.getByRole("button", { name: /^折叠/ }).click();
+  await expect(item.locator(".library-search-snippets")).toHaveCount(0);
+  await item.getByRole("button", { name: /^展开/ }).click();
+  await page.mouse.move(0, 0);
+  await page.locator(".sidebar-search-host").screenshot({ path: info.outputPath("search-light.png") });
+  await page.getByRole("button", { name: "深色外观", exact: true }).click();
+  await page.locator(".sidebar-search-host").screenshot({ path: info.outputPath("search-dark.png") });
+  await panel.getByRole("button", { name: "清空输入" }).click();
+  const recent = panel.getByRole("button", { name: "AI", exact: true });
+  const rowBounds = (await recent.boundingBox())!;
+  const iconBounds = (await recent.locator("svg").boundingBox())!;
+  expect(iconBounds.x - rowBounds.x).toBeLessThan(12);
+  await expect(recent).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.locator(".sidebar-search-host").screenshot({ path: info.outputPath("search-history.png") });
+  await recent.click();
+  await expect(input).toHaveValue("AI");
+});

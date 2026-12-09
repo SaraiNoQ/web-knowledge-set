@@ -24,16 +24,30 @@
 }
 
 :root[data-interface-theme="paper-ink"] .ink-workbench {
-  & .ink-article-head { margin:0 var(--ink-inset); }
-  & .ink-engraving { height:clamp(165px,19.6vw,325px); margin:0 calc(-1 * var(--ink-inset)); background:url("./paper-ink.webp") center/100% auto no-repeat; mix-blend-mode:multiply; }
-  & .ink-article-head h1 { margin:12px 0 20px; font:500 clamp(28px,2.32vw,42px)/1.36 var(--font-sans); text-wrap:balance; }
+  & .ink-article-head { position:relative; isolation:isolate; padding:clamp(30px,4.8vw,66px) var(--ink-inset) 0; }
+  & .ink-engraving {
+    position:absolute; z-index:-1; pointer-events:none; inset:0 0 0 7%; overflow:hidden;
+    opacity:.7; mix-blend-mode:multiply;
+    mask-image:linear-gradient(90deg,transparent 0%,rgb(0 0 0 / .09) 25%,rgb(0 0 0 / .68) 64%,#000 100%);
+  }
+  & .ink-engraving img { display:block; width:100%; height:100%; object-fit:cover; object-position:right center; }
+  & .ink-engraving[data-plate="0"] img { background:url("./paper-ink.webp") right center / cover no-repeat; }
+  & .ink-article-head h1 { margin:0 0 17px; font:550 clamp(27px,2.32vw,42px)/1.36 var(--font-sans); overflow-wrap:anywhere; }
+  & .ink-title-button, & input.ink-title-input {
+    display:block; box-sizing:border-box; max-width:100%; padding:0; min-height:0;
+    font:inherit; letter-spacing:inherit; text-align:start; color:var(--ink); border:0; border-radius:2px; box-shadow:none;
+  }
+  & .ink-title-button { width:100%; background:transparent; cursor:text; overflow-wrap:anywhere; }
+  & input.ink-title-input { width:100%; background:var(--paper-light); outline:1px solid var(--line-strong); outline-offset:3px; }
   & .ink-article-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-  & .ink-article-actions button, & .ink-article-actions summary { min-height:34px; padding:5px 12px; font-size:13px; }
-  & .ink-article-actions details { position:relative; }
-  & .ink-article-actions summary { display:grid; place-items:center; list-style:none; cursor:pointer; border:1px solid var(--line); border-radius:5px; }
-  & .ink-article-actions details > div { display:grid; position:absolute; top:100%; z-index:3; min-width:108px; background:var(--paper-light); }
-  & .ink-article-head dl { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:28px 0 0; padding:13px 0; border-block:1px solid var(--line); }
+  & .ink-article-actions button { min-height:34px; padding:5px 12px; font-size:13px; }
+  & .ink-article-actions .markdown-style-select { width:82px; }
+  & .ink-article-head dl { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:26px 0 0; padding:13px 0; border-block:1px solid var(--line); background:color-mix(in srgb,var(--paper) 87%,transparent); }
   & .ink-article-head dl > div + div { border-left:1px solid var(--line); padding-left:16px; }
+  @media (max-width:820px) {
+    & .ink-article-head dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 0; }
+    & .ink-article-head dl > div:nth-child(3) { padding-left:0; border:0; }
+  }
   & .ink-article-head dt { color:var(--ink-soft); font-size:12px; }
   & .ink-article-head dd { margin:4px 0 0; font-size:13px; overflow-wrap:anywhere; }
   & .cloud-reader:has(.ink-article-head) > .markdown-preview { padding:25px calc(var(--reading-margin, 20) * .3%) 56px; }
@@ -80,4 +94,6 @@
   & .ink-related p { color:var(--ink-soft); font-size:13px; }
 
 }
-:root[data-theme="dark"] .ink-workbench .ink-engraving { mix-blend-mode:screen; filter:invert(1); }
+:root[data-interface-theme="paper-ink"][data-theme="dark"] .ink-workbench .ink-engraving { mix-blend-mode:screen; filter:invert(1); opacity:.55; }
+@media (forced-colors: active) { .ink-engraving { display:none; } }
+@media print { .ink-engraving { print-color-adjust:exact; } }

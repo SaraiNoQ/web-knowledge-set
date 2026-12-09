@@ -16,7 +16,6 @@
   & .ink-topbar .document-tab-select > svg { display:none; }
   & .ink-topbar .ui-icon-button { width:28px; min-height:28px; }
   & .ink-space { flex:1; }
-  & .ink-topbar .markdown-style-select { width:68px; }
   & .workspace.is-map-mode { display:grid; }
   & .workspace.is-map-mode:not(.library-collapsed) .library-panel { display:flex; }
   & .workspace { grid-template-columns:var(--ink-left) minmax(0,1fr); }
@@ -56,15 +55,11 @@
     --ink-inset:20px;
     & .ink-topbar {padding:0 7px;}
     & .ink-path, & .ink-topbar > button:nth-child(2), & .ink-topbar > button:nth-child(3) {display:none;}
-    & .ink-topbar .markdown-style-select {width:57px; min-width:0;}
     & .workspace, & .workspace.library-collapsed {display:flex; min-width:0;}
     & .workspace .reader-panel { display:flex; flex:1; width:100%; }
     & .workspace .library-panel, & .workspace.is-map-mode:not(.library-collapsed) .library-panel {display:none;}
     &.ink-directory-open .workspace:not(.library-collapsed) .library-panel {display:flex; position:fixed; z-index:19; inset:46px auto 0 0; width:min(310px,92vw); height:calc(100dvh - 46px); box-shadow:8px 0 32px #0002;}
     & .reader-layout.has-tools {display:block;}
     & .reader-sidebar {position:absolute; inset:0 0 0 auto; width:min(308px,93%); height:100%; z-index:15;}
-    & .ink-engraving {height:clamp(140px,35vw,235px);}
-    & .ink-article-head dl {grid-template-columns:1fr 1fr; gap:12px;}
-    & .ink-article-head dl > div:nth-child(3) {padding-left:0; border:0;}
   }
 }
