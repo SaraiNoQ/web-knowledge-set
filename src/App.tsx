@@ -672,9 +672,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [inkTools, setInkTools] = useState<boolean | null>(null);
   const [inkDirectory, setInkDirectory] = useState(false);
   const [assistantDock, setAssistantDock] = useState<HTMLDivElement | null>(null);
-  const [inkGroup, setInkGroup] = useState<"集合" | "标签" | null>(null);
-  const [inkArchive, setInkArchive] = useState(false);
-  const archived = (paperInk && inkArchive) || undefined;
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(30);
   const [page, setPage] = useState(1);
@@ -826,7 +823,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (previousTheme.current === themeId) return;
     previousTheme.current = themeId;
     setReadingText(loadReadingText(paperInk));
-    setInkArchive(false); setInkGroup(null);
   }, [themeId, paperInk]);
   const [restoreReadingPosition, setRestoreReadingPosition] = useState(loadRestoreReadingPosition);
   const [readingAnchorTarget, setReadingAnchorTarget] = useState<string | null>(null);
@@ -904,7 +900,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   currentDocRef.current = currentDoc;
   sourceMetadataRef.current = sourceMetadata;
   const listContextKey = JSON.stringify([
-    query, searchScope, kindFilter, tag, collectionFilter, archived, favoriteFilter,
+    query, searchScope, kindFilter, tag, collectionFilter, favoriteFilter,
     sortOrder, inTrash, page,
   ]);
   listContextRef.current = listContextKey;
@@ -1650,7 +1646,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             kind: kindFilter,
             tag,
             collectionId: collectionFilter,
-            favorite: favoriteFilter, archived,
+            favorite: favoriteFilter,
             sort: sortOrder,
             page,
             trash: inTrash ? "only" : undefined,
@@ -1676,7 +1672,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [archived, collectionFilter, favoriteFilter, inTrash, kindFilter, listRefresh, page, query, searchScope, sortOrder, tag]);
+  }, [collectionFilter, favoriteFilter, inTrash, kindFilter, listRefresh, page, query, searchScope, sortOrder, tag]);
 
   useEffect(() => {
     if (!inTrash || !items.some(needsCapturePolling)) return;
@@ -1688,7 +1684,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           scope: searchScope,
           tag,
           collectionId: collectionFilter,
-          favorite: favoriteFilter, archived,
+          favorite: favoriteFilter,
           sort: sortOrder,
           page,
           trash: inTrash ? "only" : undefined,
@@ -1711,7 +1707,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [archived, collectionFilter, favoriteFilter, inTrash, items, page, query, searchScope, sortOrder, tag]);
+  }, [collectionFilter, favoriteFilter, inTrash, items, page, query, searchScope, sortOrder, tag]);
 
   useEffect(() => {
     if (inTrash) setSelectedIds((previous) => new Set(items.filter((item) => previous.has(item.id)).map((item) => item.id)));
@@ -3049,8 +3045,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     graphReturnRef.current = false;
     setGraphMode(false);
     setLibraryView(view);
-    setInkArchive(false);
-    setInkGroup(null);
     setSidebarSearch(false);
     setLibraryCollapsed(false);
     setAiSettingsOpen(false);
@@ -3826,8 +3820,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const directoryFilters = useMemo<Omit<DocumentFilters, "folderId" | "unfiled" | "page" | "trash">>(() => ({
     q: query, scope: searchScope, kind: kindFilter, tag, collectionId: collectionFilter,
-    favorite: favoriteFilter, archived, sort: sortOrder,
-  }), [query, searchScope, kindFilter, tag, collectionFilter, archived, favoriteFilter, sortOrder]);
+    favorite: favoriteFilter, sort: sortOrder,
+  }), [query, searchScope, kindFilter, tag, collectionFilter, favoriteFilter, sortOrder]);
   const directoryFoldersChanged = useStableCallback(() => { void refreshFoldersAndCurrent(); });
   const directoryOpen = useStableCallback((id: string) => { if (id === selectedId) setInkDirectory(false); else if (inkWorkspace && graphMode) void openGraphDocument(id); else void selectDocument(id); });
   const directoryMove = useStableCallback(moveDocumentToFolder);
@@ -4039,19 +4033,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return opened;
   };
   const documentTabs = <DocumentTabs documents={openDocuments} selectedId={selectedId} dirty={hasUnsavedChanges} disabled={closing || organizationSaving || batchBusy || captureApplying || Boolean(collectionAction) || Boolean(tagAction) || Boolean(lifecycleAction) || restoringRevision !== null} onSelect={selectTab} onClose={closeDocumentTab} toolbar={!inkWorkspace} toolsOpen={showTools} onToggleTools={() => setToolsOpen((value) => !value)} />;
-  const inkNavItem = (label: string, icon: Parameters<typeof WorkspaceIcon>[0]["name"], action: () => void, active = false, suffix?: ReactNode, unavailable = false) =>
-    <Button variant="ghost" className="ink-nav-item" aria-label={label} title={unavailable ? "本机资料库支持此功能" : undefined} aria-current={active ? "page" : undefined} disabled={closing || batchBusy || unavailable} onClick={action}><WorkspaceIcon name={icon} size={17} />{label}{suffix}</Button>;
-  const browseInk = async (view: LibraryView, archive = false) => {
-    if (await applyLibraryView(view)) { setInkArchive(archive); setInkDirectory(true); }
-  };
-  const browseGroup = async (group: "集合" | "标签") => {
-    if (inkGroup === group) { setInkGroup(null); return; }
-    if (!await applyLibraryView("all")) return;
-    setInkGroup(group);
-    try {
-      if (group === "集合") await loadCollections();
-      else setManagedTags(await api.listManagedTags());
-    } catch (cause) { toast.error(userErrorFrom(cause, "无法读取分类。")); }
+  const browseInk = async (view: LibraryView) => {
+    if (await applyLibraryView(view)) setInkDirectory(true);
   };
   return (
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
@@ -4236,9 +4219,20 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           </nav>}
           <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
           {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类">
-            {inkNavItem("全部资料","list",() => void browseInk("all"),false,libraryView === "all" && !tag && !collectionFilter && !archived ? <small>{total}</small> : null)}
-            {inkNavItem("我的收藏","star",() => void browseInk("favorites"),libraryView === "favorites")}
-            {inkNavItem("论文","paper",() => void browseInk("paper"),libraryView === "paper")}
+            <SegmentedControl label="目录视图切换" className="ink-library-tabs" value={sidebarSearch ? "search" : libraryView}
+              disabled={closing || batchBusy}
+              options={([
+                ["all", "全部资料", "list"],
+                ["favorites", "我的收藏", "star"],
+                ["paper", "论文", "paper"],
+                ["trash", "回收站", "trash"],
+                ["search", "高级搜索", "quickSearch"],
+              ] as const).map(([value, label, icon]) => ({
+                value, label, icon: <WorkspaceIcon name={icon} size={17} />,
+                tooltip: value === "all" && !sidebarSearch && libraryView === "all" && !tag && !collectionFilter
+                  ? `全部资料 · ${total} 篇` : label,
+              }))}
+              onChange={value => { if (value === "search") void openSidebarSearch(); else void browseInk(value); }} />
           </nav>}
           <div className="sidebar-search-host" hidden={!sidebarSearch}><LibrarySearch folders={folders} refreshKey={listRefresh} inputRef={sidebarSearchRef} onOpen={selectDocument} active={sidebarSearch && !libraryCollapsed} /></div>
           <div className="sidebar-directory-body" hidden={sidebarSearch}>
@@ -4308,19 +4302,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {batchError && <p className="batch-message error-text" role="alert">{batchError}</p>}
 
           </div>
-          {inkWorkspace && <section className="ink-organize"><h3>整理</h3>
-            {inkNavItem("集合","folder",() => void browseGroup("集合"),inkGroup === "集合", undefined, cloudMode)}
-            {inkNavItem("标签","list",() => void browseGroup("标签"),inkGroup === "标签", undefined, cloudMode)}
-            {inkGroup && <Select aria-label={inkGroup} value={inkGroup === "集合" ? collectionFilter : tag} onChange={event => inkGroup === "集合" ? setCollectionFilter(event.target.value) : setTag(event.target.value)}>
-              <option value="">全部{inkGroup}</option>{(inkGroup === "集合" ? collections.map(v => [v.id,v.name]) : managedTags.map(v => [v.name,v.name])).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
-            </Select>}
-            {inkNavItem("归档","import",() => void browseInk("all",true),!!archived, undefined, cloudMode)}
-            {inkNavItem("回收站","trash",() => void browseInk("trash"),inTrash)}
-            {inkNavItem("高级搜索","quickSearch",() => void openSidebarSearch())}
-          </section>}
           </div>
           {inkWorkspace && <footer className="ink-foot" onClickCapture={guardNavigation}>
-            {inkNavItem("设置","settings",() => { setDerivedOpen(false); setAiSettingsOpen(true); })}
+            <Button variant="ghost" className="ink-nav-item" disabled={closing || batchBusy} onClick={() => {
+              setDerivedOpen(false);
+              setAiSettingsOpen(true);
+            }}><WorkspaceIcon name="settings" size={17} />设置</Button>
             <IconButton label="备份恢复" onClick={() => setSafetyOpen(true)}><WorkspaceIcon name="shield" size={16} /></IconButton>
             <IconButton label="使用帮助" onClick={() => setShortcutHelp(true)}><WorkspaceIcon name="help" size={16} /></IconButton><ThemeToggle />
           </footer>}

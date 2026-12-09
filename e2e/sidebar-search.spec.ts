@@ -602,3 +602,53 @@ test("paper ink topbar opens notes, quick search, research and a full-width map"
   await expect(research).toBeInViewport();
   expect(await toolbar.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("paper ink sidebar keeps all five view tabs on one row", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.goto("/");
+  const library = page.getByRole("complementary", { name: "知识列表" });
+  const nav = library.getByRole("navigation", { name: "目录分类" });
+  const tabs = nav.getByRole("button");
+  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveText(["", "", "", "", ""]);
+  await expect(nav.locator("button > svg")).toHaveCount(5);
+  const labels = ["全部资料", "我的收藏", "论文", "回收站", "高级搜索"];
+  await expect(nav.getByRole("button", { name: "全部资料" })).toHaveAttribute("aria-pressed", "true");
+  await expect(library.getByRole("heading", { name: "整理", exact: true })).toHaveCount(0);
+  await expect(library.getByRole("button", { name: /^(集合|标签|归档)$/u })).toHaveCount(0);
+  for (const width of [1440, 900, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 320) await page.getByRole("button", { name: "切换资料目录" }).click();
+    await expect(nav).toBeVisible();
+    for (const [index, label] of labels.entries()) await expect(tabs.nth(index)).toHaveAccessibleName(label);
+    const bounds = await tabs.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
+    const first = bounds[0];
+    let right = first.x;
+    for (const tab of bounds) {
+      expect(tab.y).toBe(first.y);
+      expect(tab.x).toBeGreaterThanOrEqual(right);
+      right = tab.right;
+    }
+    expect(right).toBeLessThanOrEqual((await nav.boundingBox())!.x + (await nav.boundingBox())!.width);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const trash = nav.getByRole("button", { name: "回收站" });
+  const advanced = nav.getByRole("button", { name: "高级搜索" });
+  await trash.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("回收站");
+  await page.mouse.move(0, 0);
+  await advanced.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("高级搜索");
+  await trash.click();
+  await expect(trash).toHaveAttribute("aria-pressed", "true");
+  await expect(library.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
+  await trash.press("ArrowRight");
+  await expect(library.getByRole("searchbox", { name: "搜索文档" })).toBeFocused();
+  await expect(advanced).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(0, 0);
+  const sidebar = (await library.boundingBox())!;
+  await page.screenshot({
+    path: info.outputPath("paper-ink-sidebar-tabs.png"),
+    clip: { x: sidebar.x, y: sidebar.y, width: sidebar.width, height: 226 },
+  });
+});

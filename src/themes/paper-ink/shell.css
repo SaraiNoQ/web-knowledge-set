@@ -28,19 +28,29 @@
   & .ink-brand > button:first-child { gap:7px; }
   & .ink-brand strong {font-size:21px; font-weight:600;}
   & .ink-brand small {font-size:14px; font-weight:400; color:var(--ink-soft);}
-  & .ink-library-nav, & .ink-organize { padding:0 17px; }
+  & .ink-library-nav { padding-inline:17px; }
+  & fieldset.ink-library-tabs { gap:2px; padding:3px; border:1px solid var(--line); border-radius:6px; }
+  & .ink-library-tabs > .ui-floating-anchor { display:grid; }
+  & .ink-library-tabs button.ui-button {
+    display:grid; place-items:center; width:100%; min-width:0; min-height:32px; padding:0;
+    border:0; border-radius:3px; background:transparent; box-shadow:none; color:var(--ink-soft);
+  }
+  & .ink-library-tabs button.ui-button:hover:not(:disabled) { background:var(--row-hover); color:var(--ink); }
+  & .ink-library-tabs button.ui-button[aria-pressed="true"] { background:var(--selected); color:var(--ink); }
+  & .ink-library-tabs button.ui-button:active:not(:disabled) { background:var(--row-down); }
+  & .ink-library-tabs button.ui-button:focus-visible { outline-offset:-2px; }
+  @media (pointer:coarse) { & .ink-library-tabs button.ui-button { min-height:44px; } }
+  @media (forced-colors:active) { & .ink-library-tabs button[aria-pressed="true"] { outline:2px solid Highlight; } }
   & .ink-nav-item { width:100%; display:flex; justify-content:flex-start; min-height:35px; gap:10px; padding:5px 10px; font-weight:400; }
-  & .ink-nav-item :is(kbd,small) { margin-left:auto; color:var(--ink-faint); font:12px var(--font-sans); }
   & .sidebar-scroll-region { scrollbar-gutter:auto; }
   & .sidebar-directory-body, & .sidebar-search-host { padding:20px 17px 0; }
   & .library-directory .panel-heading { margin:0; padding:0 5px 5px 9px; border:0; }
-  & .library-title-group h2, & .ink-organize h3 { color:var(--ink-soft); font:500 13px var(--font-sans); }
+  & .library-title-group h2 { color:var(--ink-soft); font:500 13px var(--font-sans); }
   & .library-directory .total-count { display:none; }
   & .folder-node, & .folder-contents, & .directory-document-row { border-radius:4px; }
   & .folder-contents { margin-left:13px; padding-left:8px; border-left:1px solid var(--line); }
   & .directory-title.document-row, & .folder-node > button { min-height:33px; font-size:13px; }
   & .directory-document-row.is-selected { box-shadow:none; }
-  & .ink-organize h3 { margin:24px 10px 6px; }
   & .ink-foot { margin:12px 16px 0; padding:9px 0; border-top:1px solid var(--line); }
   & .ink-foot .ink-nav-item { flex:1; width:auto; }
   & .ink-foot .ui-icon-button { width:28px; min-height:32px; }
