@@ -1453,6 +1453,54 @@ test("cloud AI probe uses a page-scoped key without echoing it", async () => {
   }
 });
 
+test("scoped article questions use selected sources and reject changes during generation", async () => {
+  const db = migratedCloudDatabase();
+  const originalFetch = globalThis.fetch;
+  try {
+    db.sqlite.prepare("UPDATE app_settings SET value = json_set(value, '$.enabled', json('true'), '$.remote.model', 'test-model') WHERE key='llm_settings'").run();
+    for (const id of ["owner", "peer", "removed"]) {
+      db.sqlite.prepare("INSERT INTO cloud_documents(id,source_url,title,markdown,status,source_note,revision,created_at,updated_at) VALUES (?,?,?,?,'ready','',1,'2026','2026')").run(id, "https://example.com/"+id, id, "Evidence from "+id);
+    }
+    db.sqlite.exec("UPDATE cloud_documents SET deleted_at='2026' WHERE id='removed'");
+    const call = (route: string, body: object) => {
+      const url = new URL("https://app.example.com/api/documents/owner/" + route);
+      return handleAiApi(new Request(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Zhiye-LLM-Key": "test-key" }, body: JSON.stringify(body) }), db, url);
+    };
+    const question = { type: "summary", revision: 1, customPrompt: "Summarize the evidence", questionScope: ["peer"] };
+    const all = (await call("derived-preview", { ...question, questionScope: "all" }))!.body as DerivedPreview;
+    assert.match(all.sentTexts[0]!, /Evidence from owner/);
+    assert.match(all.sentTexts[0]!, /Evidence from peer/);
+    assert.doesNotMatch(all.sentTexts[0]!, /Evidence from removed/);
+    const preview = (await call("derived-preview", question))!.body as DerivedPreview;
+    assert.deepEqual(preview.questionScope, ["peer"]);
+    assert.doesNotMatch(preview.sentTexts[0]!, /Evidence from owner/);
+    await assert.rejects(call("derived-preview", { ...question, questionScope: [] }));
+    const start = { ...question, settingsRevision: preview.settingsRevision, inputHash: preview.inputHash, sendHash: preview.sendHash };
+    let change = false;
+    globalThis.fetch = async (_url, init) => {
+      assert.equal(JSON.parse(String(init?.body)).messages[1].content, preview.sentTexts[0]);
+      if (change) db.sqlite.exec("UPDATE cloud_documents SET revision=2 WHERE id='peer'");
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: "Reading notes" } }] });
+    };
+    const completedFetch = globalThis.fetch;
+    const abort = new AbortController();
+    globalThis.fetch = async (url, init) => {
+      abort.abort();
+      assert.equal(init?.signal?.aborted, true);
+      return completedFetch(url, init);
+    };
+    const taskUrl = new URL("https://app.example.com/api/documents/owner/derived-task");
+    await assert.rejects(handleAiApi(new Request(taskUrl, { method: "POST", signal: abort.signal,
+      headers: { "Content-Type": "application/json", "X-Zhiye-LLM-Key": "test-key" }, body: JSON.stringify(start) }), db, taskUrl), { name: "AbortError" });
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_derived_results").get()?.n, 0);
+    globalThis.fetch = completedFetch;
+    assert.equal((await call("derived-task", start))?.status, 201);
+    change = true;
+    await assert.rejects(call("derived-task", start), (error: unknown) => error instanceof CloudHttpError && error.status === 409);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_derived_results").get()?.n, 1);
+  } finally { globalThis.fetch = originalFetch; db.sqlite.close(); }
+});
+
 test("cloud AI accepts a confirmed free-form analysis prompt", async () => {
   const originalFetch = globalThis.fetch;
   const settings = {

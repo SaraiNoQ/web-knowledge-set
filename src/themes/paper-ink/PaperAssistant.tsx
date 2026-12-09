@@ -1,8 +1,12 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { TRANSLATION_LANGUAGES, type TranslationLanguage } from "../../../shared/types";
 import type { DerivedMode } from "../../components/DerivedKnowledge";
 import { Button, IconButton, Select, Textarea } from "../../components/ui/Controls";
 import { WorkspaceIcon } from "../../components/ui/WorkspaceIcon";
+
+import { Modal } from "../../components/ui/Modal";
+import { QuestionScopePicker } from "./QuestionScopePicker";
+import type { QuestionScope } from "../../../shared/question-scope";
 
 const labels = { summary: "摘要", outline: "提纲", keywords: "关键词", translation: "翻译", "tag-suggestions": "标签", custom: "提问" } satisfies Record<DerivedMode, string>;
 
@@ -19,8 +23,12 @@ interface PaperAssistantProps {
   onMode: (mode: DerivedMode) => void;
   onPrompt: (value: string) => void;
   onLanguage: (value: TranslationLanguage) => void;
-  onGenerate: (mode: DerivedMode) => void;
-  onClose: () => void;
+  onGenerate: (mode: DerivedMode, scope?: QuestionScope) => void;
+  history: ReactNode;
+  generating: boolean;
+  cancelling: boolean;
+  onCancel: () => void;
+  onHistoryOpen: () => void;
   children: ReactNode;
 }
 
@@ -28,20 +36,19 @@ export function PaperAssistant(props: PaperAssistantProps) {
   const { title, open, working, prompt, language, blocked, loading } = props;
   const mode = open ? props.mode : "custom";
   const asking = mode === "custom";
-  const [contextOpen, setContextOpen] = useState(false);
-  const contextId = useId();
-  const canSend = !working && !loading && !blocked && (!asking || Boolean(prompt.trim()));
+  const [scope, setScope] = useState<QuestionScope>();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const canSend = !working && !loading && !blocked && (!asking || Boolean(prompt.trim() && (!Array.isArray(scope) || scope.length)));
   function submit() {
     if (!canSend) return;
     if (!open) props.onMode(mode);
-    props.onGenerate(mode);
+    props.onGenerate(mode, asking ? scope : undefined);
   }
   return <section className="ink-assistant" id="derived-knowledge" aria-label="文章 AI 助手">
     <header className="ink-assistant-heading">
       <h3><WorkspaceIcon name="sparkles" size={18} />AI 助手</h3>
-      <IconButton label={open ? "关闭助手" : "查看生成记录"} aria-expanded={open}
-        onClick={() => { if (open) props.onClose(); else props.onMode("custom"); }}>
-        <WorkspaceIcon name={open ? "close" : "history"} size={16} />
+      <IconButton label="查看生成记录" aria-haspopup="dialog" onClick={() => { setHistoryOpen(true); props.onHistoryOpen(); }}>
+        <WorkspaceIcon name="history" size={17} />
       </IconButton>
     </header>
     <div className="ink-assistant-modes" role="group" aria-label="处理方式">
@@ -50,7 +57,7 @@ export function PaperAssistant(props: PaperAssistantProps) {
       )}
     </div>
     <form className="ink-composer" onSubmit={event => { event.preventDefault(); submit(); }}>
-      {asking ? <Textarea rows={2} maxLength={4000} value={prompt} aria-label="就这篇文章提问" placeholder="就这篇文章提问…"
+      {asking ? <Textarea rows={2} maxLength={4000} value={prompt} aria-label="就这篇文章提问" placeholder={scope === undefined ? "就这篇文章提问…" : scope === "all" ? "在所有文章中查找答案…" : "就指定文章提问…"}
         disabled={working} onChange={event => props.onPrompt(event.target.value)} onKeyDown={event => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
             event.preventDefault();
@@ -62,18 +69,19 @@ export function PaperAssistant(props: PaperAssistantProps) {
           </Select>
         </label>}
       <div className="ink-composer-actions">
-        <Button className="ink-context-toggle" variant="ghost" aria-expanded={contextOpen} aria-controls={contextId}
-          onClick={() => setContextOpen(!contextOpen)}>
-          <WorkspaceIcon name="document" size={14} />当前文章<WorkspaceIcon name="chevron" size={11} />
-        </Button>
-        <Button type="submit" variant="primary" className={asking ? "ink-send is-icon" : "ink-send"}
-          aria-label={asking ? "发送问题" : `生成${labels[mode]}`} title={asking ? "发送问题（⌘ / Ctrl + Enter）" : undefined} disabled={!canSend}>
-          {!asking && (working ? "生成中…" : `生成${labels[mode]}`)}<WorkspaceIcon name="arrowUp" size={16} />
+        {asking ? <QuestionScopePicker scope={scope} onChange={setScope} disabled={working} title={title} />
+          : <span className="ink-mode-context" title={title}><WorkspaceIcon name="document" size={14} />当前文章</span>}
+        <Button type={props.generating ? "button" : "submit"} variant="primary"
+          onClick={props.generating ? event => { event.preventDefault(); props.onCancel(); } : undefined} className={asking ? "ink-send is-icon" : "ink-send"}
+          aria-label={props.generating ? "取消生成" : asking ? "发送问题" : `生成${labels[mode]}`} title={props.generating ? "取消生成" : asking ? "发送问题（⌘ / Ctrl + Enter）" : undefined} disabled={props.generating ? props.cancelling : !canSend}>
+          {!asking && (working ? "生成中…" : `生成${labels[mode]}`)}{props.generating ? <span className="ink-send-spinner" role="status" aria-label="正在生成回答" /> : <WorkspaceIcon name="arrowUp" size={16} />}
         </Button>
       </div>
-      <p className="ink-context-title" id={contextId} hidden={!contextOpen}>{title || "未命名文章"}</p>
     </form>
     {blocked && <p className="ink-assistant-hint">{blocked}</p>}
     {open && (loading ? <p className="ink-assistant-hint" role="status">正在读取生成记录…</p> : props.children)}
+    {historyOpen && <Modal open title="生成记录" className="ink-history-modal" onClose={() => setHistoryOpen(false)}>
+      {loading ? <p role="status">正在读取记录…</p> : props.history}
+    </Modal>}
   </section>;
 }

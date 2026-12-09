@@ -2,6 +2,7 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "zhiye-web",
   "main": "worker.ts",
+  "compatibility_flags": ["enable_request_signal"],
   "compatibility_date": "2026-08-16",
   "workers_dev": false,
   // Deliberately empty: create a default-deny Access application first, then

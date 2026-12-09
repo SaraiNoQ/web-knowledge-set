@@ -1,3 +1,4 @@
+import { validQuestionScope } from "../shared/question-scope.js";
 import { HomeError } from "../shared/home.js";
 import { localHome, uploadHomeCover, localHomeCover } from "./home.js";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -1010,15 +1011,16 @@ function customPrompt(type: DerivedResultType, value: unknown) {
 }
 
 function derivedPreviewRequest(body: Record<string, unknown>) {
-  if (Object.keys(body).some((key) => !["type", "revision", "targetLanguage", "customPrompt"].includes(key))) {
+  if (Object.keys(body).some((key) => !["type", "revision", "targetLanguage", "customPrompt", "questionScope"].includes(key))) {
     throw new HttpError(400, "INVALID_DERIVED_PREVIEW", "Preview request contains an unknown field");
   }
+  if (body.questionScope !== undefined && !validQuestionScope(body.questionScope)) throw new HttpError(400, "INVALID_CUSTOM_PROMPT", "文章范围无效");
   const type = derivedType(body.type);
-  return { type, revision: bodyRevision(body), targetLanguage: translationLanguage(type, body.targetLanguage), customPrompt: customPrompt(type, body.customPrompt) };
+  return { questionScope: body.questionScope, type, revision: bodyRevision(body), targetLanguage: translationLanguage(type, body.targetLanguage), customPrompt: customPrompt(type, body.customPrompt) };
 }
 
 function startDerivedTaskRequest(body: Record<string, unknown>): StartDerivedTaskInput {
-  if (Object.keys(body).some((key) => !["type", "revision", "inputHash", "sendHash", "settingsRevision", "targetLanguage", "customPrompt"].includes(key))) {
+  if (Object.keys(body).some((key) => !["type", "revision", "inputHash", "sendHash", "settingsRevision", "targetLanguage", "customPrompt", "questionScope"].includes(key))) {
     throw new HttpError(400, "INVALID_DERIVED_TASK", "Derived task request contains an unknown field");
   }
   if (typeof body.inputHash !== "string" || !/^[a-f0-9]{64}$/u.test(body.inputHash)) {
@@ -1030,9 +1032,11 @@ function startDerivedTaskRequest(body: Record<string, unknown>): StartDerivedTas
   if (!Number.isSafeInteger(body.settingsRevision) || (body.settingsRevision as number) < 1) {
     throw new HttpError(400, "INVALID_DERIVED_TASK", "settingsRevision must be a positive integer");
   }
+  if (body.questionScope !== undefined && !validQuestionScope(body.questionScope)) throw new HttpError(400, "INVALID_CUSTOM_PROMPT", "文章范围无效");
   const type = derivedType(body.type);
   const prompt = customPrompt(type, body.customPrompt);
   return {
+    questionScope: body.questionScope,
     type,
     ...(prompt ? { customPrompt: prompt } : {}),
     ...(translationLanguage(type, body.targetLanguage) ? { targetLanguage: body.targetLanguage as TranslationLanguage } : {}),
@@ -2884,7 +2888,7 @@ export function createApp(options: AppOptions) {
       if (derivedPreviewMatch && request.method === "POST") {
         const input = derivedPreviewRequest(await mutationBody(request));
         sendJson(response, 200, derivedTasks.preview(
-          decodeId(derivedPreviewMatch[1]), input.type, input.revision, input.targetLanguage, input.customPrompt,
+          decodeId(derivedPreviewMatch[1]), input.type, input.revision, input.targetLanguage, input.customPrompt, input.questionScope,
         ));
         return;
       }

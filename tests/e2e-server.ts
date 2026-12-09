@@ -29,6 +29,8 @@ const llmServer = createServer(async (request, response) => {
     ? "ZHIYE_OK"
     : system.includes("supplied evidence")
     ? (() => { const evidence=JSON.parse(String(body.messages?.[1]?.content??"{}")).evidence as Array<{id:string;text:string}>;return JSON.stringify(evidence?.length?{answer:`根据原文：${evidence[0]!.text} [${evidence[0]!.id}]`,citations:[evidence[0]!.id],refused:false}:{answer:"现有证据不足，无法回答。",citations:[],refused:true}); })()
+    : system.includes("这两篇文章的阅读方法有什么共同点")
+    ? "两篇文章都强调在读完一节后先合上书，用自己的话留下一个想法。卡片笔记方便把想法连起来，重读则让你检查它是否改变。"
     : system.includes("Translate only")
     ? JSON.stringify((JSON.parse(body.messages?.[1]?.content || "[]") as Array<{ id: string; text: string }>)
       .map(({ id, text }) => ({ id, text: `译文：${text}` })))

@@ -1,3 +1,4 @@
+import { articleExcerptQuery, excerptSource, validQuestionScope, type QuestionExcerpt } from "../shared/question-scope.js";
 import { fromMarkdown, type Options as FromMarkdownOptions } from "mdast-util-from-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -328,6 +329,16 @@ function applyTranslation(markdown: string, plan: ReturnType<typeof translationP
   return output;
 }
 
+async function questionSource(db: D1Database, scope: unknown, prompt: string | null, document: {title: string; markdown: string}) {
+  if (scope === undefined) return { title: document.title, markdown: document.markdown, versions: [] };
+  if (!prompt || !validQuestionScope(scope)) throw new CloudHttpError(400, "INVALID_CUSTOM_PROMPT", "文章范围无效");
+  const query = articleExcerptQuery("cloud_documents", scope, prompt);
+  const rows = await db.prepare(query.sql).bind(...query.values).all<QuestionExcerpt>();
+  const source = excerptSource(scope, rows.results);
+  if (!source) throw new CloudHttpError(409, "DOCUMENT_UNAVAILABLE", "所选范围没有可读取的文章");
+  return source;
+}
+
 function previewSource(title: string, markdown: string, type: DerivedResultType) {
   const source = type === "translation" ? markdown : `# ${title}\n\n${markdown}`;
   if (type === "translation" && source.length > MAX_INPUT_CHARS) {
@@ -387,7 +398,7 @@ async function limitedText(response: Response) {
   return new TextDecoder().decode(bytes);
 }
 
-export async function complete(endpointUrl: string, modelName: string, apiKey: string, system: string, user: string, maxTokens = 4096, disableThinking = false, timeoutMs = 30_000) {
+export async function complete(endpointUrl: string, modelName: string, apiKey: string, system: string, user: string, maxTokens = 4096, disableThinking = false, timeoutMs = 30_000, signal?: AbortSignal) {
   let response: Response;
   try {
     const body: Record<string, unknown> = { model: modelName, temperature: 0, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] };
@@ -396,7 +407,7 @@ export async function complete(endpointUrl: string, modelName: string, apiKey: s
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new CloudHttpError(502, (error as Error).name === "TimeoutError" ? "LLM_TIMEOUT" : "LLM_NETWORK_ERROR", "LLM request failed");
@@ -601,17 +612,19 @@ export async function handleAiApi(request: Request, db: D1Database, url: URL): P
       ? body.targetLanguage as TranslationLanguage : null;
     if (type === "translation" && !language) throw new CloudHttpError(400, "INVALID_TRANSLATION_LANGUAGE", "Translation target language is required");
     if (type !== "translation" && body.targetLanguage !== undefined) throw new CloudHttpError(400, "INVALID_TRANSLATION_LANGUAGE", "targetLanguage is accepted only for translation");
-    const source = previewSource(document.title, document.markdown, type);
+    const context = await questionSource(db, body.questionScope, prompt, document);
+    const source = previewSource(context.title, context.markdown, type);
     const inputHash = await sha256(`${document.revision}\0${document.title}\0${document.markdown}`);
     const sentTexts = [type === "translation" ? translationPlan(document.markdown).sentText : source.sent];
     const settings = row.value.remote;
-    const version = await promptVersion(type, language, prompt);
+    const version = await promptVersion(type, language, body.questionScope ? JSON.stringify([prompt, body.questionScope, context.versions, source.sent]) : prompt);
     const preview: DerivedPreview = {
-      type, ...(prompt ? { customPrompt: prompt } : {}), targetLanguage: language, revision: document.revision, inputHash,
+      inlineGeneration: true,
+      type, ...(validQuestionScope(body.questionScope) ? { questionScope: body.questionScope } : {}), ...(prompt ? { customPrompt: prompt } : {}), targetLanguage: language, revision: document.revision, inputHash,
       promptVersion: version,
       settingsRevision: row.revision, model: settings.model, endpointId: await endpointId(settings.endpointUrl),
       target: { kind: "remote", url: settings.endpointUrl },
-      coverage: { sourceChars: (type === "translation" ? document.markdown : `# ${document.title}\n\n${document.markdown}`).length, sentChars: source.sent.length, truncated: source.truncated },
+      coverage: { sourceChars: (type === "translation" ? document.markdown : `# ${context.title}\n\n${context.markdown}`).length, sentChars: source.sent.length, truncated: source.truncated },
       sentTexts, sendHash: await sha256(JSON.stringify([version, sentTexts])),
     };
     return { body: preview };
@@ -633,11 +646,12 @@ export async function handleAiApi(request: Request, db: D1Database, url: URL): P
       ? body.targetLanguage as TranslationLanguage : null;
     if (type === "translation" && !language) throw new CloudHttpError(400, "INVALID_TRANSLATION_LANGUAGE", "Translation target language is required");
     if (type !== "translation" && body.targetLanguage !== undefined) throw new CloudHttpError(400, "INVALID_TRANSLATION_LANGUAGE", "targetLanguage is accepted only for translation");
-    const source = previewSource(document.title, document.markdown, type);
+    const context = await questionSource(db, body.questionScope, prompt, document);
+    const source = previewSource(context.title, context.markdown, type);
     const inputHash = await sha256(`${document.revision}\0${document.title}\0${document.markdown}`);
     const translation = type === "translation" ? translationPlan(document.markdown) : null;
     const sentTexts = [translation ? translation.sentText : source.sent];
-    const version = await promptVersion(type, language, prompt);
+    const version = await promptVersion(type, language, body.questionScope ? JSON.stringify([prompt, body.questionScope, context.versions, source.sent]) : prompt);
     const epoch = await db.prepare("SELECT value FROM app_settings WHERE key = 'data_epoch'").first<{ value: string }>();
     if (!epoch) throw new CloudHttpError(503, "CLOUD_NOT_INITIALIZED", "Cloud data epoch is missing");
     if (body.inputHash !== inputHash || body.sendHash !== await sha256(JSON.stringify([version, sentTexts]))) throw new CloudHttpError(409, "DOCUMENT_CHANGED", "Confirmed AI payload is stale");
@@ -651,6 +665,7 @@ export async function handleAiApi(request: Request, db: D1Database, url: URL): P
       type === "translation" ? 16_384 : 4_096,
       type === "translation",
       type === "translation" ? 120_000 : 30_000,
+      request.signal,
     );
     if (type === "translation" && completed.finishReason === "length") {
       throw new CloudHttpError(502, "LLM_RESPONSE_TRUNCATED", "The structured result exceeded the model output limit");
@@ -663,9 +678,10 @@ export async function handleAiApi(request: Request, db: D1Database, url: URL): P
       endpointId: await endpointId(row.value.remote.endpointUrl), promptVersion: version,
       inputHash, output, durationMs: Date.now() - started,
       usage: completed.usage ? { inputTokens: completed.usage.prompt_tokens, outputTokens: completed.usage.completion_tokens, totalTokens: completed.usage.total_tokens } : null,
-      sourceChars: (type === "translation" ? document.markdown : `# ${document.title}\n\n${document.markdown}`).length, sentChars: source.sent.length, truncated: source.truncated,
+      sourceChars: (type === "translation" ? document.markdown : `# ${context.title}\n\n${context.markdown}`).length, sentChars: source.sent.length, truncated: source.truncated,
       pinned: false, stale: false, createdAt: new Date().toISOString(),
     };
+    request.signal.throwIfAborted();
     const inserted = await db.prepare(`INSERT INTO cloud_derived_results(
       id, document_id, type, target_language, model, endpoint_id, prompt_version, input_hash, output, duration_ms,
       usage_json, source_chars, sent_chars, truncated, pinned, source_revision, created_at
@@ -674,10 +690,13 @@ export async function handleAiApi(request: Request, db: D1Database, url: URL): P
         SELECT 1 FROM app_settings
         WHERE key = 'llm_settings' AND revision = ? AND json_extract(value, '$.enabled') = 1
       ) AND EXISTS (SELECT 1 FROM app_settings WHERE key = 'data_epoch' AND value = ?)
-      AND EXISTS (SELECT 1 FROM cloud_documents WHERE id = ? AND revision = ? AND deleted_at IS NULL)`).bind(
+      AND EXISTS (SELECT 1 FROM cloud_documents WHERE id = ? AND revision = ? AND deleted_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM json_each(?) source WHERE NOT EXISTS (
+        SELECT 1 FROM cloud_documents d WHERE d.id=json_extract(source.value,'$.id')
+          AND d.revision=json_extract(source.value,'$.revision') AND d.deleted_at IS NULL AND d.status='ready'))`).bind(
       result.id, result.documentId, result.type, result.targetLanguage, result.model, result.endpointId, result.promptVersion,
       result.inputHash, result.output, result.durationMs, result.usage ? JSON.stringify(result.usage) : null,
-      result.sourceChars, result.sentChars, result.truncated ? 1 : 0, document.revision, result.createdAt, row.revision, epoch.value, document.id, document.revision,
+      result.sourceChars, result.sentChars, result.truncated ? 1 : 0, document.revision, result.createdAt, row.revision, epoch.value, document.id, document.revision, JSON.stringify(context.versions),
     ).run();
     if (changes(inserted) !== 1) throw new CloudHttpError(409, "LLM_SETTINGS_CONFLICT", "AI settings changed before the result could be saved");
     return { status: 201, body: {

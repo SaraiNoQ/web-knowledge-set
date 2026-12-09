@@ -460,19 +460,22 @@ export const api = {
     });
   },
 
-  previewDerivedResult(documentId: string, type: DerivedResultType, revision: number, targetLanguage?: TranslationLanguage, customPrompt?: string) {
+  previewDerivedResult(documentId: string, type: DerivedResultType, revision: number, targetLanguage?: TranslationLanguage, customPrompt?: string, questionScope?: import("../shared/question-scope").QuestionScope, signal?: AbortSignal) {
     return request<DerivedPreview>(`/api/documents/${encodeURIComponent(documentId)}/derived-preview`, {
       method: "POST",
-      body: JSON.stringify({ type, revision, ...(targetLanguage ? { targetLanguage } : {}), ...(customPrompt ? { customPrompt } : {}) }),
+      signal,
+      body: JSON.stringify({ type, revision, questionScope, ...(targetLanguage ? { targetLanguage } : {}), ...(customPrompt ? { customPrompt } : {}) }),
     });
   },
 
-  startDerivedTask(documentId: string, preview: DerivedPreview) {
+  startDerivedTask(documentId: string, preview: DerivedPreview, signal?: AbortSignal) {
     return request<DerivedTask>(`/api/documents/${encodeURIComponent(documentId)}/derived-task`, {
       method: "POST",
+      signal,
       headers: cloudLlmHeaders(preview.target.url),
       body: JSON.stringify({
         type: preview.type,
+        questionScope: preview.questionScope,
         ...(preview.customPrompt ? { customPrompt: preview.customPrompt } : {}),
         revision: preview.revision,
         inputHash: preview.inputHash,
