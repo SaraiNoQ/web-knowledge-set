@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
 const shapes = {
+  sparkles: <path d="m9 3 1.8 5.2L16 10l-5.2 1.8L9 17l-1.8-5.2L2 10l5.2-1.8zM18 13l1.1 3.1L22 17.2l-2.9 1.1L18 21.5l-1.1-3.2-2.9-1.1 2.9-1.1z" />,
+  history: <path d="M3 10a9 9 0 1 1 1.7 7.8M3 5v5h5m4-3v5l3 2" />,
+  arrowUp: <path d="M12 20V4m-6 6 6-6 6 6" />,
   arrowUpRight: <path d="M6 18 18 6M7 6h11v11" />,
   languages: <path d="M3 6h12M9 3v3m4 0c-1.3 5-4.5 8.5-10 11m2-8c1.4 2.8 3.6 5 7 7m1 5 4-10 4 10m-6.5-4h5" />,
   zoomIn: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6M7 10h6M10 7v6" /></>,

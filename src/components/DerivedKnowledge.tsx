@@ -16,6 +16,7 @@ import type {
 import { api } from "../api";
 import { userErrorMessage } from "../error-messages";
 import { Button, IconButton, Select, Checkbox, Textarea } from "./ui/Controls";
+import { PaperAssistant } from "../themes/paper-ink/PaperAssistant";
 import { SegmentedControl } from "./ui/SegmentedControl";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { useDialogs, useToast } from "./ui/Feedback";
@@ -185,8 +186,6 @@ export function DerivedKnowledge({ dock, onOpenMode, cloud = false, hideTagSugge
     return () => { completed = true; window.clearInterval(timer); };
   }, [loadResults, task?.id, task?.status, toast]);
 
-  const requestPreview = () => api.previewDerivedResult(document.id, type === "custom" ? "summary" : type, document.revision, type === "translation" ? targetLanguage : undefined, type === "custom" ? customPrompt : undefined);
-
   const startPreview = async (value: DerivedPreview) => {
     const context = contextRef.current;
     const started = await api.startDerivedTask(document.id, value);
@@ -198,15 +197,16 @@ export function DerivedKnowledge({ dock, onOpenMode, cloud = false, hideTagSugge
     }
   };
 
-  const generate = async () => {
-    if (busyRef.current || !settings?.enabled || task?.status === "running" || (type === "custom" && !customPrompt.trim()) || generationBlockedReason || cloudKeyMissing) return;
+  const generate = async (mode: DerivedMode = type) => {
+    if (busyRef.current || !settings?.enabled || task?.status === "running" || (mode === "custom" && !customPrompt.trim()) || generationBlockedReason || cloudKeyMissing) return;
     busyRef.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     const context = contextRef.current;
     try {
-      const value = await requestPreview();
+      const value = await api.previewDerivedResult(document.id, mode === "custom" ? "summary" : mode, document.revision,
+        mode === "translation" ? targetLanguage : undefined, mode === "custom" ? customPrompt : undefined);
       if (contextRef.current !== context) return;
       await startPreview(value);
     } catch (cause) {
@@ -298,7 +298,24 @@ export function DerivedKnowledge({ dock, onOpenMode, cloud = false, hideTagSugge
   const taskLabel = task ? typeLabel(task.type, task.targetLanguage, task.preview.promptVersion) : "";
   const loadResultMarkdown = (resultId: string) => setMarkdownResults((current) => new Set(current).add(resultId));
 
-  const panel = open && (<aside id="derived-knowledge" className="derived-panel" aria-label="智能助手">
+  const outcomes = open && <>
+    {task && task.status !== "succeeded" && <section className={`derived-task is-${task.status}`} aria-live="polite"><div>{!onOpenMode && <span>TASK</span>}<strong>{taskLabel}{task.status === "running" ? "正在生成" : task.status === "failed" ? "生成失败" : "已取消"}</strong>{task.status === "running" && <div className="derived-task-progress"><progress aria-label="AI 生成处理进度" max={task.progress.totalBatches} value={task.progress.completedBatches} /><small>处理进度 {task.progress.completedBatches} / {task.progress.totalBatches}</small></div>}{task.error && <small>{task.error.code} · {userErrorMessage(task.error.code)}</small>}{task.status !== "running" && task.progress.totalBatches > 1 && <small className="derived-retry-note">重试会从头开始，不复用已完成部分。</small>}</div>{task.status === "running" ? <Button type="button" onClick={() => void cancel()} disabled={busy}>取消生成</Button> : <Button type="button" onClick={() => void retry()} disabled={busy || !settings?.enabled}>重试</Button>}</section>}
+
+    {(notice || error) && <p className={`derived-message ${error ? "is-error" : ""}`} role={error ? "alert" : "status"}>{error || notice}</p>}
+
+    <section className="derived-history" aria-labelledby="derived-history-title">
+      <div className="derived-history-head"><div><h4 id="derived-history-title">生成记录</h4></div><strong>{total} 条</strong></div>
+      {!results.length ? onOpenMode ? null : <p className="derived-empty">还没有生成结果。<br />助手关闭时，不会自动请求服务。</p> : <ol>{results.map((result) => {
+        const tags = result.type === "tag-suggestions" ? stringList(result.output) : [];
+        const checkedTags = selectedTags.resultId === result.id ? selectedTags.tags : [];
+        const metadata = <div className="derived-result-meta">{result.model} · {result.endpointId} · {result.durationMs} ms{result.usage?.totalTokens ? ` · ${result.usage.totalTokens} tokens` : ""}</div>;
+        return <li key={result.id} className={result.stale ? "is-stale" : undefined}><header><div><strong>{typeLabel(result.type, result.targetLanguage, result.promptVersion)}</strong>{result.pinned && <span>已固定</span>}{result.stale && <em>正文已改</em>}{result.truncated && <em>内容截短</em>}</div><time dateTime={result.createdAt}>{dateTime(result.createdAt)}</time></header>{!onOpenMode && metadata}{result.type === "tag-suggestions" ? <fieldset className="derived-tags" disabled={busy || Boolean(generationBlockedReason)}><legend>选择要加入的标签（默认不选）</legend>{tags.map((tag) => <label key={tag}><Checkbox checked={checkedTags.includes(tag)} onChange={(event) => setSelectedTags((current) => { const selected = current.resultId === result.id ? current.tags : []; return { resultId: result.id, tags: event.target.checked ? [...new Set([...selected, tag])] : selected.filter((value) => value !== tag) }; })} />#{tag}</label>)}<Button type="button" onClick={() => void adoptTags(result)} disabled={!checkedTags.length || busy}>添加标签</Button></fieldset> : <DerivedOutput result={result} markdown={markdownResults.has(result.id)} onLoadMarkdown={() => loadResultMarkdown(result.id)} />}<footer>{onOpenMode && <details className="ink-result-details"><summary>生成详情</summary>{metadata}</details>}{result.type === "summary" && !result.promptVersion.includes("custom-v1-") && <Button type="button" onClick={() => void pin(result)} disabled={busy}>{result.pinned ? "取消固定" : "固定摘要"}</Button>}<Button type="button" className="danger" onClick={() => void remove(result)} disabled={busy}>删除结果</Button></footer></li>;
+      })}</ol>}
+      {total > 30 && <nav aria-label="生成记录分页"><Button type="button" disabled={page <= 1 || busy} onClick={() => void loadResults(page - 1)}>上一页</Button><span>{page} / {Math.ceil(total / 30)}</span><Button type="button" disabled={page >= Math.ceil(total / 30) || busy} onClick={() => void loadResults(page + 1)}>下一页</Button></nav>}
+    </section>
+  </>;
+
+  const panel = !onOpenMode && open && (<aside id="derived-knowledge" className="derived-panel" aria-label="智能助手">
           <header><h3>智能助手</h3><IconButton label="关闭助手" onClick={onClose}><WorkspaceIcon name="close" /></IconButton></header>
 
           {loading ? <div className="derived-state" role="status">正在读取生成记录…</div> : (
@@ -319,33 +336,19 @@ export function DerivedKnowledge({ dock, onOpenMode, cloud = false, hideTagSugge
                 <div className="derived-chat-actions"><Button onClick={() => { setCustomPrompt(""); onTypeChange("summary"); }} disabled={busy || task?.status === "running"}>取消</Button><Button variant="primary" onClick={() => void generate()} disabled={busy || !customPrompt.trim() || !settings?.enabled || task?.status === "running" || Boolean(generationBlockedReason) || cloudKeyMissing}>{busy ? "生成中…" : "发送生成"}</Button></div>
               </section>}
 
-              {task && task.status !== "succeeded" && <section className={`derived-task is-${task.status}`} aria-live="polite"><div><span>TASK</span><strong>{taskLabel}{task.status === "running" ? "正在生成" : task.status === "failed" ? "生成失败" : "已取消"}</strong>{task.status === "running" && <div className="derived-task-progress"><progress aria-label="AI 生成处理进度" max={task.progress.totalBatches} value={task.progress.completedBatches} /><small>处理进度 {task.progress.completedBatches} / {task.progress.totalBatches}</small></div>}{task.error && <small>{task.error.code} · {userErrorMessage(task.error.code)}</small>}{task.status !== "running" && task.progress.totalBatches > 1 && <small className="derived-retry-note">重试会从头开始，不复用已完成部分。</small>}</div>{task.status === "running" ? <Button type="button" onClick={() => void cancel()} disabled={busy}>取消生成</Button> : <Button type="button" onClick={() => void retry()} disabled={busy || !settings?.enabled}>重试</Button>}</section>}
-
-              {(notice || error) && <p className={`derived-message ${error ? "is-error" : ""}`} role={error ? "alert" : "status"}>{error || notice}</p>}
-
-              <section className="derived-history" aria-labelledby="derived-history-title">
-                <div className="derived-history-head"><div><h4 id="derived-history-title">生成记录</h4></div><strong>{total} 条</strong></div>
-                {!results.length ? <p className="derived-empty">还没有生成结果。<br />助手关闭时，不会自动请求服务。</p> : <ol>{results.map((result) => {
-                  const tags = result.type === "tag-suggestions" ? stringList(result.output) : [];
-                  const checkedTags = selectedTags.resultId === result.id ? selectedTags.tags : [];
-                  return <li key={result.id} className={result.stale ? "is-stale" : undefined}><header><div><strong>{typeLabel(result.type, result.targetLanguage, result.promptVersion)}</strong>{result.pinned && <span>已固定</span>}{result.stale && <em>正文已改</em>}{result.truncated && <em>内容截短</em>}</div><time dateTime={result.createdAt}>{dateTime(result.createdAt)}</time></header><div className="derived-result-meta">{result.model} · {result.endpointId} · {result.durationMs} ms{result.usage?.totalTokens ? ` · ${result.usage.totalTokens} tokens` : ""}</div>{result.type === "tag-suggestions" ? <fieldset className="derived-tags" disabled={busy || Boolean(generationBlockedReason)}><legend>选择要加入的标签（默认不选）</legend>{tags.map((tag) => <label key={tag}><Checkbox checked={checkedTags.includes(tag)} onChange={(event) => setSelectedTags((current) => { const selected = current.resultId === result.id ? current.tags : []; return { resultId: result.id, tags: event.target.checked ? [...new Set([...selected, tag])] : selected.filter((value) => value !== tag) }; })} />#{tag}</label>)}<Button type="button" onClick={() => void adoptTags(result)} disabled={!checkedTags.length || busy}>添加标签</Button></fieldset> : <DerivedOutput result={result} markdown={markdownResults.has(result.id)} onLoadMarkdown={() => loadResultMarkdown(result.id)} />}<footer>{result.type === "summary" && !result.promptVersion.includes("custom-v1-") && <Button type="button" onClick={() => void pin(result)} disabled={busy}>{result.pinned ? "取消固定" : "固定摘要"}</Button>}<Button type="button" className="danger" onClick={() => void remove(result)} disabled={busy}>删除结果</Button></footer></li>;
-                })}</ol>}
-                {total > 30 && <nav aria-label="生成记录分页"><Button type="button" disabled={page <= 1 || busy} onClick={() => void loadResults(page - 1)}>上一页</Button><span>{page} / {Math.ceil(total / 30)}</span><Button type="button" disabled={page >= Math.ceil(total / 30) || busy} onClick={() => void loadResults(page + 1)}>下一页</Button></nav>}
-              </section>
+              {outcomes}
             </>
           )}
         </aside>);
-  const launcher = <section className="ink-assistant" aria-label="文章 AI 助手">
-    <h3><WorkspaceIcon name="quickSearch" size={17} />AI 助手</h3>
-    <div className="ink-presets">{([["summary","摘要"],["outline","提纲"],["keywords","关键词"],["translation","翻译"]] as const).map(([mode,label]) =>
-      <Button key={mode} density="compact" onClick={() => onOpenMode?.(mode)}>{label}</Button>)}</div>
-    <form onSubmit={event => { event.preventDefault(); if (customPrompt.trim()) onOpenMode?.("custom"); }}>
-      <Textarea aria-label="就这篇文章提问" placeholder="就这篇文章提问…" rows={2} maxLength={4000} value={customPrompt} onChange={event => setCustomPrompt(event.target.value)} />
-      <footer><WorkspaceIcon name="document" size={14} />当前文章<Button type="submit" aria-label="继续提问" disabled={!customPrompt.trim()}>↑</Button></footer>
-    </form>
-  </section>;
+  const inkBlocked = generationBlockedReason || (cloudKeyMissing ? "请在智能设置中保存平台密钥。"
+    : !loading && settings && !settings.enabled ? "请在智能设置中开启助手。" : null);
   return <>
       {pinned && !open && <section className={`derived-pinned ${pinned.stale ? "is-stale" : ""}`} aria-label="固定摘要"><div><span>PINNED SUMMARY</span>{pinned.stale && <em>正文已修改，建议重新生成。</em>}</div><DerivedOutput result={pinned} markdown={markdownResults.has(pinned.id)} onLoadMarkdown={() => loadResultMarkdown(pinned.id)} /></section>}
-    {dock ? createPortal(open ? panel : launcher, dock) : panel}
+    {onOpenMode ? dock && createPortal(<PaperAssistant key={document.id}
+      title={document.title} open={open} mode={type} showTags={!cloud && !hideTagSuggestions}
+      prompt={customPrompt} language={targetLanguage} working={busy || task?.status === "running"}
+      loading={loading} blocked={inkBlocked || (!settings && !loading ? error || "无法读取智能设置。" : null)}
+      onMode={onOpenMode} onPrompt={setCustomPrompt} onLanguage={setTargetLanguage}
+      onGenerate={generate} onClose={onClose}>{outcomes}</PaperAssistant>, dock) : panel}
   </>;
 }
