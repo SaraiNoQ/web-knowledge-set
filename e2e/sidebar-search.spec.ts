@@ -543,3 +543,62 @@ test("paper ink search cycles sort modes and shows readable matches and history"
   await recent.click();
   await expect(input).toHaveValue("AI");
 });
+
+test("paper ink topbar opens notes, quick search, research and a full-width map", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.goto("/");
+  const toolbar = page.locator(".ink-topbar");
+  const library = page.getByRole("complementary", { name: "知识列表" });
+  const directory = toolbar.getByRole("button", { name: "切换资料目录" });
+  const map = toolbar.getByRole("button", { name: "知识地图", exact: true });
+  const research = toolbar.getByRole("button", { name: "研究", exact: true });
+  const shortcuts = library.locator(".ink-brand-actions");
+  const search = shortcuts.getByRole("button", { name: "快捷查找", exact: true });
+  await expect(library.getByRole("button", { name: /^(搜索|知识地图|研究|新建笔记)$/u })).toHaveCount(0);
+
+  await search.click();
+  const dialog = page.getByRole("dialog", { name: "快捷查找", exact: true });
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(library.getByRole("button", { name: "高级搜索", exact: true })).toBeVisible();
+  const note = toolbar.getByRole("button", { name: "新建笔记", exact: true });
+  const created = page.waitForResponse(response => new URL(response.url()).pathname === "/api/documents" && response.request().method() === "POST");
+  await note.click();
+  expect((await created).ok()).toBe(true);
+  await expect(page.locator(".ink-article-head h1")).toHaveText("未命名文章");
+
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill("测试地图入口的未保存正文");
+  await map.click();
+  const discard = page.getByRole("alertdialog", { name: "存在未保存修改" });
+  await discard.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(editor).toHaveText("测试地图入口的未保存正文");
+  await expect(directory).toHaveAttribute("aria-expanded", "true");
+  await map.click();
+  await discard.getByRole("button", { name: "继续并放弃", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "知识地图", exact: true })).toBeVisible();
+  await expect(map).toHaveAttribute("aria-pressed", "true");
+  await expect(directory).toHaveAttribute("aria-expanded", "false");
+  await expect(library).toBeHidden();
+  await toolbar.screenshot({ path: info.outputPath("map-topbar.png") });
+
+  await directory.click();
+  await expect(library).toBeVisible();
+  await map.click();
+  await expect(library).toBeHidden();
+  await research.click();
+  await expect(page.getByRole("region", { name: "研究工作台" })).toBeVisible();
+  await page.getByRole("button", { name: "返回首页", exact: true }).click();
+  await expect(toolbar).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await directory.click();
+  await expect(library).toBeVisible();
+  await map.click();
+  await expect(library).toBeHidden();
+  await expect(directory).toHaveAttribute("aria-expanded", "false");
+  await expect(research).toBeInViewport();
+  expect(await toolbar.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390);
+});

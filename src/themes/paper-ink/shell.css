@@ -14,7 +14,8 @@
   & .ink-topbar .document-tab { background:transparent; box-shadow:none; border:0; min-width:110px; flex:auto; }
   & .ink-topbar .document-tab-select { min-height:32px; font-size:13px; }
   & .ink-topbar .document-tab-select > svg { display:none; }
-  & .ink-topbar .ui-icon-button { width:28px; min-height:28px; }
+  & .ink-topbar .ui-icon-button { flex:none; width:28px; min-height:28px; }
+  & .ink-topbar .ui-icon-button[aria-pressed="true"] { background:var(--selected); }
   & .ink-space { flex:1; }
   & .workspace.is-map-mode { display:grid; }
   & .workspace.is-map-mode:not(.library-collapsed) .library-panel { display:flex; }

@@ -3007,7 +3007,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const openKnowledgeMap = async () => {
-    if (graphMode || closing || !await closeDocument()) return;
+    if (closing || (!graphMode && !await closeDocument())) return;
+    if (paperInk) {
+      setLibraryCollapsed(true);
+      setInkDirectory(false);
+    }
+    if (graphMode) return;
     graphReturnRef.current = false;
     setGraphMounted(true);
     setGraphMode(true);
@@ -4193,11 +4198,20 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         />
       ) : <>
       {inkWorkspace && Topbar && <Topbar
+        guard={guardNavigation}
         directory={<IconButton ref={libraryRailRef} label="切换资料目录" aria-expanded={narrowWorkspace ? inkDirectory : !libraryCollapsed} onClick={() => { if (narrowWorkspace) { setInkDirectory(!inkDirectory); setLibraryCollapsed(false); } else setLibraryCollapsed(!libraryCollapsed); }}><WorkspaceIcon name="panel" size={16} /></IconButton>}
         previous={<IconButton label="上一个标签页" disabled={!openDocuments[activeTab - 1]} onClick={() => void selectTab(openDocuments[activeTab - 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
         next={<IconButton label="下一个标签页" disabled={!openDocuments[activeTab + 1]} onClick={() => void selectTab(openDocuments[activeTab + 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
         folder={folders.find(f => f.id === currentDoc?.folderId)?.name || "资料库"} documents={documentTabs}
-        open={<IconButton label="打开资料" onClick={openQuickActions}><WorkspaceIcon name="plus" size={16} /></IconButton>}
+        create={<IconButton label="新建笔记" disabled={closing || importing} onClick={async () => {
+          if (await createArticle()) {
+            graphReturnRef.current = false;
+            setGraphMode(false);
+            setInkDirectory(false);
+          }
+        }}><WorkspaceIcon name="plus" size={16} /></IconButton>}
+        research={<IconButton label="研究" disabled={closing} onClick={() => void openStudy()}><WorkspaceIcon name="paper" size={16} /></IconButton>}
+        map={<IconButton label="知识地图" aria-pressed={graphMode} disabled={closing} onClick={() => void openKnowledgeMap()}><WorkspaceIcon name="map" size={16} /></IconButton>}
         display={<IconButton label={displayModeLabel} ref={immersiveToggleRef} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" size={16} /></IconButton>}
         tools={<IconButton className="ink-tools-toggle" label={showTools ? "收起侧栏" : "展开侧栏"} aria-expanded={showTools} onClick={() => { setInkTools(!showTools); setInkDirectory(false); }}><WorkspaceIcon name="panelRight" size={16} /></IconButton>}
       />}
@@ -4215,18 +4229,16 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         <aside id="library-panel" className={`library-panel ${libraryCollapsed ? "is-collapsed" : ""}`} aria-label="知识列表">
           {inkWorkspace && Brand && <Brand guard={guardNavigation} onHome={async () => {
             if (await returnToLibrary()) { setInkDirectory(false); setGraphMode(false); }
-          }} onImport={openImport} onCreate={() => void createArticle()} />}
+          }} onImport={openImport} onSearch={openQuickActions} searchOpen={quickActionsOpen} />}
           {!inkWorkspace && <nav className="sidebar-tabbar" aria-label="目录分类">
             <SegmentedControl label="目录视图切换" className="sidebar-category-toggle" value={sidebarSearch ? "search" : libraryView} disabled={closing || batchBusy} options={([["all", "全部资料"], ["favorites", "收藏"], ["paper", "论文"], ["trash", "回收站"], ["search", "搜索"]] as const).map(([value, label]) => ({ value, label, icon: <WorkspaceIcon name={({ all: "list", favorites: "star", paper: "paper", trash: "trash", search: "search" } as const)[value]} size={18} /> }))} onChange={(value) => { if (value === "search") void openSidebarSearch(); else void applyLibraryView(value); }} />
             <IconButton className="sidebar-collapse-button" label="收起资料目录" aria-controls="library-panel" disabled={closing} onClick={() => { setHomeDirectoryOpen(false); setLibraryCollapsed(true); libraryRailRef.current?.focus(); }}><WorkspaceIcon name="panelCollapse" size={18} /></IconButton>
           </nav>}
           <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
           {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类">
-            {inkNavItem("搜索","search",openQuickActions,false,<kbd>⌘ K</kbd>)}
             {inkNavItem("全部资料","list",() => void browseInk("all"),false,libraryView === "all" && !tag && !collectionFilter && !archived ? <small>{total}</small> : null)}
             {inkNavItem("我的收藏","star",() => void browseInk("favorites"),libraryView === "favorites")}
             {inkNavItem("论文","paper",() => void browseInk("paper"),libraryView === "paper")}
-            {inkNavItem("知识地图","map",() => { setInkDirectory(false); void openKnowledgeMap(); },graphMode)}
           </nav>}
           <div className="sidebar-search-host" hidden={!sidebarSearch}><LibrarySearch folders={folders} refreshKey={listRefresh} inputRef={sidebarSearchRef} onOpen={selectDocument} active={sidebarSearch && !libraryCollapsed} /></div>
           <div className="sidebar-directory-body" hidden={sidebarSearch}>
@@ -4304,7 +4316,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             </Select>}
             {inkNavItem("归档","import",() => void browseInk("all",true),!!archived, undefined, cloudMode)}
             {inkNavItem("回收站","trash",() => void browseInk("trash"),inTrash)}
-            {inkNavItem("研究","paper",() => void openStudy())}
             {inkNavItem("高级搜索","quickSearch",() => void openSidebarSearch())}
           </section>}
           </div>
