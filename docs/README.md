@@ -105,21 +105,12 @@ KB_DATA_DIR=/你的/知识库目录 pnpm start
 
 ## 开发
 
-开发环境规则见 [AGENTS.md](../AGENTS.md)，完整路线和发布门槛见 [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md)，待开发功能见 [FEATURES.md](./FEATURES.md)，Cloudflare Web 迁移边界见 [CLOUDFLARE.md](./CLOUDFLARE.md)。本地目录只用于编辑与同步源码；禁止在本地安装依赖、构建、测试或启动开发服务。所有这些操作都在 `root@123.207.203.208:/root/dev/zhiye` 完成。
-
-服务器使用固定 Node `24.19.0`：
-
-```sh
-npx -y node@24.19.0 /usr/lib/node_modules/corepack/dist/pnpm.js install --frozen-lockfile
-npx -y node@24.19.0 /usr/lib/node_modules/corepack/dist/pnpm.js check
-npx -y node@24.19.0 /usr/lib/node_modules/corepack/dist/pnpm.js test
-npx -y node@24.19.0 /usr/lib/node_modules/corepack/dist/pnpm.js test:e2e
-```
+日常任务的检查范围见 [开发规范](../AGENTS.md)。需要远端验证时，按[开发与交付](DEVELOPMENT_WORKFLOW.md)准备隔离环境。版本路线、待开发功能与云端边界分别见[开发计划](DEVELOPMENT_PLAN.md)、[功能台账](FEATURES.md)和 [Cloudflare 说明](CLOUDFLARE.md)。
 
 远端开发服务固定一个 localhost 端口：
 
 ```sh
-KB_PORT=4173 KB_DATA_DIR=/root/dev/zhiye/.data npx -y node@24.19.0 /usr/lib/node_modules/corepack/dist/pnpm.js dev
+KB_PORT=4173 KB_DATA_DIR="$PWD/.data" npx -y node@24.19.0 /usr/lib/node_modules/corepack/dist/pnpm.js dev
 ```
 
 需要从本机浏览器访问时，另开终端建立 SSH 隧道：

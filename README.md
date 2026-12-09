@@ -105,7 +105,7 @@ Tauri 2 · React 19 · TypeScript · Vite · `node:sqlite`（Node 24 内置）·
 
 ## 参与开发
 
-开发、测试、打包与发布都必须在一台受控构建机上完成，本地工作区只用于编辑与同步源码；完整规则见 [AGENTS.md](AGENTS.md)，平台相关产物（macOS DMG）只在受控的 macOS runner 上生成和验证。
+日常修改可在本地完成并验证。按变更选择检查和交付方式，见 [开发规范](AGENTS.md)。
 
 ## 许可
 
