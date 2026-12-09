@@ -120,9 +120,7 @@ react-force-graph · Cloudflare Workers / D1 / R2 / Queues · Playwright
 
 ## Contributing
 
-Development, testing, packaging and releases all happen on a controlled build machine; the local workspace is for
-editing and syncing source only. The full rules are in [AGENTS.md](AGENTS.md), and platform artifacts (the macOS DMG)
-are produced and verified only on a controlled macOS runner.
+Make the change locally and run the check that covers it. See the [contributor guide](AGENTS.md) for verification and delivery requirements.
 
 ## License
 

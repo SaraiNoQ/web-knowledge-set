@@ -1,21 +1,23 @@
-# 简化开发工作流
+# 开发与交付
 
-执行规范为根目录 AGENTS.md，CLAUDE.md 完全镜像。日常只需：**修改 → 定向检查 → 一个 PR → 一次独立审查 → 自动合并 → 有云端代码更新时部署**。
+普通任务在工作区完成修改、通过相应检查并报告结果即可。检查范围和独立审查条件以 [AGENTS.md](../AGENTS.md) 为准。只有交付目标包含合入主线时，才走一个 PR，等必需的 `ci-required` 通过、讨论解决、基线符合保护要求后合并。保持分支保护对管理员同样生效，禁止强推或绕过保护。
 
-- 小改动不拆阶段、不强制新增台账/版本号/发布说明，不为每次提交和部署重复审查或测试。
-- 文档/规则只做静态检查；小 UI 只做相关类型或布局回归；服务/云端/扩展只验证相关模块。共享 UI 不触发 macOS。
-- 完整验收仅由显式大版本/正式发布请求触发：validation:release、release tag 或 full_validation=true。已知依赖审计告警须在正式发版前处理，不绑在日常 UI 修复上。
-- 例行部署复用通过的 CI，只构建必要资产并执行实际发布安全守卫；策略单测不重复跑。结果保存在 Actions 摘要/artifact，正式发布或重要事故才更新 Git 证据文档。
-- 工作流任务不顺带验收已上线功能、整合其他任务或启用生产。当前生产自动部署未启用；后续启用须是明确任务，并先确认 main 与线上源码一致。
+## 本地检查与服务器
 
-## 环境与安全
+优先复用本地已就绪的 Node `24.19.0` 和 pnpm `11.7.0`，或使用本次 PR 已覆盖同一改动的 CI 结果。文档只需静态检查。浏览器回归选受影响的用例：
 
-本地仅编辑/Git/同步；开发检查使用指定服务器隔离镜像，固定 Node 24.19.0 / pnpm 11.7.0；CI 使用临时 runner。浏览器测试通过 scripts/run-server-e2e.sh 共享预创建锁，避免端口冲突。
+```sh
+bash scripts/run-server-e2e.sh <spec> [-g <test>]
+```
 
-main 保留 PR、ci-required、最新基线、已解决讨论和管理员同样受约束的保护。允许 merge commit、合并后删分支；单维护者不要求第二账号审批。
+macOS 使用已安装的浏览器。缺少所需浏览器时，使用对应 PR CI 或开发服务器。Linux 脚本使用预建的共享锁 `/run/lock/zhiye-e2e.lock`，保留该锁。
 
-生产 Environment cloudflare-production 仅 main，使用专用无 sudo 的 zhiye-ci SSH 账号、固定主机指纹和生产 secrets。只发布精确已通过 CI 的 main SHA；保留迁移审批、已发布迁移不可变、精确签名 XPI 校验、双 Worker 绑定/smoke、兼容恢复和私有请求清理。发现漂移即停止，不能为了别的任务擅自推进线上验收。
+需要开发服务器时，通过 `ssh -i /Users/sarainoq/Documents/settings/key1.pem root@123.207.203.208` 连接。为本任务选一个新的 `/root/dev/zhiye-<task>` 目录，用 `bash scripts/sync-to-campus.sh <user@host> <isolated-directory>` 同步。排除 Git 元数据、凭据、依赖、构建产物和本地数据。
 
-高风险迁移通过 cloudflare-manual-migration 对具体 SHA 审批；未成功发布的 schema 风险跨重试保留。边界 smoke 不等于真实登录态业务验收。
+## 明确要求发布时
 
-macOS/AMO 只在明确发布任务执行；当前 ad-hoc 包不宣称 Apple 公证。详细生产与签名要求按需查看 CLOUDFLARE.md、FIREFOX_AMO.md，不必在小改动时通读所有历史资料。
+- 正式发布按需通过 `validation:release` 标签、发布 tag 或 `full_validation=true` 启用全量验收。macOS 产物在受控 macOS runner 验证。AMO 签名使用仓库根目录的 `bash scripts/sign-firefox-unlisted.sh`，按提示输入凭据。签名产物和凭据留在 Git 与日志之外。详见 [Firefox 发布说明](FIREFOX_AMO.md)。
+- Cloudflare 仅发布已通过 CI 的准确主线提交。沿用生产配置、受保护的 `cloudflare-production` 环境、固定主机指纹及无 sudo 的 `zhiye-ci`。执行 `bash scripts/server-release.sh <private-request.json>`，由脚本负责安装、构建、暂存、dry-run、发布和 smoke。复用通过的检查，不手工重复各阶段。启用生产自动部署需要单独授权并核对主线与线上源码。
+- 保留现有 Access 域名、数据库、存储、队列和浏览器资源。已发布迁移不可修改；高风险迁移通过 `cloudflare-manual-migration` 对具体 SHA 审批，重试保留待处理风险。遇到漂移或迁移阻塞时停止，禁止重建资源或手动回滚数据。
+- 遇到 `fetch failed`，读取该次 `evidence.json` 和 `/srv/zhiye-delivery/state/last-success.json`，确认失败端点与恢复状态。若为 `previous-pair-restored`，当前在线的是上一对 Worker。端点恢复后，在同一运行目录重建私有请求，执行一次 `bash scripts/server-release.sh --publish-only <private-request.json>`。该命令持有生产锁，复用原构建，仅重跑 plan、staging、publish。若为 `manual-required`、端点持续不可用或重试失败，停止并报告。
+- 记录源码、Worker 版本、迁移或恢复结果及 smoke 结果，保护凭据并清理私有请求。登录态业务验收单独记录。发布证据使用 Actions 摘要和 artifact，正式发布或重要事故才更新 Git 证据文档。
