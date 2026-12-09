@@ -117,7 +117,7 @@ test("web interface theme persists independently of light and dark appearance", 
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
   const title = "阅读的另一半是写作";
   const { document: doc } = await (await request.post("/api/documents", { headers, data: { title } })).json();
-  const markdown = "# 阅读的另一半是写作\n\n每次读完，先合上书，写一段话给明天的自己。\n\n## 从一句话开始\n\n今天读到的哪一句话，让你停下来想了一会儿？\n\n## 用自己的话重写\n\n试着向朋友讲清楚一个想法。\n\n## 让笔记彼此相遇\n\n把新笔记放回旧笔记旁边。";
+  const markdown = "# 阅读的另一半是写作\n\n每次读完，先合上书，写一段话给明天的自己。\n\n## 从一句话开始\n\n#### 重读一段\n\n今天读到的哪一句话，让你停下来想了一会儿？\n\n## 用自己的话重写\n\n试着向朋友讲清楚一个想法。\n\n## 让笔记彼此相遇\n\n把新笔记放回旧笔记旁边。";
   expect((await request.patch(`/api/documents/${doc.id}`, { headers, data: { revision: doc.revision, markdown } })).ok()).toBe(true);
 
   await page.goto("/");
@@ -144,6 +144,14 @@ test("web interface theme persists independently of light and dark appearance", 
   expect(left.y).toBe(46);
   expect(left.width).toBeCloseTo(281, -1);
   expect(right.width).toBeCloseTo(302, -1);
+  const outline = sidebar.getByRole("navigation", { name: "Markdown 大纲" });
+  await outline.getByRole("button", { name: "折叠 从一句话开始" }).click();
+  await expect(outline.getByRole("button", { name: "重读一段" })).toHaveCount(0);
+  await outline.getByRole("button", { name: "展开 从一句话开始" }).press("Enter");
+  const leaf = outline.getByRole("button", { name: "重读一段" });
+  await leaf.click();
+  await expect(leaf).toHaveAttribute("aria-current", "location");
+  await expect(outline.locator("ul ul ul").getByRole("button", { name: "重读一段" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "关联文档" })).toBeVisible();
   await page.getByRole("textbox", { name: "就这篇文章提问" }).fill("梳理作者的写作方法");
   await page.getByRole("button", { name: "继续提问" }).click();

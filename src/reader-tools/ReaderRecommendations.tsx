@@ -44,7 +44,9 @@ export function ReaderRecommendations({ documentId, revision, compact = false }:
   if (compact) return <section className="ink-related">
     <h3><WorkspaceIcon name="map" size={16} />关联文档</h3>
     {error ? <Button onClick={() => void load()}>重新加载关联文档</Button> : !result ? <p>正在读取…</p> : result.items.length ? result.items.slice(0, 3).map(item =>
-      <Button variant="ghost" key={item.document.id} onClick={() => readerTools.openDocument(item.document.id)}><WorkspaceIcon name="document" size={15} />{item.document.title || "未命名资料"}</Button>
+      <Button variant="ghost" className="ink-related-link" key={item.document.id} onClick={() => readerTools.openDocument(item.document.id)}>
+        <WorkspaceIcon name="document" size={15} /><span>{item.document.title || "未命名资料"}</span><WorkspaceIcon name="arrowUpRight" size={14} />
+      </Button>
     ) : <p>暂无关联文档</p>}
   </section>;
   return <section className="reader-recommendations" aria-label="相关资料推荐">
