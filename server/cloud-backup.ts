@@ -295,7 +295,7 @@ function parseCloudArchive(bytes: Uint8Array): CloudArchive {
   if (version === 8 || version === 9) try { studyData = parseStudySnapshot(value.studyData, documentIds, readingData); } catch { fail("INVALID_BACKUP_ARCHIVE", "Cloud backup research data is invalid"); }
   let home = emptyHomeSnapshot();
   if (version === 9) {
-    try { home = parseHomeSnapshot(value.home, documentIds); }
+    try { home = parseHomeSnapshot(value.home, documentIds, value.homeCoverSkins); }
     catch { fail("INVALID_BACKUP_ARCHIVE","Cloud backup home data is invalid"); }
     for (const cover of home.covers) if (!assets.some(a=>a.hash===cover.hash&&a.mime===cover.mime&&a.bytes===cover.bytes)) fail("INVALID_BACKUP_ARCHIVE","Cloud backup cover asset is missing");
   } else if (Object.hasOwn(value,"home")) fail("INVALID_BACKUP_ARCHIVE","Home data requires cloud backup v9");

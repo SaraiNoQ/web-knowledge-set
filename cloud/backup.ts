@@ -1,4 +1,4 @@
-import { captureHomeSnapshot, parseHomeSnapshot, homeRestoreStatements, validateCover, type HomeSnapshot } from "../shared/home";
+import { homeManifestFields, captureHomeSnapshot, parseHomeSnapshot, homeRestoreStatements, validateCover, type HomeSnapshot } from "../shared/home";
 import { Zip, ZipPassThrough, Unzip, UnzipInflate, unzipSync, type UnzipFile } from "fflate";
 
 import { CloudHttpError, MAX_CLOUD_ROW_TEXT_BYTES, type D1Database, type D1Statement } from "./extension";
@@ -149,8 +149,12 @@ async function verifyReferenceResources(images: R2Bucket, references: ResourceRe
   }
 }
 
+function exportArchive(archive: Archive) {
+  return archive.version === 9 ? { ...archive, ...homeManifestFields(archive.home) } : archive;
+}
+
 function referenceBytes(archive: Archive, origin: string, resources: ResourceReference[]) {
-  const bytes = encoder.encode(JSON.stringify({ format: REFERENCE_FORMAT, version: 1, origin, archive, resources }));
+  const bytes = encoder.encode(JSON.stringify({ format: REFERENCE_FORMAT, version: 1, origin, archive: exportArchive(archive), resources }));
   if (bytes.byteLength > MAX_ARCHIVE_BYTES) throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud reference backup exceeds 8 MiB");
   return bytes;
 }
@@ -195,6 +199,7 @@ function parseArchiveValue(value: unknown): Archive {
   const topFields = version === 1
     ? ["format", "version", "createdAt", "documents", "derivedResults", "llmSettings"]
     : ["format", "version", "createdAt", "folders", "documents", "derivedResults", "llmSettings", ...(version >= 5 ? ["assets"] : []), ...(version >= 6 ? ["papers", "paperExtractions", "paperPages", "paperFiles"] : []), ...(version >= 7 ? ["readingData"] : []), ...(version >= 8 ? ["studyData"] : []), ...(version === 9 ? ["home"] : [])];
+  if (version === 9 && Object.hasOwn(raw,"homeCoverSkins")) topFields.push("homeCoverSkins");
   if ((version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) || !exact(raw, topFields) || raw.format !== "zhiye-cloud-backup" ||
     !timestamp(raw.createdAt) || !Array.isArray(raw.documents) || !Array.isArray(raw.derivedResults) ||
     (version !== 1 && !Array.isArray(raw.folders))) {
@@ -217,7 +222,7 @@ function parseArchiveValue(value: unknown): Archive {
       seen.add(String(row.hash));
     }
   }
-  const result = raw as unknown as Archive;
+  const result = { ...raw } as unknown as Archive;
   const folders = result.version === 1 ? [] : result.folders;
   if (folders.length + result.documents.length + result.derivedResults.length > MAX_ARCHIVE_RECORDS) {
     throw new CloudHttpError(413, "BACKUP_ARCHIVE_TOO_LARGE", "Cloud backup exceeds 32 records");
@@ -310,7 +315,7 @@ function parseArchiveValue(value: unknown): Archive {
     catch { throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup research data is invalid"); }
   }
   if (result.version === 9) {
-    try { result.home = parseHomeSnapshot(result.home, documentIds); }
+    try { result.home = parseHomeSnapshot(result.home, documentIds, raw.homeCoverSkins); delete (result as ArchiveV9 & { homeCoverSkins?: unknown }).homeCoverSkins; }
     catch { throw new CloudHttpError(400,"INVALID_BACKUP_ARCHIVE","首页备份无效。"); }
     for (const cover of result.home.covers) if(!result.assets.some(a=>a.hash===cover.hash&&a.mime===cover.mime&&a.bytes===cover.bytes)) throw new CloudHttpError(400,"INVALID_BACKUP_ARCHIVE","封面资源缺失。");
   }
@@ -520,7 +525,7 @@ async function createBackup(db: D1Database, bucket: R2Bucket, images: R2Bucket, 
     await verifyReferenceResources(images, references.filter(({ kind }) => kind === "paper"));
     return storeBackup(db, bucket, bytes, media, reason);
   }
-  ensureCompleteBackupBudget(archive, encoder.encode(JSON.stringify({ ...archive, documents: uniqueDocumentSources(archive.documents) })).byteLength);
+  ensureCompleteBackupBudget(archive, encoder.encode(JSON.stringify({ ...exportArchive(archive), documents: uniqueDocumentSources(archive.documents) })).byteLength);
   return storeBackup(db, bucket, encoder.encode(JSON.stringify(archive)), media, reason);
 }
 
@@ -660,7 +665,7 @@ async function restoreArchive(db: D1Database, archive: Archive, reservation: str
 
 /** Stream a `.zhiye-cloud-backup` ZIP (manifest.json + assets/<hash>) from the stored manifest and R2 images. */
 function streamArchiveZip(archive: Archive, images: R2Bucket): ReadableStream<Uint8Array> {
-  const exported = { ...archive, documents: uniqueDocumentSources(archive.documents) };
+  const exported = { ...exportArchive(archive), documents: uniqueDocumentSources(archive.documents) };
   const manifest = encoder.encode(JSON.stringify(exported));
   const assets = (exported as ArchiveV5).assets ?? [];
   return new ReadableStream<Uint8Array>({
@@ -900,7 +905,7 @@ export async function handleBackupApi(
       return referenceResponse(reference ? bytes : referenceBytes(archive, url.origin, resources), `zhiye-cloud-${id}`);
     }
     if (media !== "complete") throw new CloudHttpError(400, "INVALID_BACKUP_REQUEST", "Unknown backup media mode");
-    if (reference) ensureCompleteBackupBudget(archive, encoder.encode(JSON.stringify({ ...archive, documents: uniqueDocumentSources(archive.documents) })).byteLength);
+    if (reference) ensureCompleteBackupBudget(archive, encoder.encode(JSON.stringify({ ...exportArchive(archive), documents: uniqueDocumentSources(archive.documents) })).byteLength);
     // Pre-flight every referenced asset so a missing image fails cleanly with a
     // 409 instead of mid-stream, which would otherwise surface as a truncated 200.
     for (const asset of (archive as ArchiveV5).assets ?? []) {

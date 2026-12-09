@@ -31,7 +31,16 @@ export function homeFromRow(row: Record<string, unknown>) {
 }
 export const homeInsert = "INSERT INTO home_presentations(document_id,featured,position,cover_hash,color,short_title,fit,skin) VALUES(?,?,?,?,?,?,?,?)";
 export const homeValues = (v: HomePresentation) => [v.documentId,Number(v.featured),v.position,v.coverHash,v.color,v.shortTitle,v.fit,v.skin ?? "classic"];
-export function parseHomeSnapshot(value: unknown, documents: Set<string>): HomeSnapshot {
+// Older desktop importers require the original presentation keys, but accept extra manifest metadata.
+export function homeManifestFields(snapshot: HomeSnapshot) {
+  const styles = snapshot.presentations.filter(row => row.skin && row.skin !== "classic");
+  if (!snapshot.presentations.some(row => row.skin !== undefined)) return { home: snapshot };
+  return {
+    home: { ...snapshot, presentations: snapshot.presentations.map(({ skin: _skin, ...row }) => row) },
+    ...(styles.length ? { homeCoverSkins: Object.fromEntries(styles.map(row => [row.documentId, row.skin!])) } : {}),
+  };
+}
+export function parseHomeSnapshot(value: unknown, documents: Set<string>, coverSkins?: unknown): HomeSnapshot {
   const v = value as HomeSnapshot;
   if (!v || !Array.isArray(v.presentations) || !Array.isArray(v.covers) || v.presentations.length > 10000 || v.covers.length > 10000 || Object.keys(v).some(k => k!=="presentations"&&k!=="covers")) throw new HomeError(400,"首页备份格式无效。");
   const presentations = v.presentations.map(homePresentation), ids = new Set<string>(), hashes = new Set<string>();
@@ -42,6 +51,15 @@ export function parseHomeSnapshot(value: unknown, documents: Set<string>): HomeS
   for (const p of presentations) {
     if (!documents.has(p.documentId) || ids.has(p.documentId) || p.coverHash && !hashes.has(p.coverHash)) throw new HomeError(400,"首页备份缺少文章或封面。");
     ids.add(p.documentId);
+  }
+  if (coverSkins !== undefined) {
+    if (!coverSkins || typeof coverSkins !== "object" || Array.isArray(coverSkins)) throw new HomeError(400,"书封版式无效。");
+    const byId = new Map(presentations.map(row => [row.documentId, row]));
+    for (const [id, skin] of Object.entries(coverSkins)) {
+      const row = byId.get(id);
+      if (!row || !HOME_SKINS.includes(skin) || (row.skin !== undefined && row.skin !== skin)) throw new HomeError(400,"书封版式无效。");
+      row.skin = skin;
+    }
   }
   return {presentations,covers:v.covers};
 }

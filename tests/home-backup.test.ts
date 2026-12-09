@@ -53,9 +53,12 @@ test("portable covers round-trip, copy rebinds IDs, skip preserves settings and 
     const bundle=await createPortableBundle(source,[document.id]);
     const files=unzipSync(bundle),manifest=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
     assert.equal(manifest.version,4);assert.ok(files[`covers/${hash}.png`]);
+    assert.equal(Object.hasOwn(manifest.home.presentations[0],"skin"),false);
+    assert.equal(manifest.homeCoverSkins[document.id],"binding");
     const apply=async(strategy:"skip"|"copy"|"update")=>{const preview=await stagePortableBundle(target,bundle);promotePortableAssets(target,preview.id);return target.applyImportBatch(preview.id,strategy)!;};
     const first=await apply("copy");const id=first.items[0]!.documentId!;
     assert.notEqual(id,document.id);
+    assert.equal(target.sql.prepare("SELECT skin FROM home_presentations WHERE document_id=?").get(id)?.skin,"binding");
     assert.equal(target.sql.prepare("SELECT revision FROM home_settings WHERE id=1").get()?.revision,2);
     assert.equal(target.sql.prepare("SELECT cover_hash FROM home_presentations WHERE document_id=?").get(id)?.cover_hash,hash);
     target.sql.prepare("UPDATE home_presentations SET short_title='我的标题' WHERE document_id=?").run(id);
