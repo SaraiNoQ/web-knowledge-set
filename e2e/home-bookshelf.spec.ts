@@ -38,7 +38,7 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
   await editor.getByRole("checkbox", { name: `在首页展示：${textArticle.title}`, exact: true }).check();
   await editor.getByRole("textbox", { name: "封面短标题", exact: true }).fill("值得重读的研究");
   await editor.getByRole("combobox", { name: "书封版式" }).click();
-  await editor.getByRole("option", { name: "拱窗", exact: true }).click();
+  await page.getByRole("listbox", { name: "书封版式" }).getByRole("option", { name: "拱窗", exact: true }).click();
   await editor.getByRole("button", { name: "苔绿", exact: true }).click();
   await expect(editor.locator(".home-cover-preview .article-cover-title")).toHaveText("值得重读的研究");
   await editor.getByRole("checkbox", { name: `在首页展示：${imageArticle.title}`, exact: true }).check();
