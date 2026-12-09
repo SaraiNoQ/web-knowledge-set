@@ -1775,6 +1775,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       api.getDocumentDraft(selectedId, controller.signal),
     ])
       .then(([document, stored]) => {
+        if (controller.signal.aborted || selectedIdRef.current !== selectedId) return;
         installCurrentDocument(document);
         if (document.kind === "paper") {
           setDraft(null);
@@ -3576,6 +3577,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
     setCollectionsOpen(false);
+    if (inkWorkspace && !showTools) {
+      setInkTools(true);
+      setInkDirectory(false);
+      setDerivedPreferredType("summary");
+      setDerivedOpen(true);
+      return;
+    }
     setDerivedOpen((value) => {
       if (!value) setDerivedPreferredType("summary");
       return !value;
@@ -3588,6 +3596,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
     setCollectionsOpen(false);
+    if (inkWorkspace && !showTools) {
+      setInkTools(true);
+      setInkDirectory(false);
+    }
     setDerivedPreferredType("translation");
     setDerivedOpen(true);
   };
@@ -4319,7 +4331,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 </div>
                 <dl>{[["来源", /^https?:/i.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}</a> : "个人笔记"], ["更新日期", formatDate(currentDoc.updatedAt)], ["字数", currentDoc.markdown.replace(/[\s#>]/gu,"").length.toLocaleString()+" 字"], ["标签",currentDoc.tags.join(" · ") || "—"]].map(([label,value]) => <div key={String(label)}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               </header>}
-              <DerivedKnowledge dock={inkWorkspace ? assistantDock : null} onOpenMode={openInkMode} cloud={cloudMode} hideTagSuggestions={desktopRuntime} document={currentDoc} open={derivedOpen} preferredType={derivedPreferredType} onTypeChange={setDerivedPreferredType} onClose={() => setDerivedOpen(false)} generationBlockedReason={derivedBlockedReason} onAdoptTags={desktopRuntime ? adoptDerivedTags : async () => undefined} />
+              <DerivedKnowledge dock={inkWorkspace ? assistantDock : null} onOpenMode={inkWorkspace ? openInkMode : undefined} cloud={cloudMode} hideTagSuggestions={desktopRuntime} document={currentDoc} open={derivedOpen} preferredType={derivedPreferredType} onTypeChange={setDerivedPreferredType} onClose={() => setDerivedOpen(false)} generationBlockedReason={derivedBlockedReason} onAdoptTags={desktopRuntime ? adoptDerivedTags : async () => undefined} />
               {needsCapturePolling(currentDoc) ? <div className="capture-progress" aria-live="polite"><div className="progress-orbit"><i /><i /><span>织</span></div><h3>{STATUS_LABEL[currentDoc.status]}</h3><p>{cloudMode ? "正在处理网页，完成后会自动刷新。" : "本地服务正在处理，完成后会自动刷新。"}</p></div> : currentDoc.status === "failed" ? <div className="capture-failed" role="alert"><span className="failure-code">{currentDoc.errorCode || "BROWSER_FAILED"}</span><h3>保存失败</h3><p>{userErrorMessage(currentDoc.errorCode ?? "BROWSER_FAILED")}</p><Button type="button" className="primary-button" onClick={() => void retryCapture()} disabled={retrying}>{retrying ? "重试中…" : "重新收取"}</Button></div> : cloudEditing ? <div className="editor-workbench">
                 <div className="editor-toolbar">
                   <div className="markdown-toolbar-host" ref={setMarkdownToolbarHost} />
@@ -4453,6 +4465,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 />
               )}
               <DerivedKnowledge
+                dock={inkWorkspace ? assistantDock : null}
+                onOpenMode={inkWorkspace ? openInkMode : undefined}
                 document={currentDoc}
                 open={derivedOpen}
                 preferredType={derivedPreferredType}
@@ -4531,7 +4545,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               )}
             </>
           ) : null}
-          </div>{showTools && <ReaderSidebar dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={currentDoc?.id ?? "empty"} markdown={currentDoc?.kind === "article" ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
+          </div>{showTools && <ReaderSidebar dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
             const heading = readerPanelRef.current?.querySelector<HTMLElement>(`[data-heading-offset="${offset}"]`);
             if (heading) {
               const toolbar = readerPanelRef.current?.querySelector<HTMLElement>(".editor-toolbar");

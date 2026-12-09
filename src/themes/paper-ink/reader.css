@@ -71,24 +71,13 @@
   & button.ink-node:hover::before, & button.ink-node:focus-visible::before { outline:2px solid var(--ink-soft); outline-offset:2px; }
   & .ink-outline .outline-heading { min-height:36px; padding:7px 4px; justify-content:flex-start; text-align:start; font-size:13px; line-height:22px; }
   & .ink-related { margin:22px -26px 0; padding:22px 26px; border-top:1px solid var(--line); }
-  & :is(.ink-related,.ink-assistant) h3 {display:flex; align-items:center; gap:9px; font:550 14px/1.5 var(--font-sans); margin:0 0 14px;}
+  & .ink-related h3 {display:flex; align-items:center; gap:9px; font:550 14px/1.5 var(--font-sans); margin:0 0 14px;}
   & .ink-related button { width:100%; justify-content:flex-start; text-align:left; gap:8px; font-weight:400; min-height:34px; }
   & button.ink-related-link { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:9px; padding:6px 0; }
   & .ink-related-link span { text-align:start; overflow-wrap:anywhere; }
   & .ink-related-link svg:last-child { color:var(--ink-soft); }
   & .ink-related-link:is(:hover,:focus-visible) svg:last-child { color:var(--ink); }
   & .ink-related p { color:var(--ink-soft); font-size:13px; }
-  & .ink-dock { flex:none; max-height:63%; overflow:auto; }
-  & .ink-assistant {padding:20px 22px;}
-  & .ink-presets {display:flex; gap:5px; flex-wrap:wrap;}
-  & .ink-presets button {min-height:26px; padding:3px 9px; font-size:12px;}
-  & .ink-assistant form {background:var(--paper-deep); border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin-top:12px;}
-  & .ink-assistant textarea {width:100%; resize:vertical; min-height:42px; padding:0; background:transparent; border:0; font:13px/1.65 var(--font-sans);}
-  & .ink-assistant footer {display:flex; align-items:center; gap:6px; color:var(--ink-soft); font-size:12px;}
-  & .ink-assistant footer button {margin-left:auto; min-height:26px; padding:2px 8px;}
-  & .ink-dock .derived-panel {position:static; width:auto; padding:16px; margin:0; border-top:1px solid var(--line);}
-  & .ink-dock .derived-generator { display:flex; flex-direction:column; align-items:stretch; padding:10px; }
-  & .ink-dock .derived-generator .ui-segmented { display:flex; flex-wrap:wrap; }
-  & .ink-dock .derived-generator .ui-segmented-surface {display:none;}
+
 }
 :root[data-theme="dark"] .ink-workbench .ink-engraving { mix-blend-mode:screen; filter:invert(1); }

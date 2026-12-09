@@ -65,6 +65,61 @@ test("tab capacity resumes after a pending organization update", async ({ page, 
   await expect(tabs.locator(".document-tab-select")).toHaveText(titles.slice(1));
 });
 
+test("paper ink outline clears immediately when switching articles", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", (route) => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const firstTitle = "有大纲的文章";
+  const secondTitle = "无大纲的文章";
+  const { document: second } = await (await request.post("/api/documents", { headers, data: { title: secondTitle } })).json();
+  const { document: first } = await (await request.post("/api/documents", { headers, data: { title: firstTitle } })).json();
+  expect((await request.patch(`/api/documents/${first.id}`, { headers, data: { revision: first.revision, markdown: "# 第一篇章\n\n## 第一篇小节\n" } })).ok()).toBe(true);
+
+  await page.goto("/");
+  const directory = page.locator(".directory-document-row");
+  const firstArticle = directory.getByRole("button", { name: firstTitle, exact: true });
+  const secondArticle = directory.getByRole("button", { name: secondTitle, exact: true });
+  await firstArticle.click();
+  const sidebar = page.getByRole("complementary", { name: "右侧功能区" });
+  const outline = sidebar.getByRole("navigation", { name: "Markdown 大纲" });
+  const section = outline.getByRole("button", { name: "第一篇小节", exact: true });
+  await section.click();
+  await expect(section).toHaveAttribute("aria-current", "location");
+
+  let finishLoad!: () => void;
+  const pending = new Promise<void>((resolve) => { finishLoad = resolve; });
+  await page.route(`**/api/documents/${second.id}`, async (route) => {
+    await pending;
+    await route.continue();
+  });
+  await secondArticle.evaluate((button) => {
+    const observer = new MutationObserver(() => {
+      if (button.getAttribute("aria-current") === "true" && document.querySelector("#document-tools .outline-heading")) {
+        button.setAttribute("data-stale-outline", "true");
+      }
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ["aria-current"] });
+  });
+  await secondArticle.click();
+  await expect(page.getByText("正在打开织片…", { exact: true })).toBeVisible();
+  await expect(outline).toHaveCount(0);
+  finishLoad();
+  await expect(page.locator(".ink-article-head h1")).toHaveText(secondTitle);
+  await expect(secondArticle).not.toHaveAttribute("data-stale-outline", "true");
+  await expect(outline).toHaveCount(0);
+  await expect(sidebar.getByText("添加文章标题后，这里会显示大纲。", { exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: "收起大纲" })).toHaveCount(0);
+
+  await firstArticle.click();
+  await expect(section).toBeVisible();
+  await expect(section).not.toHaveAttribute("aria-current", "location");
+  await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
+  await expect(sidebar).toHaveCount(0);
+});
+
 for (const cloud of [false, true]) test(`right outline folds and navigates real headings in ${cloud ? "web" : "local"} mode`, async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });

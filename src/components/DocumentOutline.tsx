@@ -50,6 +50,6 @@ export function DocumentOutline({ markdown, onNavigate, onClose, embedded = fals
           {row(heading, headings[index + 1]?.depth > heading.depth)}
         </li>
     )}</ul>}
-  </nav> : <p className="outline-empty">添加文章标题后，这里会显示大纲。</p>;
+  </nav> : ink ? null : <p className="outline-empty">添加文章标题后，这里会显示大纲。</p>;
   return embedded ? content : <aside id="document-tools" className="document-tools" aria-label="右侧功能区"><header><h2>大纲</h2><IconButton label="收起大纲" onClick={onClose}><WorkspaceIcon name="close" size={17} /></IconButton></header>{content}</aside>;
 }
