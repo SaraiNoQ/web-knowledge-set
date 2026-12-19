@@ -131,10 +131,11 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
 export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "onBlur" | "onClick" | "onFocus" | "onKeyDown"> {
   density?: UiDensity;
   wrapperClassName?: string;
+  renderOption?: (value: string, label: string) => ReactNode;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy, "aria-describedby": ariaDescribedBy, autoFocus, children, className = "", density = "regular", disabled, multiple, value, defaultValue, wrapperClassName = "", ...props },
+  { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy, "aria-describedby": ariaDescribedBy, autoFocus, children, className = "", density = "regular", disabled, multiple, value, defaultValue, wrapperClassName = "", renderOption, ...props },
   ref,
 ) {
   const nativeRef = useRef<HTMLSelectElement>(null);
@@ -260,7 +261,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       <select ref={nativeRef} className="ui-select-native" aria-hidden="true" tabIndex={-1} value={value} defaultValue={defaultValue} disabled={disabled} aria-describedby={ariaDescribedBy} {...props}>{children}</select>
       {open && createPortal(
         <div ref={listRef} id={listId} role="listbox" aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "选项")} aria-labelledby={ariaLabelledBy} className="ui-select-menu" style={position}>
-          {options.map((option, index) => <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-disabled={option.disabled || undefined} aria-selected={option.value === selectedValue} className={index === activeIndex ? "is-active" : ""} onMouseEnter={() => { if (!option.disabled) setActiveIndex(index); }} onPointerDown={(event) => { event.preventDefault(); choose(index); }}><span aria-hidden="true">{option.value === selectedValue ? "✓" : ""}</span>{option.label}</div>)}
+          {options.map((option, index) => <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-disabled={option.disabled || undefined} aria-selected={option.value === selectedValue} className={index === activeIndex ? "is-active" : ""} onMouseEnter={() => { if (!option.disabled) setActiveIndex(index); }} onPointerDown={(event) => { event.preventDefault(); choose(index); }}><span aria-hidden="true">{option.value === selectedValue ? "✓" : ""}</span>{renderOption ? renderOption(option.value, option.label) : option.label}</div>)}
         </div>,
         buttonRef.current?.closest("dialog") ?? document.body,
       )}

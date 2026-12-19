@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { TRANSLATION_LANGUAGES, type TranslationLanguage } from "../../shared/types";
 import type { ReaderToolApi, ReaderToolModule, ReaderToolViewProps } from "./runtime";
-import { Button, Checkbox, Input, Select } from "../components/ui/Controls";
-import { FileSelectButton } from "../components/ui/Uploads";
+import { Button, Checkbox, Select } from "../components/ui/Controls";
+import { TranslationGlossaryEditor } from "./TranslationGlossaryEditor";
+import { useInterfaceTheme } from "../themes/registry";
+import { PaperTranslation } from "../themes/paper-ink/PaperTranslation";
 import { useToast } from "../components/ui/Feedback";
-import { applicableGlossary, exportGlossary, importGlossary, mergeGlossary, readGlossary, type TranslationGlossary } from "./glossary";
-import { ReaderInputError } from "../../shared/reader-tools";
-
-const glossaryMessage = (cause: unknown) => cause instanceof ReaderInputError ? "每条术语需包含不超过 80 个字符的单行原词和译法，原词不能重复。" : (cause as Error).message;
+import { applicableGlossary, readGlossary } from "./glossary";
 
 function preferences(api: ReaderToolApi) {
   const value = api.storage.get<TranslationLanguage>("language", "zh-CN");
@@ -18,11 +17,11 @@ function preferences(api: ReaderToolApi) {
 
 function TranslationView({ api, selection, active = true }: ReaderToolViewProps) {
   const toast = useToast();
+  const ink = useInterfaceTheme() === "paper-ink";
   const [prefs, setPrefs] = useState(() => preferences(api));
   const { language, automatic, glossary } = prefs;
   const [output, setOutput] = useState(""), [busy, setBusy] = useState(false), [complete, setComplete] = useState(false), [error, setError] = useState("");
-  const [settingsError, setSettingsError] = useState(""), [glossaryError, setGlossaryError] = useState("");
-  const [source, setSource] = useState(""), [target, setTarget] = useState("");
+  const [settingsError, setSettingsError] = useState("");
   const request = useRef<AbortController | null>(null), mode = useRef<"manual" | "auto">("manual"), generation = useRef(0);
   const selectionKey = selection ? JSON.stringify([selection.documentId, selection.revision, selection.anchor]) : "";
   const inputKey = JSON.stringify([selectionKey, language, glossary.revision, settingsError]);
@@ -32,7 +31,7 @@ function TranslationView({ api, selection, active = true }: ReaderToolViewProps)
   };
   useEffect(() => api.storage.subscribe(refresh), [api]);
   useEffect(() => {
-    request.current?.abort(); generation.current += 1;
+    request.current?.abort(); request.current = null; generation.current += 1;
     setOutput(""); setBusy(false); setComplete(false); setError("");
     return () => { request.current?.abort(); generation.current += 1; };
   }, [inputKey]);
@@ -58,41 +57,42 @@ function TranslationView({ api, selection, active = true }: ReaderToolViewProps)
   const translateRef = useRef(translate); translateRef.current = translate;
   useEffect(() => {
     if (!automatic || !active || !selection || settingsError) return;
-    const timer = window.setTimeout(() => void translateRef.current("auto"), 600);
+    const scheduled = generation.current;
+    const timer = window.setTimeout(() => {
+      if (scheduled === generation.current) void translateRef.current("auto");
+    }, 600);
     return () => { clearTimeout(timer); if (mode.current === "auto") request.current?.abort(); };
   }, [automatic, active, inputKey]);
-  const saveGlossary = (next: TranslationGlossary) => {
-    api.storage.set("glossary", next); refresh(); setGlossaryError("");
+  const cancel = () => {
+    request.current?.abort(); request.current = null; generation.current += 1;
+    setBusy(false); setComplete(false);
   };
+  const copy = () => void navigator.clipboard.writeText(output).then(() => toast.success("译文已复制。"), () => toast.error("无法复制，请手动选择译文。"));
+  const save = () => {
+    if (selection && complete) void api.saveExcerpt(selection, output, `翻译 · ${TRANSLATION_LANGUAGES[language]}`)
+      .then(() => toast.success("译文已保存为摘录，正文未修改。"), cause => toast.error((cause as Error).message));
+  };
+  const languages = <Select aria-label="目标语言" value={language} disabled={!!settingsError} onChange={event => saveSetting("language", event.target.value as TranslationLanguage)}>
+    {Object.entries(TRANSLATION_LANGUAGES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+  </Select>;
+  const automaticControl = <Checkbox wrapperClassName="translation-automatic" label={ink ? "自动翻译" : "稳定选区后自动翻译"}
+    title="只在翻译工具打开时，将选中的文字发送给已配置的模型" checked={automatic}
+    disabled={!!settingsError} onChange={event => saveSetting("automatic", event.target.checked)} />;
+  if (ink) return <PaperTranslation language={languages} automatic={automaticControl} quote={selection?.anchor.quote}
+    output={output} busy={busy} error={settingsError || error} disabled={!!settingsError} complete={complete}
+    onTranslate={() => void translate()} onCancel={cancel} onCopy={copy} onSave={save} />;
   return <div className="selection-translation">
-    <div className="selection-translation-controls"><label>目标语言<Select aria-label="目标语言" value={language} disabled={Boolean(settingsError)} onChange={(event) => saveSetting("language", event.target.value as TranslationLanguage)}>{Object.entries(TRANSLATION_LANGUAGES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</Select></label>
-    <div className="reader-tool-actions"><Button disabled={!selection || busy || Boolean(settingsError)} onClick={() => void translate()}>翻译选区</Button>{busy && <Button onClick={() => { request.current?.abort(); generation.current += 1; setBusy(false); setComplete(false); }}>取消</Button>}</div></div>
-    <Checkbox wrapperClassName="translation-automatic" label="稳定选区后自动翻译" checked={automatic} disabled={Boolean(settingsError)} onChange={(event) => saveSetting("automatic", event.target.checked)} />
+    <div className="selection-translation-controls"><label>目标语言{languages}</label>
+      <div className="reader-tool-actions"><Button disabled={!selection || busy || !!settingsError} onClick={() => void translate()}>翻译选区</Button>{busy && <Button onClick={cancel}>取消</Button>}</div>
+    </div>
+    {automaticControl}
     <p className="translation-hint">开启后，仅在工具打开时向已配置的模型发送选区。</p>
     {selection ? <blockquote aria-label="待翻译选区">{selection.anchor.quote}</blockquote> : <p className="translation-empty">选择正文、编辑器或论文中的文字，即可翻译。</p>}
     {busy && <p role="status">正在翻译…</p>}
     {output && <pre className="selection-translation-output" aria-label="选区译文">{output}</pre>}
     {(error || settingsError) && <p className="error-text" role="alert">{settingsError || error}</p>}
-    {output && <div className="reader-tool-actions"><Button onClick={() => void navigator.clipboard.writeText(output).then(() => toast.success("译文已复制。"), () => toast.error("无法复制，请手动选择译文。"))}>复制译文</Button><Button disabled={!complete || !selection || Boolean(settingsError)} onClick={() => {
-      if (selection) void api.saveExcerpt(selection, output, `翻译 · ${TRANSLATION_LANGUAGES[language]}`).then(() => toast.success("译文已保存为摘录，正文未修改。"), (cause) => toast.error((cause as Error).message));
-    }}>保存译文摘录</Button></div>}
-    <details className="translation-glossary"><summary>术语表（{glossary.terms.length}）</summary>
-      <p className="translation-hint">保存在本浏览器，可导出备份。每次应用选区中匹配的最多 20 条术语。</p>
-      <form onSubmit={(event) => { event.preventDefault(); try { saveGlossary(mergeGlossary(preferences(api).glossary, [{ source, target }])); setSource(""); setTarget(""); } catch (cause) { setGlossaryError(glossaryMessage(cause)); } }}>
-        <label>原词<Input value={source} maxLength={80} disabled={Boolean(settingsError)} onChange={(event) => setSource(event.target.value)} /></label>
-        <label>首选译法<Input value={target} maxLength={80} disabled={Boolean(settingsError)} onChange={(event) => setTarget(event.target.value)} /></label>
-        <Button type="submit" disabled={Boolean(settingsError)}>添加术语</Button>
-      </form>
-      {glossary.terms.length > 0 && <ul>{glossary.terms.map((term) => <li key={term.source}><span><strong>{term.source}</strong><span>{term.target}</span></span><Button disabled={Boolean(settingsError)} aria-label={`删除术语：${term.source}`} onClick={() => { try { const current = preferences(api).glossary; saveGlossary({ revision: current.revision + 1, terms: current.terms.filter((entry) => entry.source !== term.source) }); } catch (cause) { setGlossaryError(glossaryMessage(cause)); } }}>删除</Button></li>)}</ul>}
-      <div className="reader-tool-actions"><Button disabled={!glossary.terms.length} onClick={() => { const url = URL.createObjectURL(new Blob([exportGlossary(glossary)], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "zhiye-glossary.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>导出术语</Button>
-      <FileSelectButton label="导入术语" inputLabel="导入术语文件" accept=".json,application/json" disabled={Boolean(settingsError)} onChange={(event) => {
-        const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
-        if (!file) return;
-        if (file.size > 64 * 1024) { setGlossaryError("术语文件超过 64 KiB。"); return; }
-        void file.text().then((text) => { saveGlossary(importGlossary(text, preferences(api).glossary)); toast.success("术语已合并导入。"); }).catch((cause) => setGlossaryError(glossaryMessage(cause)));
-      }} /></div>
-      {glossaryError && <p role="alert" className="error-text">{glossaryError}</p>}
-    </details>
+    {output && <div className="reader-tool-actions"><Button onClick={copy}>复制译文</Button><Button disabled={!complete || !selection || !!settingsError} onClick={save}>保存译文摘录</Button></div>}
+    <TranslationGlossaryEditor storage={api.storage} />
   </div>;
 }
 
