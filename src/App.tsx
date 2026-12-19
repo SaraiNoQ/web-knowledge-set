@@ -788,7 +788,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const capturePending = useRef(0);
   const [queueError, setQueueError] = useState("");
   const [queueUpdating, setQueueUpdating] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [savePhase, setSaveState] = useState<SaveState | "autosaving">("idle");
+  const saveState = savePhase === "autosaving" ? "saving" : savePhase;
+  const [editorComposing, setEditorComposing] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [draftNotice, setDraftNotice] = useState("");
   const [draftError, setDraftError] = useState("");
@@ -855,7 +857,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const persistedDraftRef = useRef<DocumentDraft | null>(null);
   const draftSaveChain = useRef<Promise<void>>(Promise.resolve());
   const draftSyncPendingRef = useRef(0);
-  const saveNowRef = useRef<() => Promise<void>>(async () => undefined);
+  const saveNowRef = useRef<(automatic?: boolean) => Promise<void>>(async () => undefined);
   const autoSaveDeadlineRef = useRef<number | null>(null);
   const closeAttemptRef = useRef<string | null>(null);
   const saveInFlight = useRef(false);
@@ -1739,6 +1741,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       return;
     }
     setCloudEditing(false);
+    setEditorComposing(false);
     const controller = new AbortController();
     installCurrentDocument(null);
     setCurrentPaper(null);
@@ -1956,7 +1959,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     });
   }, [closing, cloudMode, currentDoc, dirty, draft, remoteDraftConflict, tombstoneDraft]);
 
-  const saveNow = useCallback(async () => {
+  const saveNow = useCallback(async (automatic = false) => {
     if (
       closeAttemptRef.current || !currentDoc || !draft || currentDoc.status !== "ready" || !dirty ||
       discardConfirmationRef.current ||
@@ -1965,7 +1968,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     ) return;
     const sent = { ...draft, tags: [...draft.tags] };
     saveInFlight.current = true;
-    setSaveState("saving");
+    setSaveState(automatic ? "autosaving" : "saving");
     setSaveError("");
     try {
       if (!cloudMode) await persistDraft(currentDoc, sent);
@@ -1978,9 +1981,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setListRefresh((value) => value + 1);
       if (updated.title !== currentDoc.title || updated.folderId !== currentDoc.folderId || updated.status !== currentDoc.status) setHomeRefresh((value) => value + 1);
       const unchangedSinceRequest = Boolean(draftRef.current && draftsEqual(draftRef.current, sent));
-      if (unchangedSinceRequest) {
+      // A successful patch consumes its matching local draft, even if typing continued.
+      if (persistedDraftRef.current?.documentId === currentDoc.id && draftsEqual(persistedDraftRef.current, sent)) {
         persistedDraftRef.current = null;
-        setDraft(draftOf(updated));
+      }
+      if (unchangedSinceRequest) {
+        setDraft(latest => latest && draftsEqual(latest, sent) ? draftOf(updated) : latest);
         setTagText(updated.tags.join(", "));
         setDraftNotice("");
       }
@@ -2006,14 +2012,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   useEffect(() => {
     autoSaveDeadlineRef.current = dirty ? Date.now() + 20_000 : null;
-  }, [currentDoc?.id, dirty, draft]);
+  }, [currentDoc?.id, dirty, draft, editorComposing]);
 
   useEffect(() => {
-    if (closing || !dirty || saveState === "saving" || saveState === "conflict" || saveState === "error" || currentDoc?.status !== "ready") return;
+    if (closing || editorComposing || discardPromptOpen || !dirty || saveState === "saving" || saveState === "conflict" || saveState === "error" || currentDoc?.status !== "ready") return;
     const remaining = Math.max(0, (autoSaveDeadlineRef.current ?? Date.now() + 20_000) - Date.now());
-    const timer = window.setTimeout(() => { if (!discardConfirmationRef.current) void saveNowRef.current(); }, remaining);
+    const timer = window.setTimeout(() => { if (!discardConfirmationRef.current) void saveNowRef.current(true); }, remaining);
     return () => window.clearTimeout(timer);
-  }, [closing, currentDoc?.status, dirty, discardPromptOpen, saveState]);
+  }, [closing, currentDoc?.id, currentDoc?.status, dirty, discardPromptOpen, draft, editorComposing, saveState]);
 
   useEffect(() => {
     if (saveState !== "saved") return;
@@ -4201,7 +4207,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {!cloudMode && !inkWorkspace && <section className="capture-band" aria-labelledby="capture-title">
         <div className="capture-index" aria-hidden="true">01</div>
         <div className="capture-copy">
-          <h1 id="capture-title">保存网页</h1>
+          <h2 id="capture-title">保存网页</h2>
           <p>输入网址，保存正文和来源。</p>
           {queueControls}
         </div>
@@ -4320,7 +4326,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
           </div>}
 
-          <div ref={readerScrollRef} className={`reader-layout${showTools ? " has-tools" : ""}`}><div className="reader-main">
+          <div ref={readerScrollRef} className={`reader-layout${showTools ? " has-tools" : ""}`}><div className="reader-main"
+            onCompositionStart={() => setEditorComposing(true)}
+            onCompositionEnd={() => setEditorComposing(false)}
+            onBlur={() => setEditorComposing(false)}
+          >
           {selectedId === currentDoc?.id && tweetVideoState && (tweetVideoState.status === "queued" || tweetVideoState.status === "processing" || tweetVideoState.errorCode === "VIDEO_TOO_LARGE" || tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" || tweetVideoState.status === "failed") && <p className="tweet-video-status" role="status">{tweetVideoState.errorCode === "VIDEO_TOO_LARGE" ? "视频超过本条推文的大小上限，已跳过；文字和图片已保留。" : tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" ? "该视频暂无可下载的 MP4，文字和图片已保留。" : tweetVideoState.status === "failed" ? "视频暂未保存，文字和图片已保留。" : "正在后台保存推文视频，文字和图片可正常阅读。"}</p>}
           {graphMounted && <div className={`knowledge-map-host ${graphMode && !selectedId ? "is-active" : "is-dormant"}`} aria-hidden={!graphMode || Boolean(selectedId)}><Suspense fallback={<div className="map-load-fallback" role="status">正在准备知识地图…</div>}><KnowledgeMap active={graphMode && !selectedId} cloud={cloudMode} libraryView={libraryView === "trash" ? "all" : libraryView} query={query} onQueryChange={setQuery} onOpenDocument={(id) => void openGraphDocument(id)} refreshKey={listRefresh + semanticRefresh} /></Suspense></div>}
           {graphMode && !selectedId ? null : !selectedId ? (
@@ -4373,7 +4383,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
                 {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
                 <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
-                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={saveState === "saving" || organizationSaving} /></section>}
+                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={organizationSaving || savePhase === "saving"} /></section>}
                   {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} onNavigateSource={mode === "split" && draft.markdown === deferredDraftMarkdown ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
                 </div>
               </div> : <>
