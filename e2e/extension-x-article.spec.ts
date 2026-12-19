@@ -106,6 +106,72 @@ test("extension rejects a native X cover with no rendered article body", async (
   expect(error).toContain("正文尚未加载");
 });
 
+test("extension clips the requested X post and its photos without the conversation", async ({ page, browserName }) => {
+  const script = await readFile(`dist/extensions/zhiye-clipper-${browserName === "firefox" ? "firefox" : "chrome"}/content.js`, "utf8");
+  const path = "/mentalium_/status/2133984213963526447";
+  const caption = "How to Use AI to Win at Learning Anything:";
+  const post = `<article data-testid="tweet">
+    <div data-testid="User-Name"><a href="/mentalium_">mentalium</a><a href="/mentalium_">@mentalium_</a></div>
+    <img src="https://pbs.twimg.com/profile_images/avatar.jpg" alt="Avatar">
+    <div data-testid="tweetText" dir="auto" lang="en"><span>${caption}</span></div>
+    <a role="link" href="${path}/photo/1"><div data-testid="tweetPhoto">
+      <div style="background-image:url(https://pbs.twimg.com/media/first?format=jpg&amp;name=small)"></div>
+      <img alt="" src="https://pbs.twimg.com/media/first?format=jpg&amp;name=medium">
+    </div></a>
+    <a role="link" href="${path}/photo/2"><div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/second?format=png&amp;name=small"></div></a>
+    <div role="link" data-testid="quoteTweet"><div data-testid="tweetText">QUOTED</div><img src="https://pbs.twimg.com/media/quoted" alt="Quoted photo"></div>
+    <a href="${path}?s=20"><time datetime="2026-12-18T17:54:00Z">12月19日</time></a>
+    <a href="${path}/quotes">查看引用</a>
+  </article>`;
+  const reply = `<article data-testid="tweet"><a href="/other/status/999"><time>昨天</time></a>
+    <div data-testid="tweetText" dir="auto" lang="en">REPLY TEXT <a href="${path}">Original</a></div>
+    <img src="https://pbs.twimg.com/media/reply" alt="Reply photo"></article>`;
+  const layouts: Record<string, string> = {
+    standard: post,
+    semantic: post.replaceAll(/ data-testid="[^"]+"/gu, ""),
+    list: `<p>${caption}</p><a href="${path}/quotes">查看引用</a>
+      <button><img alt="First" srcset="https://pbs.twimg.com/media/first?format=jpg&amp;name=small 1x"></button>
+      <button><img src="data:," data-src="https://pbs.twimg.com/media/second?format=png&amp;name=small"></button>`,
+    photo: `<a href="${path}/photo/1"><div style="background-image:url(https://pbs.twimg.com/media/only?format=jpg&amp;name=small)"></div></a>`,
+    loading: post.replace("https://pbs.twimg.com/media/second", "data:,"),
+    missing: "",
+  };
+  await page.route("https://pbs.twimg.com/**", route => route.abort());
+  await page.route("https://x.com/**", route => {
+    const layout = new URL(route.request().url()).searchParams.get("layout")!;
+    const body = `<main><h2>对话</h2><ul><li data-testid="cellInnerDiv">${reply}</li>
+      <li>${layouts[layout]}</li><li data-testid="cellInnerDiv">${reply}</li></ul></main>`;
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body });
+  });
+  for (const layout of Object.keys(layouts)) {
+    const url = `https://x.com${path}?layout=${layout}`;
+    await page.goto(url);
+    await page.addScriptTag({ content: script });
+    const result = await page.evaluate(async () => (window as typeof window & {
+      __ZHIYE_CLIP_RESULT__: Promise<{ markdown: string; author: string; sourceUrl: string }>;
+    }).__ZHIYE_CLIP_RESULT__.catch((error: Error) => error.message));
+    if (layout === "missing" || layout === "loading") {
+      expect(result).toContain(layout === "missing" ? "未找到当前 X 推文" : "图片尚未加载完整");
+      continue;
+    }
+    if (typeof result === "string") throw new Error(result);
+    expect(result.sourceUrl).toBe(url);
+    const { markdown } = result;
+    expect(markdown).not.toMatch(/REPLY TEXT|QUOTED|Comments|对话|查看引用|avatar|media\/(?:quoted|reply)/u);
+    if (layout === "photo") {
+      expect(markdown).toMatch(/^!\[[^\]]*\]\(https:\/\/pbs\.twimg\.com\/media\/only\?format=jpg&name=large\)$/u);
+    } else {
+      expect(result.author).toBe("@mentalium_");
+      expect(markdown).toContain(caption);
+      if (layout === "list") expect(markdown).toContain("![First]");
+      expect([...markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/gu)].map(match => match[1])).toEqual([
+        "https://pbs.twimg.com/media/first?format=jpg&name=large",
+        "https://pbs.twimg.com/media/second?format=png&name=large",
+      ]);
+    }
+  }
+});
+
 test("extension clips only the current post's own loaded video when its text is empty", async ({ page, browserName }) => {
   const script = await readFile(`dist/extensions/zhiye-clipper-${browserName === "firefox" ? "firefox" : "chrome"}/content.js`, "utf8");
   const video = '<div data-testid="videoPlayer"><video src="blob:https://x.com/video-fixture" poster="https://pbs.twimg.com/ext_tw_video_thumb/123/pu/img/poster.jpg" controls></video></div>';
