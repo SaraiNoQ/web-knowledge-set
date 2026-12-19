@@ -1,0 +1,3 @@
+/* Fontsource splits both variable families by unicode-range, served from this site. */
+@import "@fontsource-variable/noto-sans-sc/index.css";
+@import "@fontsource-variable/noto-serif-sc/index.css";

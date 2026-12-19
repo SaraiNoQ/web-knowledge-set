@@ -17,6 +17,14 @@ function apply(value: string | null) {
   current = !isDesktop && value && Object.hasOwn(interfaceThemes, value) ? value as InterfaceTheme : "default";
   if (current === "default") delete document.documentElement.dataset.interfaceTheme;
   else document.documentElement.dataset.interfaceTheme = current;
+  const windowsInk = current === "paper-ink" && /\bWindows NT\b/i.test(navigator.userAgent);
+  document.documentElement.toggleAttribute("data-ink-windows", windowsInk);
+  if (windowsInk) {
+    // A missing font bundle must not prevent opening a document.
+    void import("./paper-ink/windows-fonts.css").catch(() => {
+      console.warn("纸墨字体暂时不可用，已使用系统字体。");
+    });
+  }
   for (const notify of listeners) notify();
 }
 

@@ -1,0 +1,73 @@
+/* Only the paper-ink Web workspace on Windows opts into these metrics.
+   The fonts are registered separately, on first use of this theme. */
+:root[data-interface-theme="paper-ink"][data-ink-windows] {
+  --font-sans: "Noto Sans SC Variable", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-serif: "Noto Serif SC Variable", Georgia, "Source Han Serif SC", "Microsoft YaHei", serif;
+  --font-mono: "Cascadia Mono", Consolas, "Noto Sans SC Variable", "Microsoft YaHei", monospace;
+  --ink-ui-regular: 430;
+  --ink-ui-medium: 500;
+  --ink-ui-strong: 590;
+
+  /* Keep the reader's own font, size, tracking and leading preferences intact. */
+  & .ink-workbench .directory-title.document-row,
+  & .ink-workbench .outline-heading,
+  & .ink-workbench .ink-related-link,
+  & .ink-selection-bar > button.ui-button { font-weight: var(--ink-ui-regular); }
+  & .ink-workbench .folder-node strong,
+  & .ink-workbench .document-tab-select,
+  & .ink-workbench .ink-article-actions .ui-button,
+  & .ink-workbench .reader-sidebar nav.reader-sidebar-tabs > button.ui-button {
+    font-weight: var(--ink-ui-medium);
+  }
+  & .ink-workbench .directory-title.document-row[aria-current="true"],
+  & .ink-workbench .document-tab-select[aria-pressed="true"],
+  & .ink-workbench .reader-sidebar nav.reader-sidebar-tabs > button.ui-button[aria-pressed="true"],
+  & .ink-workbench .ink-assistant-modes button[aria-pressed="true"],
+  & .ink-workbench .outline-heading[aria-current="location"] {
+    font-weight: var(--ink-ui-strong);
+  }
+  & .ink-workbench .ink-article-actions .ui-button,
+  & .ink-workbench .ink-article-actions .ui-select { line-height: 1.5; }
+
+  /* Keep tiny chevrons and outline icons legible at 1x and fractional scaling.
+     Scope to controls, leaving illustrations, charts, math and the wordmark alone. */
+  & :is(button, .ink-path, .ink-assistant-heading, .ink-related-heading, .library-search-input, .ink-translation-bar)
+    svg[aria-hidden="true"][viewBox="0 0 24 24"][stroke="currentColor"] {
+    flex-shrink: 0;
+    shape-rendering: geometricPrecision;
+    stroke-width: 1.3px;
+    &[width="12"], &[width="13"], &[width="14"] { stroke-width: 1.15px; }
+    &[width="18"], &[width="19"], &[width="20"] { stroke-width: 1.45px; }
+    & > :is(path, circle, rect, line, polyline, polygon) { vector-effect: non-scaling-stroke; }
+  }
+
+  @media (forced-colors: none) {
+    /* Chromium needs the standard properties to remain auto for the pseudo-elements
+       to work. Preserve deliberately hidden scrollbars such as the editor header. */
+    @supports selector(::-webkit-scrollbar) {
+      & :is(.reader-sidebar-tabs, .home-folder-tabs) { scrollbar-width: auto; }
+      &::-webkit-scrollbar, & *::-webkit-scrollbar { width: 11px; height: 11px; }
+      &::-webkit-scrollbar-button, & *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+      &::-webkit-scrollbar-track, & *::-webkit-scrollbar-track,
+      &::-webkit-scrollbar-corner, & *::-webkit-scrollbar-corner { background: transparent; }
+      &::-webkit-scrollbar-thumb, & *::-webkit-scrollbar-thumb {
+        min-height: 36px; min-width: 36px;
+        border: 2px solid transparent; border-radius: 999px;
+        background: var(--scrollbar-thumb) padding-box;
+      }
+      &::-webkit-scrollbar-thumb:hover, & *::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover); }
+      &::-webkit-scrollbar-thumb:active, & *::-webkit-scrollbar-thumb:active { background-color: var(--ink); }
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      &, & :where(*:not(.compact-document-head)) {
+        scrollbar-width: thin;
+        scrollbar-color: var(--scrollbar-thumb) transparent;
+      }
+    }
+    @media (min-width: 821px) {
+      & .ink-workbench :is(.sidebar-scroll-region, .reader-sidebar-content, .cloud-reader, .cm-scroller) {
+        scrollbar-gutter: stable;
+      }
+    }
+  }
+}
