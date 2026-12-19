@@ -654,7 +654,7 @@ async function parseManifest(files: Record<string, Uint8Array>, signal?: AbortSi
   if (input.version === 3 || input.version === 4) try { studyData = parseStudySnapshot(input.studyData, ids, readingData); if (studyData.tables.study_merge_history.length || studyData.tables.study_source_checks.length) throw new Error(); } catch { throw new PortableError(400, "INVALID_MANIFEST", "Research records or references are invalid"); }
   let home = emptyHomeSnapshot();
   if (input.version === 4) {
-    try { home = parseHomeSnapshot(input.home, ids, input.homeCoverSkins); }
+    try { home = parseHomeSnapshot(input.home, ids, input.homeCoverSkins, input.homeCoverDesigns); }
     catch { throw new PortableError(400,"INVALID_MANIFEST","首页布置数据无效。"); }
     for (const cover of home.covers) {
       const path = `covers/${cover.hash}.png`, bytes = files[path];

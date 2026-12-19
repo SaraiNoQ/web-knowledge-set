@@ -3,7 +3,10 @@ import { HOME_SKINS, HOME_COLORS, HOME_MAX_IMAGE_BYTES, type HomeCard, type Home
 import { api, currentDataEpoch } from "../api";
 import type { HomeShelfCache } from "../home-cache";
 import { interfaceThemes, useInterfaceTheme } from "../themes/registry";
-import { ArticleCover } from "./ArticleCover";
+import { ArticleCover, skinLabels } from "./ArticleCover";
+import { CoverPlates } from "./CoverArtwork";
+import { colorName } from "./cover-colors";
+import { PaperCoverEditor } from "../themes/paper-ink/PaperCoverEditor";
 import { Button, Checkbox, Input, Select } from "./ui/Controls";
 import { FileSelectButton } from "./ui/Uploads";
 import { useDialogs, useToast } from "./ui/Feedback";
@@ -11,8 +14,6 @@ import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import "../home-bookshelf.css";
 
 export interface HomeViewState { folder: string; page: number; scroll: number }
-const skinLabels = { classic: "经典", binding: "线装", stripes: "条纹", arch: "拱窗" };
-const colorLabels: Record<HomePresentation["color"], string> = { ochre: "麦黄", rust: "陶红", sage: "苔绿", sky: "雾蓝", paper: "原纸" };
 const presentation = ({ documentId, featured, position, coverHash, color, skin, shortTitle, fit }: HomeCard): HomePresentation => ({ documentId, featured, position, coverHash, color, skin, shortTitle, fit });
 
 async function imageForCover(file: File) {
@@ -117,6 +118,7 @@ export function HomeShelf({ onOpenDocument, onImport, refreshKey, onDirtyChange,
     buttons[next]?.focus(); buttons[next]?.click();
   };
   return <section ref={root} className="home-workspace" aria-label={editing ? "首页布置" : "首页书架"}>
+    <CoverPlates />
     {editing ? <HomeEditor cache={cache} onClose={saved => { if (saved) cache.invalidate(); setEditing(false); }} onDirtyChange={onDirtyChange} discardRevision={discardRevision} /> : <>
       <header className="home-heading"><div><h1>首页书架</h1>{showIntroduction && <p>把值得重读的文章，留在眼前。</p>}</div><Button onClick={() => { setEditing(true); scroller()?.scrollTo({ top: 0 }); }}><WorkspaceIcon name="edit" size={16} />布置首页</Button></header>
       <div className="home-folder-tabs" role="tablist" aria-label="首页文件夹" onKeyDown={tabKeys}>
@@ -138,6 +140,7 @@ export function HomeShelf({ onOpenDocument, onImport, refreshKey, onDirtyChange,
 }
 
 function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClose: (saved?: boolean) => void; onDirtyChange: (dirty: boolean) => void; discardRevision: number; cache: HomeShelfCache }) {
+  const paperInk = useInterfaceTheme() === "paper-ink";
   const dialogs = useDialogs(), toast = useToast();
   const [catalog, setCatalog] = useState<HomePage | null>(null);
   const [selected, setSelected] = useState<HomeCard[]>([]);
@@ -163,8 +166,14 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
   const previewRef = useRef<HTMLElement>(null);
   const catalogRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (active && (previewRef.current?.parentElement?.clientWidth ?? 0) < 640) previewRef.current?.scrollIntoView({ block: "start" });
-  }, [active?.documentId]);
+    if (!paperInk && active && (previewRef.current?.parentElement?.clientWidth ?? 0) < 640) previewRef.current?.scrollIntoView({ block: "start" });
+  }, [active?.documentId, paperInk]);
+  const stackedPreview = () => previewRef.current && getComputedStyle(previewRef.current).position === "static";
+  const openCover = (card: HomeCard) => {
+    setActive(card);
+    // Paper ink always has a preview. Tapping the same title again should return to it.
+    if (paperInk && stackedPreview()) previewRef.current?.scrollIntoView({ block: "start" });
+  };
   useEffect(() => { onDirtyChange(dirty || saving || uploading); }, [dirty, saving, uploading, onDirtyChange]);
   useEffect(() => () => { token.current++; onDirtyChange(false); }, [onDirtyChange]);
   useEffect(() => {
@@ -218,16 +227,21 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
   const selectedMap = new Map(selected.map(card => [card.documentId, effective(card)]));
   for (const card of Object.values(changes)) selectedMap.set(card.documentId, card);
   const selectedRows = [...selectedMap.values()].filter(card => card.featured).sort((a, b) => a.position - b.position || a.documentId.localeCompare(b.documentId));
-  const editingCard = active ? effective(active) : null;
+  const rows = tab === "catalog" ? catalog?.items.map(effective) ?? [] : selectedRows;
+  const previewIndex = paperInk ? Math.max(0, rows.findIndex(card => card.documentId === active?.documentId)) : -1;
+  const editingCard = paperInk ? rows[previewIndex] : active && effective(active);
   const update = (card: HomeCard, patch: Partial<HomePresentation>) => setChanges(current => ({ ...current, [card.documentId]: { ...card, ...current[card.documentId], ...patch } }));
   const choose = (card: HomeCard, featured: boolean) => {
     update(card, { featured, ...(featured && !card.featured ? { position: Math.min(999999, Math.max(0, ...selectedRows.map(row => row.position)) + 1) } : {}) });
+    // Keep checkbox taps in the list when the paper-ink preview sits below it.
+    if (paperInk && stackedPreview()) return;
     setActive(card);
   };
   const move = (index: number, direction: number) => {
     const ordered = [...selectedRows];
     const other = index + direction;
     if (other < 0 || other >= ordered.length) return;
+    if (paperInk) setActive(ordered[index]);
     [ordered[index], ordered[other]] = [ordered[other]!, ordered[index]!];
     setChanges(current => ({ ...current, ...Object.fromEntries(ordered.flatMap((card, position) => card.position === position ? [] : [[card.documentId, { ...card, position }]])) }));
   };
@@ -262,36 +276,98 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
     baselineRevision.current = null; setConflict(false); setSelectedReady(false);
     setChanges({}); setActive(null); setRevision(null); setReload(value => value + 1);
   };
-  const rows = tab === "catalog" ? catalog?.items.map(effective) ?? [] : selectedRows;
+  const uploadButton = editingCard && <FileSelectButton
+    label={uploading ? "正在上传…" : editingCard.coverHash ? "更换封面" : "上传封面"}
+    icon={paperInk && <WorkspaceIcon name="imagePlus" size={16} />}
+    inputLabel="上传文章封面" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy}
+    onChange={event => {
+      const file = event.currentTarget.files?.[0];
+      if (file) void upload(file);
+      event.currentTarget.value = "";
+    }}
+  />;
+  const stepCover = (offset: number) => {
+    const target = rows[previewIndex + offset];
+    if (!target) return;
+    setActive(target);
+    if (!stackedPreview()) {
+      catalogRef.current?.querySelector(".home-article-list")?.children[previewIndex + offset]?.scrollIntoView({ block: "nearest" });
+    }
+  };
   return <>
-    <header className="home-heading home-editor-heading"><div><Button variant="ghost" className="home-back" disabled={busy} onClick={() => void leave()}><WorkspaceIcon name="chevron" size={14} />返回首页</Button><h1>布置首页</h1><p>挑选文章，为它们换上封面。</p></div><div className="home-editor-save"><span aria-live="polite">{dirty ? "有未保存修改" : "修改后保存生效"}</span><Button variant="primary" disabled={!dirty || busy || conflict || !selectedReady || revision === null} onClick={() => void save()}>{saving ? "正在保存…" : "保存布置"}</Button></div></header>
+    <header className="home-heading home-editor-heading">
+      <div>
+        <Button variant="ghost" className="home-back" aria-label="返回首页" title={paperInk ? "返回首页" : undefined} disabled={busy} onClick={() => void leave()}>
+          <WorkspaceIcon name={paperInk ? "arrowRight" : "chevron"} size={paperInk ? 20 : 14} />{!paperInk && "返回首页"}
+        </Button>
+        <h1>布置首页</h1>
+        {!paperInk && <p>挑选文章，为它们换上封面。</p>}
+      </div>
+      <div className="home-editor-save">
+        <span aria-live="polite">{dirty ? "有未保存修改" : !paperInk && "修改后保存生效"}</span>
+        <Button variant="primary" disabled={!dirty || busy || conflict || !selectedReady || revision === null} onClick={() => void save()}>
+          {paperInk && <WorkspaceIcon name="check" size={16} />}{saving ? "正在保存…" : "保存布置"}
+        </Button>
+      </div>
+    </header>
     {(error || conflict || !selectedReady && !selectedLoading) && <div className="home-error" role="alert"><span>{error || (conflict ? "首页已在其他页面更新，请重新加载后再布置。" : "已选文章尚未读取完整，请重新加载。")}</span><Button disabled={busy} onClick={() => void reset()}>重新加载</Button></div>}
     <div className="home-editor-grid">
       <section ref={catalogRef} className="home-catalog" aria-label="挑选首页文章">
-        <div className="home-editor-tabs" role="group" aria-label="布置文章范围"><Button aria-pressed={tab === "catalog"} onClick={() => setTab("catalog")}>挑选文章</Button><Button aria-pressed={tab === "selected"} onClick={() => setTab("selected")}>已选文章 <span>{selectedRows.length}</span></Button></div>
-        {tab === "catalog" && <label className="home-search"><WorkspaceIcon name="search" size={18} /><Input aria-label="搜索首页候选文章" placeholder="搜索文章标题" value={query} onChange={event => setQuery(event.target.value)} /></label>}
-        {tab === "selected" && <p className="home-list-help">上移或下移，调整首页展示顺序。</p>}
-        {(loading && tab === "catalog" || selectedLoading && tab === "selected") ? <p className="home-loading" role="status">正在读取文章…</p> : !rows.length ? <p className="home-list-empty">{tab === "selected" ? "还没有选入首页的文章。" : search ? "没有找到匹配的文章。" : "还没有可以展示的文章，请先导入。"}</p> : <ul className="home-article-list">{rows.map((card, index) => <li key={card.documentId} className={active?.documentId === card.documentId ? "is-active" : ""}>
-          <label className="home-featured-toggle"><Checkbox aria-label={`在首页展示：${card.title}`} checked={card.featured} disabled={busy} onChange={event => choose(card, event.target.checked)} /><span className="sr-only">在首页展示</span></label>
-          <button className="home-article-select" title={card.title} aria-pressed={active?.documentId === card.documentId} onClick={() => setActive(card)}><span className="home-mini-cover"><ArticleCover article={card} /></span><span><strong>{card.title}</strong><small>{card.folderName || "未分组"}</small></span></button>
-          {tab === "selected" && <span className="home-order-actions"><Button density="compact" disabled={busy || index === 0} aria-label={`上移：${card.title}`} onClick={() => move(index, -1)}>上移</Button><Button density="compact" disabled={busy || index === rows.length - 1} aria-label={`下移：${card.title}`} onClick={() => move(index, 1)}>下移</Button></span>}
-        </li>)}</ul>}
+        <div className="home-catalog-tools">
+          <div className="home-editor-tabs" role="group" aria-label="布置文章范围">
+            <Button aria-pressed={tab === "catalog"} onClick={() => setTab("catalog")}>挑选文章</Button>
+            <Button aria-pressed={tab === "selected"} onClick={() => setTab("selected")}>已选文章 <span>{selectedRows.length}</span></Button>
+          </div>
+          {tab === "catalog" && <label className="home-search">
+            <WorkspaceIcon name="search" size={paperInk ? 16 : 18} />
+            <Input aria-label="搜索首页候选文章" placeholder="搜索文章标题" value={query} onChange={event => setQuery(event.target.value)} />
+          </label>}
+        </div>
+        {!paperInk && tab === "selected" && <p className="home-list-help">上移或下移，调整首页展示顺序。</p>}
+        {(tab === "catalog" ? loading : selectedLoading) ? <p className="home-loading" role="status">正在读取文章…</p>
+          : !rows.length ? <p className="home-list-empty">{tab === "selected" ? "还没有选入首页的文章。" : search ? "没有找到匹配的文章。" : "还没有可以展示的文章，请先导入。"}</p>
+          : <ul className="home-article-list">{rows.map((card, index) => {
+            const isActive = editingCard?.documentId === card.documentId;
+            return <li key={card.documentId} className={isActive ? "is-active" : ""}>
+              <label className="home-featured-toggle">
+                <Checkbox aria-label={`在首页展示：${card.title}`} checked={card.featured} disabled={busy} onChange={event => choose(card, event.target.checked)} />
+                <span className="sr-only">在首页展示</span>
+              </label>
+              <button className="home-article-select" title={card.title} aria-pressed={isActive} onClick={() => openCover(card)}>
+                <span className="home-mini-cover"><ArticleCover article={card} /></span>
+                <span><strong>{card.title}</strong><small>{paperInk && <WorkspaceIcon name="folder" size={13} />}{card.folderName || "未分组"}</small></span>
+              </button>
+              {tab === "selected" ? <span className="home-order-actions">
+                <Button density="compact" disabled={busy || index === 0} aria-label={`上移：${card.title}`} onClick={() => move(index, -1)}>{paperInk ? <WorkspaceIcon name="arrowUp" size={16} /> : "上移"}</Button>
+                <Button density="compact" disabled={busy || index === rows.length - 1} aria-label={`下移：${card.title}`} onClick={() => move(index, 1)}>{paperInk ? <WorkspaceIcon name="arrowUp" size={16} /> : "下移"}</Button>
+              </span> : paperInk && <WorkspaceIcon name="chevron" size={16} />}
+            </li>;
+          })}</ul>}
         {tab === "catalog" && <Pagination page={page} total={catalog?.total ?? 0} busy={loading || busy} onChange={setPage} />}
       </section>
       <section ref={previewRef} className="home-cover-editor" aria-label="文章封面设置">
-        {editingCard ? <>
+        {paperInk && editingCard ? <PaperCoverEditor key={editingCard.documentId}
+          card={editingCard} busy={busy} upload={uploadButton}
+          previous={previewIndex > 0 ? () => stepCover(-1) : undefined}
+          next={previewIndex < rows.length - 1 ? () => stepCover(1) : undefined}
+          onChange={patch => { setActive(editingCard); update(editingCard, patch); }}
+        /> : editingCard ? <>
           <Button className="home-mobile-back" variant="ghost" onClick={() => catalogRef.current?.scrollIntoView({ block: "start" })}>继续挑选文章</Button>
           <div className="home-cover-preview"><ArticleCover article={editingCard} preview /></div>
           <h2>{editingCard.title}</h2>
           <Checkbox label="在首页展示" checked={editingCard.featured} disabled={busy} onChange={event => choose(editingCard, event.target.checked)} />
-          <div className="home-cover-actions"><FileSelectButton label={uploading ? "正在上传…" : editingCard.coverHash ? "更换封面" : "上传封面"} inputLabel="上传文章封面" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void upload(file); event.currentTarget.value = ""; }} />{editingCard.coverHash && <Button disabled={busy} onClick={() => update(editingCard, { coverHash: null })}>使用文字书封</Button>}</div>
+          <div className="home-cover-actions">{uploadButton}{editingCard.coverHash && <Button disabled={busy} onClick={() => update(editingCard, { coverHash: null })}>使用文字书封</Button>}</div>
           <p className="home-cover-hint">图片不超过 10 MB；无图时自动展示文字书封。</p>
           {editingCard.coverHash ? <label className="home-field">图片展示<Select aria-label="封面图片展示" value={editingCard.fit} disabled={busy} onChange={event => update(editingCard, { fit: event.target.value as HomePresentation["fit"] })}><option value="contain">完整显示</option><option value="cover">填满裁切</option></Select></label> : <>
             <label className="home-field">封面短标题<Input aria-label="封面短标题" value={editingCard.shortTitle} maxLength={100} placeholder="默认使用文章标题" disabled={busy} onChange={event => update(editingCard, { shortTitle: event.target.value })} /></label>
             {!("__TAURI_INTERNALS__" in globalThis) && <label className="home-field">书封版式<Select aria-label="书封版式" value={editingCard.skin ?? "classic"} disabled={busy} onChange={event => update(editingCard, { skin: event.target.value as HomeCard["skin"] })}>{HOME_SKINS.map(skin => <option key={skin} value={skin}>{skinLabels[skin]}</option>)}</Select></label>}
-            <fieldset className="home-color-options"><legend>书封配色</legend>{HOME_COLORS.map(color => <button type="button" key={color} className={`home-color home-color--${color}`} aria-label={colorLabels[color]} aria-pressed={editingCard.color === color} disabled={busy} onClick={() => update(editingCard, { color })}><span />{colorLabels[color]}</button>)}</fieldset>
+            <fieldset className="home-color-options"><legend>书封配色</legend>{HOME_COLORS.map(color => <button type="button" key={color} className={`home-color home-color--${color}`} aria-label={colorName(color)} aria-pressed={editingCard.color === color} disabled={busy} onClick={() => update(editingCard, { color })}><span />{colorName(color)}</button>)}</fieldset>
           </>}
-        </> : <div className="home-editor-placeholder"><WorkspaceIcon name="paper" size={38} /><h2>为文章挑一张封面</h2><p>选择一篇文章，预览并调整它在首页的样子。</p></div>}
+        </> : <div className="home-editor-placeholder">
+          <WorkspaceIcon name="paper" size={38} />
+          <h2>为文章挑一张封面</h2>
+          {!paperInk && <p>选择一篇文章，预览并调整它在首页的样子。</p>}
+        </div>}
       </section>
     </div>
   </>;

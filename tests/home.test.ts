@@ -10,7 +10,7 @@ import { localHome, localHomeCover, uploadHomeCover } from "../server/home.js";
 import { handleHome } from "../cloud/home.js";
 import type { D1Database, D1Result, D1Statement } from "../cloud/extension.js";
 import type { R2Bucket } from "../cloud/backup.js";
-import { createHomeRepository, HOME_SCHEMA, HOME_SKIN_MIGRATION, HOME_MAX_IMAGE_BYTES, homePresentation, parseHomeSnapshot, validateCover, type HomePage, type HomePresentation } from "../shared/home.js";
+import { ART_SKINS, homeManifestFields, createHomeRepository, HOME_SCHEMA, HOME_SKIN_MIGRATION, HOME_MAX_IMAGE_BYTES, homePresentation, parseHomeSnapshot, validateCover, type HomePage, type HomePresentation } from "../shared/home.js";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGN4dmnVfwAIZgNiqZBFKAAAAABJRU5ErkJggg==", "base64");
 const url = (query = "") => new URL(`http://localhost/api/home${query}`);
@@ -185,6 +185,33 @@ test("cloud home maps validation errors, stores uploaded covers and atomically g
     assert.equal((await f.call("/api/home") as HomePage).revision, 2);
     await assert.rejects(f.call("/api/home/covers", "POST", { image: "AAAA" }));
     assert.equal(f.objects.size, 1);
+  } finally { f.sqlite.close(); }
+});
+
+test("art covers and custom ink round trip without changing legacy home fields", async () => {
+  const f = cloudFixture();
+  try {
+    const cards = [...ART_SKINS, "binding", "classic"].map((skin, i) => {
+      const id = "ink-" + i;
+      f.sqlite.prepare("INSERT INTO cloud_documents VALUES(?,?,'article','ready',NULL,NULL,'2026-10-30T00:00:00.000Z')").run(id, id);
+      return presentation(id, i, { skin: skin as HomePresentation["skin"], color: i === 0 ? "sage" : "#123abc" });
+    });
+    const ids = new Set(cards.map(row => row.documentId));
+    await f.call("/api/home", "PUT", { revision: 1, changes: cards });
+    const page = await f.call("/api/home") as HomePage;
+    assert.deepEqual(page.items.map(c => [c.skin, c.color]), cards.map(c => [c.skin, c.color]));
+    const wire = homeManifestFields({ presentations: cards, covers: [] });
+    assert.ok(wire.home.presentations.every(c => ["paper", "sage"].includes(c.color) && !Object.hasOwn(c, "skin")));
+    assert.deepEqual(wire.homeCoverSkins, { "ink-8": "binding" });
+    const restored = parseHomeSnapshot(wire.home, ids, wire.homeCoverSkins, wire.homeCoverDesigns);
+    assert.deepEqual(restored.presentations.map(c => ({ ...c, skin: c.skin ?? "classic" })), cards);
+    for (const invalid of ["url(x)", "#fff", "#11223344", "red", "#000000\n", null, { color: "#ff00ff" }]) {
+      assert.throws(() => homePresentation({ ...cards[0], color: invalid }));
+    }
+    for (const invalid of [{ none: { skin: "bloom" } }, { "ink-1": { skin: "new" } }, { "ink-2": { color: "url(x)" } },
+      { "ink-1": { featured: true } }, { "ink-8": { skin: "tides" } }, { "ink-0": { color: "#000000" } }]) {
+      assert.throws(() => parseHomeSnapshot(wire.home, ids, wire.homeCoverSkins, invalid));
+    }
   } finally { f.sqlite.close(); }
 });
 

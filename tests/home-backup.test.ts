@@ -73,6 +73,30 @@ test("portable covers round-trip, copy rebinds IDs, skip preserves settings and 
   } finally {source.close();target.close();rmSync(root,{recursive:true,force:true});}
 });
 
+test("portable copies preserve the illustrated cover after assigning a new document ID", async () => {
+  const root = mkdtempSync(join(tmpdir(), "zhiye-art-portable-"));
+  const source = openDatabase(join(root,"source")), target = openDatabase(join(root,"target"));
+  try {
+    const doc = source.createArticle("夜航手记");
+    await localHome(source,()=>{}).save({revision:1,changes:[{
+      documentId:doc.id, featured:true, position:0, coverHash:null, skin:"orbit", color:"#2e4167", shortTitle:"夜航", fit:"contain"
+    }]});
+    const bytes = await createPortableBundle(source,[doc.id]);
+    const preview = await stagePortableBundle(target,bytes);
+    promotePortableAssets(target,preview.id);
+    const {items} = target.applyImportBatch(preview.id,"copy")!;
+    const id = items[0]!.documentId!;
+    assert.notEqual(id,doc.id);
+    const row = target.sql.prepare("SELECT * FROM home_presentations WHERE document_id=?").get(id);
+    assert.equal(row?.skin,"orbit");
+    assert.equal(row?.color,"#2e4167");
+    assert.equal(row?.short_title,"夜航");
+  } finally {
+    source.close();target.close();
+    rmSync(root,{recursive:true,force:true});
+  }
+});
+
 test("shared cover assets and pending uploads survive document deletion and queued cleanup",async()=>{
   const root=mkdtempSync(join(tmpdir(),"zhiye-home-cleanup-")),db=openDatabase(root);
   try {
