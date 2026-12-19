@@ -9,10 +9,20 @@ CREATE TABLE home_presentations (
 );
 CREATE INDEX home_presentations_order ON home_presentations(featured,position,document_id);
 `;
-export const HOME_SKINS = ["classic", "binding", "stripes", "arch"] as const;
+export const ART_SKINS = ["mountains", "bloom", "tides", "orbit", "bamboo", "blocks", "vinyl", "type"] as const;
+export const HOME_SKINS = ["classic", "binding", "stripes", "arch", ...ART_SKINS] as const;
+export type ArtSkin = typeof ART_SKINS[number];
+export type HomeSkin = typeof HOME_SKINS[number];
+export type CoverHex = `#${string}`;
+export function isArtSkin(value: unknown): value is ArtSkin {
+  return typeof value === "string" && ART_SKINS.includes(value as ArtSkin);
+}
+export function isCoverHex(value: unknown): value is CoverHex {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}
 export const HOME_SKIN_MIGRATION = "ALTER TABLE home_presentations ADD COLUMN skin TEXT";
 export const HOME_COLORS = ["ochre", "rust", "sage", "sky", "paper"] as const;
-export interface HomePresentation { documentId: string; featured: boolean; position: number; coverHash: string | null; color: typeof HOME_COLORS[number]; skin?: typeof HOME_SKINS[number]; shortTitle: string; fit: "contain" | "cover" }
+export interface HomePresentation { documentId: string; featured: boolean; position: number; coverHash: string | null; color: typeof HOME_COLORS[number] | CoverHex; skin?: HomeSkin; shortTitle: string; fit: "contain" | "cover" }
 export interface HomeCard extends HomePresentation { title: string; folderId: string | null; folderName: string | null; createdAt: string }
 export interface HomePage { revision: number; items: HomeCard[]; total: number; page: number; folders: Array<{ id: string; name: string }>; libraryTotal: number }
 export interface HomeSnapshot { presentations: HomePresentation[]; covers: Array<{ hash: string; mime: string; bytes: number }> }
@@ -21,7 +31,7 @@ export const HOME_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export class HomeError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 export function homePresentation(value: unknown): HomePresentation {
   const v = value as HomePresentation;
-  if (!v || typeof v !== "object" || Object.keys(v).some(k => !["documentId","featured","position","coverHash","color","shortTitle","fit","skin"].includes(k)) || typeof v.documentId !== "string" || !v.documentId || v.documentId.length > 200 || typeof v.featured !== "boolean" || !Number.isSafeInteger(v.position) || Math.abs(v.position) > 1_000_000 || !(v.coverHash === null || typeof v.coverHash === "string" && /^[a-f0-9]{64}$/.test(v.coverHash)) || !HOME_COLORS.includes(v.color) || (v.skin !== undefined && !HOME_SKINS.includes(v.skin)) || typeof v.shortTitle !== "string" || v.shortTitle.length > 100 || /\p{Cc}/u.test(v.shortTitle) || !["contain","cover"].includes(v.fit)) throw new HomeError(400,"首页配置无效，请检查输入。");
+  if (!v || typeof v !== "object" || Object.keys(v).some(k => !["documentId","featured","position","coverHash","color","shortTitle","fit","skin"].includes(k)) || typeof v.documentId !== "string" || !v.documentId || v.documentId.length > 200 || typeof v.featured !== "boolean" || !Number.isSafeInteger(v.position) || Math.abs(v.position) > 1_000_000 || !(v.coverHash === null || typeof v.coverHash === "string" && /^[a-f0-9]{64}$/.test(v.coverHash)) || (!isCoverHex(v.color) && !HOME_COLORS.includes(v.color)) || (v.skin !== undefined && !HOME_SKINS.includes(v.skin)) || typeof v.shortTitle !== "string" || v.shortTitle.length > 100 || /\p{Cc}/u.test(v.shortTitle) || !["contain","cover"].includes(v.fit)) throw new HomeError(400,"首页配置无效，请检查输入。");
   return { documentId:v.documentId, featured:v.featured, position:v.position, coverHash:v.coverHash, color:v.color, ...(v.skin !== undefined ? {skin:v.skin} : {}), shortTitle:v.shortTitle.trim(), fit:v.fit };
 }
 export const homeColumns = "document_id AS documentId, featured, position, cover_hash AS coverHash, color, short_title AS shortTitle, fit, skin";
@@ -31,16 +41,31 @@ export function homeFromRow(row: Record<string, unknown>) {
 }
 export const homeInsert = "INSERT INTO home_presentations(document_id,featured,position,cover_hash,color,short_title,fit,skin) VALUES(?,?,?,?,?,?,?,?)";
 export const homeValues = (v: HomePresentation) => [v.documentId,Number(v.featured),v.position,v.coverHash,v.color,v.shortTitle,v.fit,v.skin ?? "classic"];
-// Older desktop importers require the original presentation keys, but accept extra manifest metadata.
+// Earlier desktop readers accept extra manifest metadata but reject unknown
+// skin names and colors inside a presentation. Keep their original wire shape.
+type CoverDesign = { skin?: ArtSkin; color?: CoverHex };
 export function homeManifestFields(snapshot: HomeSnapshot) {
-  const styles = snapshot.presentations.filter(row => row.skin && row.skin !== "classic");
-  if (!snapshot.presentations.some(row => row.skin !== undefined)) return { home: snapshot };
+  const designs = new Map<string, CoverDesign>();
+  const skins = new Map<string, HomeSkin>();
+  const presentations = snapshot.presentations.map(({ skin, ...row }) => {
+    const design: CoverDesign = {};
+    if (skin && isArtSkin(skin)) design.skin = skin;
+    else if (skin && skin !== "classic") skins.set(row.documentId, skin);
+    if (isCoverHex(row.color)) {
+      design.color = row.color;
+      row.color = "paper";
+    }
+    if (design.color || design.skin) designs.set(row.documentId, design);
+    return row;
+  });
   return {
-    home: { ...snapshot, presentations: snapshot.presentations.map(({ skin: _skin, ...row }) => row) },
-    ...(styles.length ? { homeCoverSkins: Object.fromEntries(styles.map(row => [row.documentId, row.skin!])) } : {}),
+    home: { ...snapshot, presentations },
+    ...(skins.size ? { homeCoverSkins: Object.fromEntries(skins) } : {}),
+    ...(designs.size ? { homeCoverDesigns: Object.fromEntries(designs) } : {}),
   };
 }
-export function parseHomeSnapshot(value: unknown, documents: Set<string>, coverSkins?: unknown): HomeSnapshot {
+
+export function parseHomeSnapshot(value: unknown, documents: Set<string>, coverSkins?: unknown, designs?: unknown): HomeSnapshot {
   const v = value as HomeSnapshot;
   if (!v || !Array.isArray(v.presentations) || !Array.isArray(v.covers) || v.presentations.length > 10000 || v.covers.length > 10000 || Object.keys(v).some(k => k!=="presentations"&&k!=="covers")) throw new HomeError(400,"首页备份格式无效。");
   const presentations = v.presentations.map(homePresentation), ids = new Set<string>(), hashes = new Set<string>();
@@ -59,6 +84,21 @@ export function parseHomeSnapshot(value: unknown, documents: Set<string>, coverS
       const row = byId.get(id);
       if (!row || !HOME_SKINS.includes(skin) || (row.skin !== undefined && row.skin !== skin)) throw new HomeError(400,"书封版式无效。");
       row.skin = skin;
+    }
+  }
+  if (designs !== undefined) {
+    if (!designs || typeof designs !== "object" || Array.isArray(designs)) throw new HomeError(400, "书封设计无效。");
+    const byId = new Map(presentations.map(row => [row.documentId, row]));
+    for (const [id, design] of Object.entries(designs)) {
+      const row = byId.get(id);
+      if (!row || !design || typeof design !== "object" || Array.isArray(design) ||
+          !Object.keys(design).length || Object.keys(design).some(key => key !== "skin" && key !== "color") ||
+          ("skin" in design && (!isArtSkin(design.skin) || row.skin !== undefined)) ||
+          ("color" in design && (!isCoverHex(design.color) || row.color !== "paper"))) {
+        throw new HomeError(400, "书封设计无效。");
+      }
+      if (design.skin) row.skin = design.skin;
+      if (design.color) row.color = design.color;
     }
   }
   return {presentations,covers:v.covers};

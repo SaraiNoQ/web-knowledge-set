@@ -3018,6 +3018,39 @@ test("failed video downloads retry after a delay and stop after three claims", a
   }
 });
 
+test("illustrated covers survive complete Web backup export, import and restore", async () => {
+  const { env, db } = sqliteEnvironment();
+  const stamp = "2026-10-30T00:00:00.000Z", id = "artwork";
+  const path = "https://app.example.com/api/data-safety/backups";
+  const post = (suffix: string, body: BodyInit = "{}", mime = "application/json") => handleRequest(new Request(path + suffix, {
+    method: "POST", headers: { "Content-Type": mime,
+      "X-Zhiye-Data-Epoch": String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value) },
+    body,
+  }), env);
+  try {
+    db.sqlite.prepare("INSERT INTO cloud_documents(id,source_url,title,markdown,status,source_note,revision,created_at,updated_at) VALUES (?,?,'山间来信','','ready','',1,?,?)").run(id, "https://example.com/art", stamp, stamp);
+    db.sqlite.prepare("INSERT INTO home_presentations VALUES(?,1,0,NULL,'#296ab1','春日','contain','mountains')").run(id);
+    const created = await post("");
+    assert.equal(created.status, 201, await created.clone().text());
+    const backup = await created.json() as { id: string };
+    const exported = await handleRequest(new Request(path + "/" + backup.id + "/export.zhiye-backup"), env);
+    assert.equal(exported.status, 200);
+    const bytes = await exported.arrayBuffer();
+    const manifest = JSON.parse(new TextDecoder().decode(unzipSync(new Uint8Array(bytes))["manifest.json"]));
+    assert.deepEqual(manifest.homeCoverDesigns[id], { skin: "mountains", color: "#296ab1" });
+    assert.equal(manifest.home.presentations[0].color, "paper");
+    const imported = await post("/import",bytes,"application/vnd.zhiye.cloud-backup+zip");
+    assert.equal(imported.status,201,await imported.clone().text());
+    db.sqlite.exec("UPDATE home_presentations SET skin='classic', color='sage'");
+    const restored = await post("/" + (await imported.json() as {id:string}).id + "/restore");
+    assert.equal(restored.status,200,await restored.clone().text());
+    const row = db.sqlite.prepare("SELECT * FROM home_presentations WHERE document_id=?").get(id);
+    assert.equal(row?.skin, "mountains");
+    assert.equal(row?.color, "#296ab1");
+    assert.equal(row?.short_title, "春日");
+  } finally { db.sqlite.close(); }
+});
+
 test("cloud v9 home backup restores cover-only assets and old backups clear presentation", async () => {
   const { env, db, bucket, imagesBucket } = sqliteEnvironment();
   const stamp="2026-10-30T00:00:00.000Z",id="home-cover-doc";

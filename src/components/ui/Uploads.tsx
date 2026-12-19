@@ -2,12 +2,12 @@ import { useRef, type ChangeEvent, type HTMLAttributes, type ReactNode } from "r
 import { Button } from "./Controls";
 import { WorkspaceIcon } from "./WorkspaceIcon";
 
-export function FileSelectButton({ label, inputLabel = label, accept, disabled, onChange }: {
-  label: string; inputLabel?: string; accept: string; disabled?: boolean;
+export function FileSelectButton({ label, inputLabel = label, icon, accept, disabled, onChange }: {
+  label: string; inputLabel?: string; icon?: ReactNode; accept: string; disabled?: boolean;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  return <><input ref={input} className="sr-only" tabIndex={-1} aria-hidden="true" type="file" accept={accept} aria-label={inputLabel} disabled={disabled} onChange={onChange} /><Button disabled={disabled} onClick={() => input.current?.click()}>{label}</Button></>;
+  return <><input ref={input} className="sr-only" tabIndex={-1} aria-hidden="true" type="file" accept={accept} aria-label={inputLabel} disabled={disabled} onChange={onChange} /><Button disabled={disabled} onClick={() => input.current?.click()}>{icon}{label}</Button></>;
 }
 
 export function UploadZone({ title, hint, actions, icon = "import", children, className = "", ...props }: HTMLAttributes<HTMLDivElement> & {

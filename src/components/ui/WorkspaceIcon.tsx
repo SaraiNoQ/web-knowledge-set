@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 
 const shapes = {
+  shuffle: <path d="M3 6h3c5 0 5 12 11 12h4l-3-3m3 3-3 3M3 18h3c2 0 3-2 4-3M14 9c1-2 2-3 4-3h3l-3-3m3 3-3 3" />,
+  book: <><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0 0 4h13M4 5v15M17 18v4M8 3v15M11 8h5" /></>,
+  check: <path d="m5 12 4.5 4.5L19 7" />,
+  imagePlus: <><path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M3 17l5-5 4 4 3-3 6 6M19 2v6m-3-3h6" /><circle cx="9" cy="8.5" r="1.3" /></>,
   quote: <path d="M10 5C6 6 3 10 3 15v4h7v-7H6c.4-2 1.6-3.4 4-4zm11 0c-4 1-7 5-7 10v4h7v-7h-4c.4-2 1.6-3.4 4-4z" />,
   copy: <><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h.5" /></>,
   bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,

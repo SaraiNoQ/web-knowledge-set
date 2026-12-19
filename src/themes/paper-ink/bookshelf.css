@@ -1,4 +1,5 @@
 :root[data-interface-theme="paper-ink"] {
+  --book-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23grain)' d='M0 0h140v140H0z'/%3E%3C/svg%3E");
   & .home-workspace {padding:clamp(22px,3.7vw,56px);}
   & .home-heading {margin-bottom:20px;}
   & .home-heading h1 {font:530 clamp(25px,2.3vw,36px)/1.35 var(--font-sans);letter-spacing:.01em;}
@@ -14,5 +15,50 @@
   & .home-book:hover .article-cover {transform:none;box-shadow:0 0 0 2px var(--ink-soft);}
   & .home-book:active .article-cover {box-shadow:0 0 0 2px var(--ink);}
   & .home-book-meta {margin:11px 0 3px;}
+  /* Scale the same artwork on the shelf, in the list, and in the editor.
+     Physical width also works when the title runs vertically. */
+  & :is(.home-book, .home-cover-preview, .home-mini-cover, .ink-skin-sample) { container-type: inline-size; }
+  & :is(.home-editor-grid,.ink-sample-desk) .article-cover {
+    border-radius: 1.1cqw 3.1cqw 3.1cqw 1.1cqw;
+    box-shadow: 0 1px 2px #111d1926, 1cqw 2cqw 5cqw #111d1920;
+  }
+  & .home-cover-preview .article-cover {
+    box-shadow: 0 1px 1px #1f281d36, 1px 4px 5px -2px #1f281d36, 5px 12px 20px -6px #1f281d42;
+  }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover::before { left: 5%; width: max(.4px, .5cqw); }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover-type { padding: 10% 10% 8% 13%; }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover-category { display: block; font: 500 5.8cqw/1.4 var(--font-sans); padding-bottom: 7%; margin-bottom: 10%; }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover-title { font-size: 12.2cqw; line-height: 1.3; -webkit-line-clamp: 5; }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover-title.is-long { font-size: 10.9cqw; }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover-imprint { display: block; font-size: 5.4cqw; padding-top: 5%; }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover[data-cover-skin="binding"] {
+    &::before { inset: 6% auto 6% 4%; width: 1.2cqw; background: repeating-linear-gradient(to bottom,#e9e3c9 0 1.5cqw,transparent 1.5cqw 18%); }
+    & .article-cover-type { padding: 9% 9% 9% 14%; }
+    & .article-cover-category { padding: 0; margin: 0; }
+    & .article-cover-title { font-size: 10cqw; overflow: hidden; padding: 4cqw 3cqw; max-width: calc(5.2em + 6cqw + 2px); line-height: 1.3; }
+    & .article-cover-title.is-long { font-size: 8.3cqw; }
+    & .article-cover-imprint { padding: 0; }
+  }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover[data-cover-skin="stripes"] {
+    &::after { background: repeating-linear-gradient(122deg,var(--stripe-ink, #233a36) 0 4cqw,transparent 4cqw 8cqw); }
+    & .article-cover-title { font-size: 11.5cqw; -webkit-line-clamp: 3; }
+    & .article-cover-imprint { padding: 1cqw 2.5cqw; }
+  }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover[data-cover-skin="arch"] {
+    &::after { bottom: -30%; background: repeating-radial-gradient(ellipse at 50% 110%,var(--arch-ink, var(--cover-paper)) 0 2cqw,transparent 2.5cqw 5cqw); }
+    & .article-cover-title { font-size: 11.5cqw; -webkit-line-clamp: 3; }
+    & .article-cover-imprint { padding: 1cqw 2.5cqw; }
+  }
+  & .home-cover-preview .article-cover-type::before {
+    content: ""; position: absolute; z-index: 1; pointer-events: none; inset: 0;
+    background: var(--book-grain);
+    mix-blend-mode: luminosity; opacity: .13;
+  }
+  & :is(.home-workspace, .ink-book-settings, .ink-zoom-book) .article-cover-type::after {
+    content: ""; position: absolute; z-index: 2; pointer-events: none; inset: 0;
+    background: linear-gradient(90deg, #0002, #fff1 2.3%, #0000 4%, #0001 5.1%, #fff2 5.8%, transparent 7%);
+    box-shadow: inset 0 0 0 1px #2221, inset 0 .5cqw 0 #fff2;
+  }
+
   @media(max-width:560px) { & .home-book-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 13px;} }
 }

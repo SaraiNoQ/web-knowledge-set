@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useInterfaceTheme } from "../themes/registry";
+import { PaperCoverSettings } from "../themes/paper-ink/PaperCoverSettings";
 import { InterfaceThemeSelect } from "./ThemeToggle";
 import { MarkdownStyleSelect } from "./MarkdownStyleSelect";
 import { AiSettings } from "./AiSettings";
@@ -13,6 +15,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
   readingText: ReadingTextSettings; onReadingTextChange: (value: ReadingTextSettings) => void;
   restoreReadingPosition: boolean; onRestoreReadingPositionChange: (value: boolean) => void;
 }) {
+  const paperInk = useInterfaceTheme() === "paper-ink";
   const [section, setSection] = useState("reading");
   const readingSettingsRef = useRef<HTMLDivElement>(null);
   const [numberDraft, setNumberDraft] = useState({ fontSize: String(readingText.fontSize), lineHeight: String(readingText.lineHeight), letterSpacing: String(readingText.letterSpacing) });
@@ -48,6 +51,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
     <div className="settings-layout">
       <nav className="settings-navigation" aria-label="设置分类">
         <Button type="button" aria-current={section === "reading" ? "page" : undefined} onClick={() => setSection("reading")}>阅读外观</Button>
+        {paperInk && <Button type="button" aria-current={section === "covers" ? "page" : undefined} onClick={() => setSection("covers")}>书封设计</Button>}
         <Button type="button" aria-current={section === "ai" ? "page" : undefined} onClick={() => setSection("ai")}>智能设置</Button>
         <Button type="button" aria-current={section === "tools" ? "page" : undefined} onClick={() => setSection("tools")}>阅读工具</Button>
       </nav>
@@ -68,6 +72,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
             <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); }}>恢复默认</Button></div>
           </div>
         </section>
+        {paperInk && section === "covers" && <PaperCoverSettings />}
         <div hidden={section !== "ai"}><AiSettings embedded cloud={cloud} semanticRefresh={semanticRefresh} onClose={onClose} /></div>
         <div hidden={section !== "tools"}><ReaderToolSettings />{cloud && <TweetVideoSettings />}</div>
       </div>
