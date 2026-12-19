@@ -3,6 +3,69 @@ import { expect, test } from "@playwright/test";
 const titles = ["从阅读到实践：构建自己的知识工作流", "关于复杂系统的长期观察与一份需要认真保存的研究笔记", "A practical guide to thoughtful software design", "用更少的步骤，完成更好的工作", "一次小规模研究", "没有图片也可以成为一本好书"];
 const cards = titles.map((title, i) => ({ documentId: `polish-${i}`, title, folderId: `folder-${i % 3}`, folderName: ["研究与方法", "产品和设计", "工程实践"][i % 3], createdAt: "2026-10-20T00:00:00Z", featured: true, position: i, coverHash: i === 3 ? "a".repeat(64) : null, color: ["sage", "rust", "sky", "paper", "ochre", "sage"][i], shortTitle: "", fit: "contain" }));
 
+test("paper ink home editor previews the current list and edits each cover independently", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  await page.route(/\/api\/home(?:\?|$)/, route => route.fulfill({ json: { revision: 1, items: cards, total: cards.length, libraryTotal: cards.length, page: 1, folders: [] } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "布置首页", exact: true }).click();
+  const editor = page.getByRole("region", { name: "首页布置", exact: true });
+  const preview = editor.getByRole("region", { name: "文章封面设置" });
+  const title = preview.locator(".home-cover-preview .article-cover-title");
+  const save = editor.getByRole("button", { name: "保存布置" });
+  const shortTitle = preview.getByRole("textbox", { name: "封面短标题" });
+  await expect(title).toHaveText(titles[0]!);
+  await expect(preview.getByRole("button", { name: "上一篇文章" })).toBeDisabled();
+  await expect(preview.getByRole("checkbox")).toHaveCount(0);
+  await expect(preview.getByRole("button", { name: "继续挑选文章" })).toHaveCount(0);
+  await expect(editor.locator(".home-editor-heading p")).toHaveCount(0);
+  await expect(editor).toHaveCSS("padding-top", "16px");
+  await editor.getByRole("heading", { name: "布置首页" }).click();
+  await expect(page.locator("#reader-panel")).toBeFocused();
+  await expect(page.locator("#reader-panel")).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await expect(editor.locator(".home-back")).toBeFocused();
+  await expect(editor.locator(".home-back")).toHaveCSS("outline-style", "solid");
+
+  await preview.getByRole("button", { name: "下一篇文章" }).click();
+  await expect(title).toHaveText(titles[1]!);
+  await expect(save).toBeDisabled();
+  await shortTitle.fill("阅读与写作");
+  await preview.getByRole("button", { name: "经典" }).press("ArrowRight");
+  await expect(preview.getByRole("button", { name: "线装" })).toHaveAttribute("aria-pressed", "true");
+  await preview.getByRole("button", { name: "麦黄" }).click();
+  await expect(title).toHaveCSS("writing-mode", "vertical-rl");
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await expect(editor.locator(".home-article-list .is-active .article-cover")).toHaveAttribute("data-cover-skin", "binding");
+  await expect(save).toBeEnabled();
+  await preview.getByRole("button", { name: "上一篇文章" }).click();
+  await expect(title).toHaveText(titles[0]!);
+  await expect(preview.getByRole("button", { name: "苔绿" })).toHaveAttribute("aria-pressed", "true");
+  await editor.getByRole("button", { name: /^已选文章/ }).click();
+  await expect(editor.locator(".home-list-help")).toHaveCount(0);
+  await editor.getByRole("button", { name: `下移：${titles[0]}` }).click();
+  await expect(editor.locator(".home-article-select strong").first()).toHaveText(titles[1]!);
+  await editor.locator(".home-article-select").first().click();
+  await expect(title).toHaveText("阅读与写作");
+  await expect(preview.getByRole("button", { name: "麦黄" })).toHaveAttribute("aria-pressed", "true");
+  await preview.getByRole("button", { name: "恢复文章标题" }).click();
+  await expect(title).toHaveText(titles[1]!);
+
+  await editor.getByRole("button", { name: "挑选文章", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const second = editor.getByRole("checkbox", { name: `在首页展示：${titles[1]}` });
+  await second.uncheck();
+  await expect(second).toBeInViewport();
+  await editor.locator(".home-article-select").nth(1).click();
+  await expect(preview.locator(".home-cover-preview")).toBeInViewport();
+  await expect(save).toBeInViewport();
+  await expect(preview.getByRole("button", { name: "线装" })).toBeInViewport();
+  expect(await editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test("new reading UI keeps covers, keyboard tabs and editor usable across sizes", async ({ page }) => {
   let state: "ready" | "empty" | "error" = "ready";
   const errors: string[] = [];
@@ -45,10 +108,14 @@ test("new reading UI keeps covers, keyboard tabs and editor usable across sizes"
     }
     await page.screenshot({ path: `/tmp/new-ui-editor-${width}.png`, fullPage: true });
   }
+  const lightInk = await editor.evaluate(element => getComputedStyle(element).color);
   await page.getByRole("button", { name: "深色外观", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  const editorInk = await editor.evaluate(element => getComputedStyle(element).color);
-  await expect(editor.locator(".home-article-select").first()).toHaveCSS("color", editorInk);
+  // The theme attribute may change a frame before the new colors are painted.
+  await expect.poll(() => editor.evaluate((element, light) => {
+    const ink = getComputedStyle(element).color;
+    return ink !== light && getComputedStyle(element.querySelector(".home-article-select")!).color === ink;
+  }, lightInk)).toBe(true);
   await page.screenshot({ path: "/tmp/new-ui-editor-dark.png", fullPage: true, animations: "disabled" });
   await editor.locator(".home-cover-preview").scrollIntoViewIfNeeded();
   await expect(editor.getByRole("button", { name: "保存布置", exact: true })).toBeInViewport();

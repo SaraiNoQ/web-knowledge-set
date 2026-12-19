@@ -200,6 +200,7 @@ function parseArchiveValue(value: unknown): Archive {
     ? ["format", "version", "createdAt", "documents", "derivedResults", "llmSettings"]
     : ["format", "version", "createdAt", "folders", "documents", "derivedResults", "llmSettings", ...(version >= 5 ? ["assets"] : []), ...(version >= 6 ? ["papers", "paperExtractions", "paperPages", "paperFiles"] : []), ...(version >= 7 ? ["readingData"] : []), ...(version >= 8 ? ["studyData"] : []), ...(version === 9 ? ["home"] : [])];
   if (version === 9 && Object.hasOwn(raw,"homeCoverSkins")) topFields.push("homeCoverSkins");
+  if (version === 9 && Object.hasOwn(raw,"homeCoverDesigns")) topFields.push("homeCoverDesigns");
   if ((version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) || !exact(raw, topFields) || raw.format !== "zhiye-cloud-backup" ||
     !timestamp(raw.createdAt) || !Array.isArray(raw.documents) || !Array.isArray(raw.derivedResults) ||
     (version !== 1 && !Array.isArray(raw.folders))) {
@@ -315,7 +316,12 @@ function parseArchiveValue(value: unknown): Archive {
     catch { throw new CloudHttpError(400, "INVALID_BACKUP_ARCHIVE", "Cloud backup research data is invalid"); }
   }
   if (result.version === 9) {
-    try { result.home = parseHomeSnapshot(result.home, documentIds, raw.homeCoverSkins); delete (result as ArchiveV9 & { homeCoverSkins?: unknown }).homeCoverSkins; }
+    try {
+      result.home = parseHomeSnapshot(result.home, documentIds, raw.homeCoverSkins, raw.homeCoverDesigns);
+      const wire = result as ArchiveV9 & { homeCoverSkins?: unknown; homeCoverDesigns?: unknown };
+      delete wire.homeCoverSkins;
+      delete wire.homeCoverDesigns;
+    }
     catch { throw new CloudHttpError(400,"INVALID_BACKUP_ARCHIVE","首页备份无效。"); }
     for (const cover of result.home.covers) if(!result.assets.some(a=>a.hash===cover.hash&&a.mime===cover.mime&&a.bytes===cover.bytes)) throw new CloudHttpError(400,"INVALID_BACKUP_ARCHIVE","封面资源缺失。");
   }
