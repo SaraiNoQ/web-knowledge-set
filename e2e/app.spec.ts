@@ -2039,11 +2039,16 @@ test("debounces automatic document saves until 20 seconds idle", async ({ page }
   await page.clock.fastForward(9_000);
   expect(patches).toEqual([]);
 
+  // Crossing the first edit's deadline must not save the second edit early.
+  await page.clock.fastForward(9_000);
+  await expect(page.getByText("未保存", { exact: true })).toBeVisible();
+  expect(patches).toEqual([]);
+
   const automaticSave = page.waitForResponse((response) =>
     response.ok() && response.request().method() === "PATCH" && /^\/api\/documents\/[^/]+$/u.test(new URL(response.url()).pathname) &&
     (response.request().postDataJSON() as { markdown?: string }).markdown === "# 第二版",
   );
-  await page.clock.fastForward(1_000);
+  await page.clock.fastForward(2_100);
   await automaticSave;
   expect(patches).toHaveLength(1);
   expect(patches[0]).toMatchObject({ markdown: "# 第二版", tags: [] });
