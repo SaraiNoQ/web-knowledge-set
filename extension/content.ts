@@ -6,7 +6,11 @@ function text(value: unknown) {
 }
 
 const NON_DRAWING_SVG_CHILDREN = new Set(["title", "desc", "metadata"]);
+const X_HOST = /(?:^|\.)(?:x\.com|twitter\.com)$/u;
 const X_ARTICLE_BODY = '.x-article-body, [data-testid="twitterArticleRichTextView"]';
+const X_POST = 'article, [role="article"], [data-testid="tweet"], [data-testid="post"]';
+const X_TEXT = '[data-testid="tweetText"], [data-testid="postText"]';
+const X_QUOTE = 'blockquote, [data-testid="quoteTweet"], [data-testid="quotedTweet"]';
 
 /** The markup of an inline `data:image/svg+xml` source, or null when there is none. */
 function inlineSvgSource(src: string) {
@@ -28,35 +32,82 @@ function paintsNothing(source: string) {
   return ![...root.children].some((child) => !NON_DRAWING_SVG_CHILDREN.has(child.localName.toLowerCase()));
 }
 
-/** Keep video-only posts clip-able without treating replies, quotes or loading shells as the post. */
-function videoOnlyTweetUrl(page: Document, id: string | null | undefined): string | null {
-  if (!id || !/\/status\/\d+(?:\/|$)/u.test(location.pathname)) return null;
-  for (const tweet of page.querySelectorAll('article[data-testid="tweet"]')) {
-    if (tweet.closest('aside, [hidden], [aria-hidden="true"]') || tweet.parentElement?.closest('article, blockquote, [data-testid="quoteTweet"], [data-testid="quotedTweet"], [role="link"]')) continue;
-    const own = tweet.cloneNode(true) as Element;
-    for (const nested of own.querySelectorAll('article, blockquote, [data-testid="quoteTweet"], [data-testid="quotedTweet"], [role="link"]')) nested.remove();
-    // X's quoted cards also use an aria-labelledby wrapper containing their own author.
-    for (const nested of own.querySelectorAll('[aria-labelledby*="id__"]')) {
-      if (nested.querySelector('[data-testid="User-Name"]')) nested.remove();
+/** X can render a conversation as ordinary list items without its tweet test IDs. */
+function currentTweet(page: Document, id: string) {
+  for (const link of page.querySelectorAll<HTMLAnchorElement>(`a[href*="/status/${id}"]`)) {
+    if (link.protocol !== "https:" || !X_HOST.test(link.hostname)) continue;
+    const match = /^\/(\w+|i\/web)\/status\/(\d+)(?:\/(photo\/\d+|quotes))?\/?$/u.exec(link.pathname);
+    if (match?.[2] !== id || (!match[3] && !link.querySelector("time"))) continue;
+    if (link.closest(`aside, [hidden], [aria-hidden="true"], form, [contenteditable="true"], ${X_TEXT}, [data-testid="card.wrapper"]`)) continue;
+    const post = link.closest(X_POST) ?? link.closest('[data-testid="cellInnerDiv"], li, [role="listitem"]');
+    if (!post || post.parentElement?.closest(`${X_POST}, ${X_QUOTE}, [role="link"]`)) continue;
+
+    // Work only on the detached page. Quoted cards can have their own time,
+    // photos and author, sometimes without a quoteTweet marker.
+    for (const nested of post.querySelectorAll(`${X_POST}, ${X_QUOTE}, [hidden], [data-testid="cellInnerDiv"]`)) nested.remove();
+    for (const nested of post.querySelectorAll('[role="link"]:not(a, [data-testid="tweetPhoto"]), [aria-labelledby*="id__"]')) {
+      if (nested.querySelector('[data-testid="User-Name"]')
+        || (nested.matches('[role="link"]') && !nested.querySelector(`a[href*="/status/${id}/photo/"]`))) nested.remove();
     }
-    const href = own.querySelector("time")?.closest("a[href]")?.getAttribute("href");
-    if (!href) continue;
-    let matches = false;
-    try {
-      const url = new URL(href, location.href);
-      matches = url.protocol === "https:" && /(?:^|\.)(?:x\.com|twitter\.com)$/u.test(url.hostname) && url.pathname.endsWith(`/status/${id}`);
-    } catch { /* A missing or malformed permalink cannot identify the current post. */ }
-    if (!matches) continue;
-    if ([...own.querySelectorAll("video")].some((video) => (
-      video.getAttribute("src")?.trim() || video.getAttribute("poster")?.trim() || video.querySelector("source[src]")?.getAttribute("src")?.trim()
-    ))) return `https://x.com/i/status/${id}`;
+    if (!post.contains(link)) continue;
+    const timeLink = post.querySelector("time")?.closest<HTMLAnchorElement>("a[href]");
+    if (timeLink && (!X_HOST.test(timeLink.hostname) || !timeLink.pathname.replace(/\/$/u, "").endsWith(`/status/${id}`))) continue;
+    return { post, handle: match[1], id };
   }
   return null;
 }
 
+/** X often paints one photo as both a background and an img. Defuddle requires a nonempty alt. */
+function tweetPhotos(post: Element, id: string) {
+  const photos = new Map<string, HTMLImageElement>();
+  for (const node of post.querySelectorAll<HTMLElement>('img, source[srcset], [style*="pbs.twimg.com/media/"]')) {
+    if (node.closest('[data-testid="card.wrapper"], [data-testid="User-Name"], [data-testid="videoPlayer"]')) continue;
+    const link = node.closest<HTMLAnchorElement>('a[href*="/photo/"]');
+    if (link && !link.pathname.includes(`/status/${id}/photo/`)) continue;
+    const src = [
+      node.getAttribute("src"), node.getAttribute("data-src"),
+      node.getAttribute("srcset")?.trim().split(/[\s,]/u)[0],
+      /^url\(["']?([^"')]+)["']?\)$/u.exec(node.style.backgroundImage)?.[1],
+    ].find(value => value?.startsWith("https://pbs.twimg.com/media/"));
+    if (!src) continue;
+    const url = new URL(src);
+    if (url.searchParams.has("name") && url.searchParams.get("name") !== "orig") url.searchParams.set("name", "large");
+    const photo = photos.get(url.pathname) ?? post.ownerDocument.createElement("img");
+    photo.src = url.href;
+    photo.alt = text(node.getAttribute("alt")) ?? text(photo.alt) ?? "推文配图";
+    photos.set(url.pathname, photo);
+  }
+  const slots = new Set([...post.querySelectorAll<HTMLAnchorElement>(`a[href*="/status/${id}/photo/"]`)]
+    .filter(link => X_HOST.test(link.hostname) && !link.closest(X_TEXT))
+    .map(link => link.pathname.split("/photo/")[1]));
+  if (slots.size > photos.size) throw new Error("X 推文图片尚未加载完整，请稍后重试。");
+  return photos.values();
+}
+
+/** Normalize only the selected post for Defuddle's Twitter extractor, never the timeline. */
+function prepareTweet(page: Document, { post, handle, id }: NonNullable<ReturnType<typeof currentTweet>>) {
+  const tweet = page.createElement("article");
+  tweet.dataset.testid = "tweet";
+  const body = post.querySelector(X_TEXT) ?? [...post.querySelectorAll('div[lang], p, span[lang]')].find(element => (
+    !element.closest('a, button, time, [data-testid="User-Name"], [data-testid="card.wrapper"], [aria-hidden="true"]')
+    && element.textContent?.trim()
+  ));
+  if (body) body.setAttribute("data-testid", "tweetText");
+  if (!post.querySelector('[data-testid="User-Name"]') && handle !== "i" && handle !== "i/web") {
+    const author = page.createElement("span");
+    author.dataset.testid = "User-Name";
+    author.textContent = `@${handle}`;
+    tweet.append(author);
+  }
+  const photos = tweetPhotos(post, id);
+  for (const image of post.querySelectorAll('img[src*="media"], [data-testid="tweetPhoto"], [data-testid="tweet-image"]')) image.remove();
+  tweet.append(...post.childNodes, ...photos);
+  page.body.replaceChildren(tweet);
+}
+
 async function extract(): Promise<ZhiyeClipResult> {
   const page = document.cloneNode(true) as Document;
-  const xArticleId = /(?:^|\.)(?:x\.com|twitter\.com)$/u.test(location.hostname)
+  const xArticleId = X_HOST.test(location.hostname)
     ? /\/(?:status|article)\/(\d+)(?:\/|$)/u.exec(location.pathname)?.[1]
     : null;
   let xArticle = xArticleId
@@ -97,11 +148,13 @@ async function extract(): Promise<ZhiyeClipResult> {
     ))) ?? (location.pathname.includes("/article/") && candidates.length === 1
       && !candidates[0]!.querySelector('a[href*="/article/"]') ? candidates[0] : null);
   }
+  const tweet = xArticleId && !xArticle && location.pathname.includes("/status/") ? currentTweet(page, xArticleId) : null;
+  if (tweet) page.body.replaceChildren(tweet.post);
   if (xArticleId && !xArticle && (
     location.pathname.includes("/article/") || page.querySelector('[data-testid="twitterArticleReadView"], [data-testid="twitterArticleRichTextView"]')
     || [...page.querySelectorAll<HTMLAnchorElement>('a[href*="/article/"]')].some((link) => (
       link.pathname.endsWith(`/article/${xArticleId}`)
-    )) || page.querySelector('article[data-testid="tweet"]')?.querySelector('img[alt="Article cover image"]')
+    )) || page.querySelector('img[alt="Article cover image"]')
   )) throw new Error("X 文章正文尚未加载，请等待页面显示正文后重试。");
   if (xArticle) {
     const body = xArticle.querySelector(X_ARTICLE_BODY);
@@ -113,12 +166,14 @@ async function extract(): Promise<ZhiyeClipResult> {
     }
     page.body.replaceChildren(xArticle);
     for (const tweet of page.querySelectorAll('article[data-testid="tweet"]')) tweet.removeAttribute("data-testid");
-  }
+  } else if (xArticleId && !tweet) throw new Error("未找到当前 X 推文，请等待原帖加载后重试。");
   for (const element of page.querySelectorAll("script, style, noscript, iframe, object, embed, form, input, textarea, select, [contenteditable]")) {
     const presentationOnly = element.getAttribute("contenteditable")?.toLowerCase() === "false"
       && !element.matches("script, style, noscript, iframe, object, embed, form, input, textarea, select");
     if (!presentationOnly) element.remove();
   }
+  // Capture photos before the generic cleanup removes clickable image wrappers.
+  if (tweet) prepareTweet(page, tweet);
   // Zhihu's GIF player covers an unhydrated animation with an `<img>` whose only
   // paint is an empty inline SVG, and parks the real picture in a sibling that is
   // hidden until it loads. Such a placeholder shows nothing, but a clip taken
@@ -172,7 +227,9 @@ async function extract(): Promise<ZhiyeClipResult> {
     .some((element) => element.textContent?.trim()))) {
     throw new Error("X 文章正文尚未加载，请等待页面显示正文后重试。");
   }
-  const videoTweetUrl = !xArticle ? videoOnlyTweetUrl(page, xArticleId) : null;
+  const videoTweetUrl = tweet && [...page.querySelectorAll("video")].some((video) => (
+    video.getAttribute("src")?.trim() || video.getAttribute("poster")?.trim() || video.querySelector("source[src]")?.getAttribute("src")?.trim()
+  )) ? `https://x.com/i/status/${tweet.id}` : null;
   const result = new Defuddle(page, {
     url: location.href, markdown: true, useAsync: false,
     ...(xArticle ? { contentSelector: ".x-article-body", removeLowScoring: false, removeContentPatterns: false } : {}),
