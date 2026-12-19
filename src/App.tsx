@@ -4207,7 +4207,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {!cloudMode && !inkWorkspace && <section className="capture-band" aria-labelledby="capture-title">
         <div className="capture-index" aria-hidden="true">01</div>
         <div className="capture-copy">
-          <h1 id="capture-title">保存网页</h1>
+          <h2 id="capture-title">保存网页</h2>
           <p>输入网址，保存正文和来源。</p>
           {queueControls}
         </div>
