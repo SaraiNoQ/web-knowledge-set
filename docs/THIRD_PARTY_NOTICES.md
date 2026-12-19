@@ -25,6 +25,8 @@ This inventory is generated from the locked production dependency metadata. Bund
 | @codemirror/state | 6.7.6 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/state |
 | @codemirror/streamparser | 6.0.0 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/streamparser |
 | @codemirror/view | 6.43.15 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/view |
+| @fontsource-variable/noto-sans-sc | 5.3.2 | OFL-1.1 | Google Inc. | https://fontsource.org/fonts/noto-sans-sc |
+| @fontsource-variable/noto-serif-sc | 5.3.2 | OFL-1.1 | Google Inc. | https://fontsource.org/fonts/noto-serif-sc |
 | @lezer/common | 1.5.4 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/common |
 | @lezer/css | 1.3.9 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/css |
 | @lezer/highlight | 1.2.5 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/highlight |
