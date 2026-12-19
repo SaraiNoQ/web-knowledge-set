@@ -56,7 +56,7 @@ try { initial = JSON.parse(localStorage.getItem("zhiye.reader-tools.enabled") ??
 let snapshot: Snapshot = { contextVersion: 0, context: null, selection: null, enabled: initial, overlay: null, tools: {}, errors: {}, retries: {} };
 const listeners = new Set<() => void>();
 const publish = (change: Partial<Snapshot>) => { snapshot = { ...snapshot, ...change }; for (const listener of listeners) listener(); };
-let actions: {openDocument:(id:string)=>void;locateEditor:(anchor:SourceAnchor)=>boolean;openEvidence?:(citation:QuestionCitation)=>void} = { openDocument: (_id: string) => {}, locateEditor: (_anchor: SourceAnchor) => false };
+let actions: {openDocument:(id:string)=>void;locateEditor:(anchor:SourceAnchor)=>boolean;openEvidence?:(citation:QuestionCitation)=>void;search?:(query:string)=>void} = { openDocument: (_id: string) => {}, locateEditor: (_anchor: SourceAnchor) => false };
 export const readerTools = {
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   getSnapshot: () => snapshot,
@@ -88,6 +88,7 @@ export const readerTools = {
   retry(id: string) { publish({ retries: { ...snapshot.retries, [id]: (snapshot.retries[id] ?? 0) + 1 } }); },
   configure(value: typeof actions) { actions = value; },
   openDocument(id: string) { actions.openDocument(id); },
+  search(query: string) { actions.search?.(query); },
   openEvidence(citation:QuestionCitation) { if(actions.openEvidence)actions.openEvidence(citation);else actions.openDocument(citation.documentId); },
   locateEditor(anchor: SourceAnchor) { return actions.locateEditor(anchor); },
 };

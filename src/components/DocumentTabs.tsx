@@ -31,14 +31,16 @@ export function DocumentTabs({ documents, selectedId, dirty, disabled, toolbar =
   useEffect(() => {
     if (disabled) { attempted.current = ""; return; }
     if (evicting || documents.length <= capacity) return;
-    const oldest = documents.find((document) => !(dirty && document.id === selectedId));
+    // The inline topbar grows with its tabs. The observer may still report the previous width.
+    if (!toolbar && list.current && list.current.clientWidth >= documents.length * 120) return;
+    const oldest = documents.find((document) => !((dirty || !toolbar) && document.id === selectedId));
     if (!oldest) return;
     const signature = `${capacity}:${documents.map((document) => document.id).join(",")}:${dirty}`;
     if (attempted.current === signature) return;
     attempted.current = signature;
     setEvicting(true);
     void onClose(oldest.id).finally(() => setEvicting(false));
-  }, [documents, capacity, dirty, selectedId, disabled, evicting, onClose]);
+  }, [documents, capacity, dirty, selectedId, disabled, evicting, onClose, toolbar]);
   return <div className="document-tabbar">
     <div ref={list} className="document-tabs" role="navigation" aria-label="已打开的文章">
       {documents.map((document, index) => <div key={document.id} className={`document-tab ${selectedId === document.id ? "is-active" : ""}`}>

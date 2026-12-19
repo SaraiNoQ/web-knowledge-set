@@ -53,17 +53,10 @@
   & .cloud-reader:has(.ink-article-head) > .markdown-preview { padding:25px calc(var(--reading-margin, 20) * .3%) 56px; }
   & .cloud-reader:has(.ink-article-head[data-repeats-title]) > .markdown-preview > h1:first-child { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); }
   & .ink-article-head[data-repeats-title] ~ .markdown-preview > h1:first-child + p { margin-top:0; }
-  & .cloud-reader .ink-article-head ~ .markdown-preview h2 { font-size:1.26em; }
   & .ink-article-head .ui-button { font-weight:450; }
   & .cloud-reader:has(.ink-article-head) > .markdown-preview::before { display:none; }
   & .reader-main .markdown-preview > :first-child { margin-top:0; }
   & .reader-sidebar { height:100%; min-height:0; background:var(--paper); }
-  & .reader-sidebar > header { padding:16px 14px 0; border:0; }
-  & .reader-sidebar-tabs { justify-content:flex-start; }
-  & .reader-sidebar-tabs > button.ui-button { flex:none; padding:4px 8px; min-height:30px; font-size:12px; }
-  & .reader-sidebar-tabs > button:first-child { font-size:14px; }
-  & .reader-sidebar-tabs > button[aria-pressed="true"] { color:var(--ink); background:transparent; }
-  & .reader-sidebar-content { padding:10px 26px 24px; }
   & .ink-outline li { display:block; position:relative; }
   & .ink-outline li > ul { margin-inline-start:16px; }
   & .ink-outline li::before, & .ink-outline li > ul > li:first-child::after {
@@ -84,7 +77,7 @@
   & .ink-outline-row:has([aria-current]) .ink-node::before { color:var(--ink); background:var(--ink); }
   & button.ink-node:hover::before, & button.ink-node:focus-visible::before { outline:2px solid var(--ink-soft); outline-offset:2px; }
   & .ink-outline .outline-heading { min-height:36px; padding:7px 4px; justify-content:flex-start; text-align:start; font-size:13px; line-height:22px; }
-  & .ink-related { margin:22px -26px 0; padding:22px 26px; border-top:1px solid var(--line); }
+  & .ink-related { border-top:1px solid var(--line); }
   & .ink-related h3 {display:flex; align-items:center; gap:9px; font:550 14px/1.5 var(--font-sans); margin:0 0 14px;}
   & .ink-related button { width:100%; justify-content:flex-start; text-align:left; gap:8px; font-weight:400; min-height:34px; }
   & button.ink-related-link { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:9px; padding:6px 0; }

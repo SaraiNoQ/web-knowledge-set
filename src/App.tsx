@@ -1,3 +1,4 @@
+import { useReadingHistory } from "./themes/paper-ink/useReadingHistory";
 import { interfaceThemes, useInterfaceTheme } from "./themes/registry";
 import { HomeShelf, type HomeViewState } from "./components/HomeShelf";
 import { HomeShelfCache } from "./home-cache";
@@ -384,7 +385,14 @@ function markPaneScroll(event: import("react").UIEvent<HTMLDivElement>) {
   if (pane && pane.hasAttribute("data-scrolled") !== scrolled) pane.toggleAttribute("data-scrolled", scrolled);
 }
 
-const headingComponents = Object.fromEntries(["h1", "h2", "h3", "h4", "h5", "h6"].map((tag) => [tag, ({ node, children, ...props }: { node?: { position?: { start: { offset?: number } } }; children?: ReactNode }) => createElement(tag, { ...props, "data-heading-offset": node?.position?.start.offset }, children)])) as Components;
+const headingComponents = Object.fromEntries(["h1", "h2", "h3", "h4", "h5", "h6"].map(tag => [
+  tag, ({ node, children, ...props }: { node?: { position?: { start: { offset?: number } } }; children?: ReactNode }) => {
+    const first = Array.isArray(children) ? children[0] : children;
+    const numbered = tag === "h2" && typeof first === "string" &&
+      /^\s*(?:第[一二三四五六七八九十百零〇两\d]+[部章节篇卷]|[（(]?[一二三四五六七八九十百零〇两\d]+[）)、.．:：\s])/u.test(first);
+    return createElement(tag, { ...props, "data-heading-offset": node?.position?.start.offset, "data-numbered": numbered || undefined }, children);
+  },
+])) as Components;
 
 interface PreviewSourceNode {
   type: string;
@@ -698,7 +706,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [semanticRefresh, setSemanticRefresh] = useState(0);
   const [shortcutHelp, setShortcutHelp] = useState(false);
   const quickJumpRef = useRef(false);
-  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState<string | null>(null);
+  const quickActionsOpen = quickSearch !== null;
   const [guideOpen, setGuideOpen] = useState(false);
   const [inTrash, setInTrash] = useState(false);
   const [listLoading, setListLoading] = useState(true);
@@ -962,6 +971,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const selectionEnabled = !cloudMode && !desktopRuntime;
   const workspaceVisible = !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen;
   const inkWorkspace = workspace === "library" && workspaceVisible && !guideOpen;
+  const visits = useReadingHistory(inkWorkspace, {
+    documentId: selectedId, view: libraryView, search: sidebarSearch, map: graphMode && !selectedId,
+    collapsed: libraryCollapsed, fromMap: graphReturnRef.current,
+  });
   const showTools = inkWorkspace ? (inkTools ?? (!narrowWorkspace && Boolean(selectedId))) : toolsOpen;
   const directoryVisible = workspaceVisible && !graphMode && !libraryCollapsed && !(narrowWorkspace && selectedId) && (!narrowWorkspace || Boolean(selectedId) || homeDirectoryOpen);
   const immersiveActive = !cloudMode && immersiveMode && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen;
@@ -3009,13 +3022,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const openKnowledgeMap = async () => {
-    if (closing || (!graphMode && !await closeDocument())) return;
+    if (closing || (!graphMode && !await canLeaveLibraryPage())) return;
     if (paperInk) {
       setLibraryCollapsed(true);
       setInkDirectory(false);
     }
     if (graphMode) return;
     graphReturnRef.current = false;
+    setSelectedId(null);
     setGraphMounted(true);
     setGraphMode(true);
   };
@@ -3043,11 +3057,15 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return true;
   };
 
-  const applyLibraryView = async (view: LibraryView) => {
+  const canLeaveLibraryPage = async () => {
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
     if (!await confirmDiscardChanges("当前修改尚未保存，确定离开吗？")) return false;
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
     invalidateNavigation();
+    return true;
+  };
+
+  const resetLibraryView = (view: LibraryView) => {
     graphReturnRef.current = false;
     setGraphMode(false);
     setLibraryView(view);
@@ -3067,7 +3085,29 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setCollectionFilter("");
     setFavoriteFilter(view === "favorites" ? true : undefined);
     setImportNotice("");
+  };
+
+  const applyLibraryView = async (view: LibraryView) => {
+    if (!await canLeaveLibraryPage()) return false;
+    resetLibraryView(view);
     return true;
+  };
+
+  const historyLocked = closing || organizationSaving || batchBusy || captureApplying || Boolean(collectionAction || tagAction) ||
+    navigationMutationLocked || saveState === "saving" || discardPromptOpen;
+  const travel = async (step: -1 | 1) => {
+    const target = step < 0 ? visits.back : visits.forward;
+    if (!target || historyLocked || !await canLeaveLibraryPage()) return;
+    visits.move(step);
+    if (target.view !== libraryView || target.search !== sidebarSearch) resetLibraryView(target.view);
+    setSidebarSearch(target.search);
+    setLibraryCollapsed(target.collapsed);
+    setInkDirectory(narrowWorkspace && !target.documentId && !target.map);
+    setReadingAnchorTarget(null);
+    graphReturnRef.current = target.fromMap;
+    if (target.map) setGraphMounted(true);
+    setGraphMode(target.map);
+    setSelectedId(target.documentId);
   };
 
   const toggleDirectory = async () => {
@@ -3098,12 +3138,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.requestAnimationFrame(() => sidebarSearchRef.current?.focus());
       return;
     }
-    if (!await applyLibraryView("all")) return;
+    if (!await canLeaveLibraryPage()) return;
+    resetLibraryView("all");
     setSidebarSearch(true);
     window.requestAnimationFrame(() => sidebarSearchRef.current?.focus());
   };
 
-  const openQuickActions = () => setQuickActionsOpen(true);
+  const openQuickActions = () => setQuickSearch("");
 
   const runBatchAction = async () => {
     if (
@@ -3463,6 +3504,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       );
       setItems((previous) => previous.filter((item) => item.id !== document.id));
       setTotal((value) => Math.max(0, value - 1));
+      visits.forget(document.id);
       selectedDocumentRevisionsRef.current.delete(document.id);
       setSelectedIds((previous) => { const next = new Set(previous); next.delete(document.id); return next; });
       setPage(1);
@@ -3509,6 +3551,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         title: "永久删除", confirmLabel: "永久删除", tone: "danger",
       })) return;
       await api.permanentlyDeleteDocument(document.id, document.revision, stored?.draftRevision ?? null);
+      visits.forget(document.id);
       setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== document.id));
       selectedDocumentRevisionsRef.current.delete(document.id);
       setSelectedIds((previous) => { const next = new Set(previous); next.delete(document.id); return next; });
@@ -3937,7 +3980,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   useReaderContext(currentDoc && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
     id: currentDoc.id, title: currentDoc.title, revision: currentDoc.revision, kind: currentDoc.kind, folderId: currentDoc.folderId,
     blockedReason: derivedBlockedReason,
-  } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor));
+  } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
     return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal">知</span><p>正在打开知识库…</p></main>;
   }
@@ -4027,7 +4070,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {heading ? title : Array.from(title).slice(0, 20).join("") + (Array.from(title).length > 20 ? "…" : "")}
     </TitleButton>;
   }
-  const activeTab = openDocuments.findIndex(tab => tab.id === selectedId);
   const inkRead = inkWorkspace && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt && !cloudEditing && !dirty && !metadataDirty;
   const openInkMode = (mode: DerivedMode) => {
     setDerivedPreferredType(mode);
@@ -4090,7 +4132,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         </section>
       </Modal>}
 
-      <QuickActions open={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} onOpenDocument={async (id) => {
+      <QuickActions open={quickActionsOpen} initialQuery={quickSearch ?? ""} onClose={() => setQuickSearch(null)} onOpenDocument={async (id) => {
         if (id !== selectedId && !await selectDocument(id)) return false;
         setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); setGraphMode(false); graphReturnRef.current = false;
         quickJumpRef.current = true; return true;
@@ -4189,8 +4231,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {inkWorkspace && Topbar && <Topbar
         guard={guardNavigation}
         directory={<IconButton ref={libraryRailRef} label="切换资料目录" aria-expanded={narrowWorkspace ? inkDirectory : !libraryCollapsed} onClick={() => { if (narrowWorkspace) { setInkDirectory(!inkDirectory); setLibraryCollapsed(false); } else setLibraryCollapsed(!libraryCollapsed); }}><WorkspaceIcon name="panel" size={16} /></IconButton>}
-        previous={<IconButton label="上一个标签页" disabled={!openDocuments[activeTab - 1]} onClick={() => void selectTab(openDocuments[activeTab - 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
-        next={<IconButton label="下一个标签页" disabled={!openDocuments[activeTab + 1]} onClick={() => void selectTab(openDocuments[activeTab + 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
+        previous={<IconButton label="后退" disabled={historyLocked || !visits.back} onClick={() => void travel(-1)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
+        next={<IconButton label="前进" disabled={historyLocked || !visits.forward} onClick={() => void travel(1)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
         folder={folders.find(f => f.id === currentDoc?.folderId)?.name || "资料库"} documents={documentTabs}
         create={<IconButton label="新建笔记" disabled={closing || importing} onClick={async () => {
           if (await createArticle()) {

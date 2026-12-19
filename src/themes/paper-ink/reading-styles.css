@@ -1,0 +1,103 @@
+/* Each treatment keeps the reader's font size, tracking and chosen line height. */
+:root[data-interface-theme="paper-ink"] {
+  --book-accent: #934632;
+  &[data-theme="dark"] { --book-accent: #edb297; }
+  & .ui-select-menu:has(.ink-style-option) { min-width: 152px; }
+  & .ink-style-option { display: flex; align-items: center; gap: 13px; padding: 3px 0; font-size: 14px; }
+  & .ink-style-option svg { background: var(--paper); color: var(--ink-soft); border: 1px solid var(--line-strong); border-radius: 2px; }
+  & .ink-style-option[data-style="paper"] { font-family: var(--font-serif); }
+  & .ink-style-option[data-style="editorial"] { font: 650 16px var(--font-serif); }
+  & .ink-style-option[data-style="technical"] { font: 13px var(--font-mono); }
+  & .markdown-preview p { text-wrap: pretty; }
+  & .markdown-preview :not(pre) > code { color: var(--vermilion-dark); }
+  & .ink-workbench .cloud-reader .ink-article-head ~ .markdown-preview { padding-top: var(--body-space, 25px); }
+  & [data-reading-style="paper"] {
+    --body-space: 32px;
+    & .ink-article-head { padding-top: clamp(40px, 5vw, 72px); }
+    & .ink-article-head h1 { font: 600 clamp(27px, 2.3vw, 39px)/1.55 var(--font-serif); letter-spacing: .08em; }
+    & .ink-title-button, & input.ink-title-input { text-align: center; }
+    & .ink-article-actions { justify-content: center; }
+    & .ink-engraving { inset-inline: 0; mask-image: linear-gradient(90deg,#000,transparent 38%,transparent 62%,#000); opacity: .38; }
+    & .ink-article-head dl { text-align: center; border-top: 0; margin-top: 18px; }
+    & .ink-article-head dl > div + div { padding-left: 0; }
+    & .markdown-preview > p { text-indent: 2em; margin-block: .75em; text-align: justify; }
+    & .markdown-preview > p:has(img, .external-image-note, .offline-image) { text-indent: 0; }
+    & .markdown-preview h2 {
+      text-align: center; font-size: 1.34em; font-weight: 600; margin: 2em 0 1em;
+      padding: 0; letter-spacing: .07em; border: 0;
+    }
+    & .markdown-preview h2::before, & .markdown-preview h2::after {
+      content: ""; display: inline-block; width: 1.65em; height: 1px; background: var(--gold);
+      vertical-align: middle; margin: 0 .85em; opacity: .7;
+    }
+    & .markdown-preview blockquote {
+      position: relative; margin: 1.5em 5%; padding: .75em 1.4em; color: var(--ink-soft); border: 0;
+      background: color-mix(in srgb, var(--paper-light) 70%, transparent);
+    }
+    & .markdown-preview blockquote::before, & .markdown-preview blockquote::after {
+      content: ""; position: absolute; width: .75em; height: .75em; border: solid var(--gold); opacity: .8;
+    }
+    & .markdown-preview blockquote::before { inset: 0 auto auto 0; border-width: 1px 0 0 1px; }
+    & .markdown-preview blockquote::after { inset: auto 0 0 auto; border-width: 0 1px 1px 0; }
+  }
+  & [data-reading-style="minimal"] {
+    & .ink-article-head h1 { font-weight: 550; letter-spacing: -.015em; }
+    & .ink-engraving { opacity: .4; }
+    & .markdown-preview h2 { margin: 1.85em 0 .7em; font-size: 1.26em; font-weight: 600; }
+    & .markdown-preview blockquote { margin: 1.25em 0; padding-block: 0; }
+  }
+  & [data-reading-style="editorial"] {
+    --body-space: 32px;
+    & .ink-article-head h1 {
+      font: 750 clamp(33px, 3vw, 54px)/1.32 var(--font-serif);
+      letter-spacing: -.02em; margin-bottom: 21px;
+    }
+    & .ink-article-head dl { border-top: 2px solid var(--ink); border-bottom: 3px double var(--line-strong); }
+    & .ink-article-head dt { color: var(--book-accent); font-weight: 550; }
+    & .markdown-preview { counter-reset: chapter; }
+    & .markdown-preview > p:first-child::first-letter,
+    & .markdown-preview > h1:first-child + p::first-letter {
+      float: left; font: 650 3.35em/1 var(--font-serif); color: var(--book-accent);
+      margin: .09em .13em 0 0;
+    }
+    & .markdown-preview > p:first-child:has(img,code,.external-image-note,.katex)::first-letter,
+    & .markdown-preview > h1:first-child + p:has(img,code,.external-image-note,.katex)::first-letter {
+      float: none; font: inherit; margin: 0; color: inherit;
+    }
+    & .markdown-preview > h2 {
+      counter-increment: chapter; margin: 1.55em 0 .7em; padding: 0; border: 0; font: 700 1.52em/1.5 var(--font-serif);
+    }
+    & .markdown-preview > h2:not([data-numbered])::before {
+      content: counter(chapter, decimal-leading-zero) "  / " / "";
+      font: italic 500 1.05em var(--font-serif); color: var(--book-accent); margin-right: .38em;
+    }
+    & .markdown-preview blockquote {
+      position: relative; margin: 1.8em 0; border: 0; padding: 1em 1.25em 1em 3.2em;
+      font-size: 1.14em; color: var(--ink); background: color-mix(in srgb, var(--book-accent) 6%, var(--paper));
+    }
+    & .markdown-preview blockquote::before {
+      content: "“" / ""; position: absolute; top: .16em; left: .21em; color: var(--book-accent);
+      font: 500 3.6em/1 var(--font-serif);
+    }
+  }
+  & [data-reading-style="technical"] {
+    --body-space: 16px;
+    & .ink-article-head { padding-top: 23px; }
+    & .ink-article-head h1 { font: 650 clamp(22px,1.75vw,31px)/1.36 var(--font-sans); margin-bottom: 12px; }
+    & .ink-engraving { opacity: .23; }
+    & .ink-article-head dl { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 15px; padding: 9px 0; }
+    & .ink-article-head dl > div { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+    & .ink-article-head dl > div + div { border: 0; padding: 0; }
+    & .ink-article-head dt { flex: none; }
+    & .ink-article-head dd { margin: 0; font: 12px/1.5 var(--font-mono); }
+    & .markdown-preview h2, & .markdown-preview h3 { font-size: 1.05em; font-weight: 650; margin: 1.2em 0 .45em; padding: .32em 0; border-bottom: 1px solid var(--line); }
+    & .markdown-preview h2::before, & .markdown-preview h3::before { content: "##" / ""; margin-right: .6em; color: var(--moss); font: 500 .85em var(--font-mono); }
+    & .markdown-preview h3::before { content: "###" / ""; }
+    & .markdown-preview p { margin: .45em 0; }
+    & .markdown-preview blockquote { margin: .85em 0; padding: .25em .85em; font-size: .92em; border-left: 2px solid var(--moss); }
+    & .markdown-preview :is(ul,ol) { margin-block: .5em; padding-inline-start: 1.55em; }
+    & .markdown-preview li { margin-block: .1em; }
+    & .markdown-preview pre { margin: 1em 0; padding: .8em 1em; font-size: .95em; }
+    & .markdown-preview li::marker { color: var(--moss); font-family: var(--font-mono); }
+  }
+}

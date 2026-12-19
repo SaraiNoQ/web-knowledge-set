@@ -33,3 +33,31 @@
     & .settings-content {padding:24px 18px;}
   }
 }
+
+:root[data-interface-theme="paper-ink"] .ink-secondary .ink-glossary {
+  margin: 24px 0 36px; padding: 0; border: 0;
+  & header, & h3, & li, & .reader-tool-actions { display: flex; align-items: center; gap: 8px; }
+  & header, & li { justify-content: space-between; }
+  & header { flex-wrap: wrap; }
+  & h3 { margin: 0; font: 550 18px var(--font-sans); }
+  & h3 span { color: var(--ink-soft); font: 13px var(--font-mono); }
+  & .reader-tool-actions { margin: 0; }
+  & .ui-button { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+  & .ui-icon-button { color: var(--ink-soft); width: 32px; padding: 0; }
+  & .ui-icon-button:hover { color: var(--alert-ink); background: var(--row-hover); }
+  & form { grid-template-columns: 1fr 1fr auto; align-items: end; gap: 12px; padding: 17px 0; border-block: 1px solid var(--line); }
+  & label { min-width: 0; display: grid; gap: 7px; color: var(--ink-soft); font-size: 13px; }
+  & form :is(input,.ui-button) { min-height: 36px; }
+  & ul { margin-top: 0; }
+  & li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  & li > span { flex: 1; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  @media (min-width: 761px) {
+    & form { grid-template-columns: 1fr 1fr 104px; }
+    & li > span { flex: 0 0 calc(100% - 116px); }
+  }
+  & li > span > span { color: var(--ink-soft); }
+  @media (max-width: 760px) {
+    & form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    & form button { grid-column: 1/-1; }
+  }
+}

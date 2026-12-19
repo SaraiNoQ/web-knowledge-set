@@ -1,5 +1,7 @@
 import { Component, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { PaperSelection } from "../themes/paper-ink/PaperSelection";
+import { useInterfaceTheme } from "../themes/registry";
 import { api as coreApi, readerDataApi, streamSelectionTranslation } from "../api";
 import { READER_SELECTION_MAX_CHARS, parseTranslationGlossary, type ReaderSelection } from "../../shared/reader-tools";
 import { builtinReaderTools, readerTools, readerToolStorage, type ReaderToolApi, type ReaderToolManifest } from "./runtime";
@@ -45,9 +47,15 @@ function FloatingTool({ title, children, onClose }: { title: string; children: R
 export function ReaderToolsHost() {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
   const toast = useToast();
+  const ink = useInterfaceTheme() === "paper-ink";
   const external = useExternalPlugins();
   const externalKey = JSON.stringify(external.plugins.map((item) => [item.id, item.sha256, item.enabled]));
   const [modal, setModal] = useState(false);
+  const lastReceipt = useRef<string | null>(null);
+  const notify = (message: string) => {
+    if (lastReceipt.current) toast.dismiss(lastReceipt.current);
+    lastReceipt.current = toast.success(message);
+  };
   const [hiddenSelection, setHiddenSelection] = useState<ReaderSelection | null>(null);
   const active = useRef(new Map<string, { controller: AbortController; retry: number; packageSha?: string }>());
   useEffect(() => { readerTools.syncExternalEnabled(external.plugins.filter((item) => item.enabled).map((item) => item.id)); }, [externalKey]);
@@ -58,14 +66,21 @@ export function ReaderToolsHost() {
     });
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] }); update();
     const capture = (event: Event) => { if (captureReaderSelection(event)) setHiddenSelection(null); };
-    document.addEventListener("pointerdown", beginReaderSelection);
+    const start = (event: PointerEvent) => {
+      beginReaderSelection(event);
+      // Keep the quote for the side panel and shortcuts when dismissing the floating actions.
+      if (ink && event.target instanceof Element && !event.target.closest(".ink-selection-bar")) {
+        setHiddenSelection(readerTools.getSnapshot().selection);
+      }
+    };
+    document.addEventListener("pointerdown", start);
     document.addEventListener("pointercancel", beginReaderSelection);
     document.addEventListener("pointerup", capture);
     document.addEventListener("keyup", capture);
     const scroll = () => setHiddenSelection(readerTools.getSnapshot().selection);
     document.addEventListener("scroll", scroll, true);
-    return () => { observer.disconnect(); document.removeEventListener("pointerdown", beginReaderSelection); document.removeEventListener("pointercancel", beginReaderSelection); document.removeEventListener("pointerup", capture); document.removeEventListener("keyup", capture); document.removeEventListener("scroll", scroll, true); };
-  }, []);
+    return () => { observer.disconnect(); document.removeEventListener("pointerdown", start); document.removeEventListener("pointercancel", beginReaderSelection); document.removeEventListener("pointerup", capture); document.removeEventListener("keyup", capture); document.removeEventListener("scroll", scroll, true); };
+  }, [ink]);
   useEffect(() => {
     for (const [id, value] of active.current) if (!state.enabled.includes(id) || value.retry !== (state.retries[id] ?? 0) || value.packageSha !== external.plugins.find((item) => item.id === id)?.sha256) { value.controller.abort(); active.current.delete(id); readerTools.unregister(id); translationCache.clear(); }
     const items = [...builtinReaderTools, ...external.plugins.filter((item) => item.enabled).map((item) => ({
@@ -158,9 +173,22 @@ export function ReaderToolsHost() {
     return () => document.removeEventListener("keydown", key);
   }, [state.tools]);
   const selection = state.selection, tool = state.overlay ? state.tools[state.overlay] : null;
-  const ribbon = selection && selection !== hiddenSelection && state.context && !state.context.blockedReason && !state.overlay && !modal ? <div className="reader-selection-actions" role="toolbar" aria-label="选区操作" style={{ left: Math.max(8, Math.min(selection.rect.left, innerWidth - 230)), top: Math.max(8, Math.min(innerHeight - 50, selection.rect.top + selection.rect.height + 8)) }} onPointerDown={(event) => event.preventDefault()}>
-    <Button onClick={() => void readerDataApi.annotate(selection.documentId, selection.revision, selection.anchor).then(() => { toast.success("摘录已保存。"); window.dispatchEvent(new Event("zhiye:reading-data-changed")); }, (cause) => toast.error((cause as Error).message))}>保存摘录</Button>
+  const visible = selection && selection !== hiddenSelection && state.context && !state.context.blockedReason && !state.overlay && !modal;
+  const save = async (item: ReaderSelection, note = "") => {
+    await readerDataApi.annotate(item.documentId, item.revision, item.anchor, note);
+    notify(note ? "笔记已保存到摘录。" : "摘录已保存。");
+    window.dispatchEvent(new Event("zhiye:reading-data-changed"));
+  };
+  const ribbon = visible && !ink ? <div className="reader-selection-actions" role="toolbar" aria-label="选区操作" style={{ left: Math.max(8, Math.min(selection.rect.left, innerWidth - 230)), top: Math.max(8, Math.min(innerHeight - 50, selection.rect.top + selection.rect.height + 8)) }} onPointerDown={(event) => event.preventDefault()}>
+    <Button onClick={() => void save(selection).catch(cause => toast.error((cause as Error).message))}>保存摘录</Button>
     {Object.entries(state.tools).map(([id, entry]) => <Button key={id} onClick={() => readerTools.open(id)}>{entry.module.selectionAction.title}</Button>)}
   </div> : null;
-  return createPortal(<div className="reader-overlay-host" style={{ visibility: modal ? "hidden" : undefined }}>{ribbon}{tool && state.context && <FloatingTool key={`${state.overlay}:${state.context.id}:${state.context.revision}`} title={tool.module.manifest.name} onClose={readerTools.close}><ReaderToolBoundary onClose={readerTools.close}><tool.module.Overlay api={tool.api} selection={selection} active={!modal} /></ReaderToolBoundary></FloatingTool>}</div>, document.body);
+  return createPortal(<>
+    <div className="reader-overlay-host" style={{ visibility: modal ? "hidden" : undefined }}>
+      {ribbon}
+      {tool && state.context && <FloatingTool key={`${state.overlay}:${state.context.id}:${state.context.revision}`} title={tool.module.manifest.name} onClose={readerTools.close}><ReaderToolBoundary onClose={readerTools.close}><tool.module.Overlay api={tool.api} selection={selection} active={!modal} /></ReaderToolBoundary></FloatingTool>}
+    </div>
+    {ink && state.context && <PaperSelection key={state.context.id} selection={visible ? selection : null}
+      title={state.context.title} tools={state.tools} notify={notify} dismiss={() => setHiddenSelection(selection)} save={save} />}
+  </>, document.body);
 }
