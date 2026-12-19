@@ -4,20 +4,21 @@ import type { CSSProperties, ReactNode } from "react";
 import { Button } from "./Controls";
 import { MATERIAL_SPRING } from "./InteractionMotion";
 
-export function SegmentedControl<T extends string>({ label, value, options, onChange, disabled = false, className = "" }: {
+export function SegmentedControl<T extends string>({ label, value, options, onChange, disabled = false, className = "", showIconTitles = true }: {
   label: string;
   value: T;
   options: readonly { value: T; label: string; icon?: ReactNode; disabled?: boolean }[];
   onChange: (value: T) => void;
   disabled?: boolean;
   className?: string;
+  showIconTitles?: boolean;
 }) {
   const spring = interfaceThemes[useInterfaceTheme()].motion === "spring";
   const selected = Math.max(0, options.findIndex((option) => option.value === value));
   return <fieldset className={`ui-segmented ${className}`} disabled={disabled} style={{ "--segment-count": options.length } as CSSProperties}>
     <legend className="sr-only">{label}</legend>
     {spring && <motion.span aria-hidden="true" className="ui-segmented-surface" initial={false} animate={{ x: `${selected * 100}%` }} transition={MATERIAL_SPRING} />}
-    {options.map((option, index) => <Button key={option.value} variant="ghost" density="compact" aria-pressed={value === option.value} aria-label={option.label} title={option.icon ? option.label : undefined} disabled={option.disabled} onClick={() => onChange(option.value)} onKeyDown={(event) => {
+    {options.map((option, index) => <Button key={option.value} variant="ghost" density="compact" aria-pressed={value === option.value} aria-label={option.label} title={option.icon && showIconTitles ? option.label : undefined} disabled={option.disabled} onClick={() => onChange(option.value)} onKeyDown={(event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const choices = options.map((candidate, item) => !candidate.disabled ? item : -1).filter((item) => item >= 0);

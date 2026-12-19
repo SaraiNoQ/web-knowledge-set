@@ -5,6 +5,8 @@ import { searchTerms } from "../../shared/search";
 import { api } from "../api";
 import { Button, IconButton, Select, Checkbox, Input } from "./ui/Controls";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
+import { useInterfaceTheme } from "../themes/registry";
+import { PaperSearchSort, paperExcerpts } from "../themes/paper-ink/SearchResults";
 import "../library-search.css";
 
 export interface LibrarySearchProps {
@@ -32,6 +34,7 @@ function highlight(text: string, query: string, caseSensitive: boolean): ReactNo
 
 export function LibrarySearch({ folders, refreshKey, inputRef, onOpen, active }: LibrarySearchProps) {
   const id = useId();
+  const paperInk = useInterfaceTheme() === "paper-ink";
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<DocumentSearchScope>("all");
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -109,15 +112,19 @@ export function LibrarySearch({ folders, refreshKey, inputRef, onOpen, active }:
     {!term ? <div className="library-search-start">
       {history.length > 0 && <div className="library-search-history"><div className="library-search-history-heading"><h3>最近搜索</h3><IconButton className="library-search-icon" label="清除记录" onClick={() => setHistory([])}><WorkspaceIcon name="close" size={16} /></IconButton></div>{history.map((value) => <Button type="button" key={value} onClick={() => changeQuery(value)}><WorkspaceIcon name="search" size={14} /><span>{value}</span></Button>)}</div>}
     </div> : <>
-      <div className="library-search-summary"><span role="status" aria-live="polite">{loading ? "正在搜索…" : result ? `${result.total} 篇结果` : "搜索结果"}</span><label><span className="sr-only">搜索结果排序</span><Select density="compact" aria-label="搜索结果排序" value={sort} onChange={(event) => { setSort(event.target.value as DocumentSort); setPage(1); }}><option value="updated">最近修改</option><option value="created">最近添加</option><option value="title">标题排序</option></Select></label></div>
+      <div className="library-search-summary"><span role="status" aria-live="polite">{loading ? "正在搜索…" : result ? `${result.total} 篇结果` : "搜索结果"}</span>{paperInk
+        ? <PaperSearchSort value={sort} onChange={value => { setSort(value); setPage(1); }} />
+        : <label><span className="sr-only">搜索结果排序</span><Select density="compact" aria-label="搜索结果排序" value={sort} onChange={(event) => { setSort(event.target.value as DocumentSort); setPage(1); }}><option value="updated">最近修改</option><option value="created">最近添加</option><option value="title">标题排序</option></Select></label>}</div>
       {error && <div className="library-search-message" role="alert"><p>{error}</p><Button type="button" onClick={() => setRetryKey((value) => value + 1)}>重新搜索</Button></div>}
       {!loading && result?.total === 0 && <p className="library-search-message">没找到织片，试试换词或调整范围。</p>}
       {!loading && result && <div className="library-search-results">{result.items.map((document) => {
         const isExpanded = expanded[document.id] ?? !collapseResults;
-        const snippets = document.searchMatches?.length ? document.searchMatches : [document.sourceUrl].filter(Boolean);
+        const matches = document.searchMatches?.length ? document.searchMatches : [document.sourceUrl].filter(Boolean);
+        const snippets = paperInk ? paperExcerpts(matches, document.title, term) : matches;
+        const canExpand = !paperInk || snippets.length > 0;
         return <article className="library-search-result" key={document.id}>
-          <div className="library-search-result-heading"><IconButton className={`library-search-icon library-search-expand${isExpanded ? " is-expanded" : ""}`} label={`${isExpanded ? "折叠" : "展开"} ${document.title} 的搜索结果`} aria-expanded={isExpanded} aria-controls={`${id}-${document.id}`} onClick={() => setExpanded((previous) => ({ ...previous, [document.id]: !isExpanded }))}><WorkspaceIcon name="chevron" size={14} /></IconButton><Button type="button" className="library-search-result-title" disabled={openingId !== null} onClick={() => void openDocument(document.id)} title={document.title}>{highlight(document.title, term, caseSensitive)}</Button><span className="library-search-kind">{document.kind === "paper" ? "论文" : "文章"}</span></div>
-          {isExpanded && <div className={`library-search-snippets${moreContext ? " has-more-context" : ""}`} id={`${id}-${document.id}`}>{snippets.length ? snippets.slice(0, moreContext ? 5 : 2).map((snippet, index) => <Button type="button" key={index} disabled={openingId !== null} onClick={() => void openDocument(document.id)}>{highlight(snippet, term, caseSensitive)}</Button>) : <p>标题符合，点击查看织片。</p>}</div>}
+          <div className="library-search-result-heading">{canExpand && <IconButton className={`library-search-icon library-search-expand${isExpanded ? " is-expanded" : ""}`} label={`${isExpanded ? "折叠" : "展开"} ${document.title} 的搜索结果`} aria-expanded={isExpanded} aria-controls={`${id}-${document.id}`} onClick={() => setExpanded((previous) => ({ ...previous, [document.id]: !isExpanded }))}><WorkspaceIcon name="chevron" size={14} /></IconButton>}<Button type="button" className="library-search-result-title" disabled={openingId !== null} onClick={() => void openDocument(document.id)} title={document.title}>{highlight(document.title, term, caseSensitive)}</Button><span className="library-search-kind">{document.kind === "paper" ? "论文" : "文章"}</span></div>
+          {canExpand && isExpanded && <div className={`library-search-snippets${moreContext ? " has-more-context" : ""}`} id={`${id}-${document.id}`}>{snippets.length ? snippets.slice(0, moreContext ? 5 : 2).map((snippet, index) => <Button type="button" key={index} disabled={openingId !== null} onClick={() => void openDocument(document.id)}>{highlight(snippet, term, caseSensitive)}</Button>) : <p>标题符合，点击查看织片。</p>}</div>}
         </article>;
       })}</div>}
       {result && result.total > result.pageSize && <nav className="library-search-pagination" aria-label="搜索结果分页"><Button type="button" disabled={loading || page <= 1} onClick={() => setPage(page - 1)}>上一页</Button><span>{page} / {Math.ceil(result.total / result.pageSize)}</span><Button type="button" disabled={loading || page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>下一页</Button></nav>}

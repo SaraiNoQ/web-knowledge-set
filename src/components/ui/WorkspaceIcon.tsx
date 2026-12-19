@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
 
 const shapes = {
+  quote: <path d="M10 5C6 6 3 10 3 15v4h7v-7H6c.4-2 1.6-3.4 4-4zm11 0c-4 1-7 5-7 10v4h7v-7h-4c.4-2 1.6-3.4 4-4z" />,
+  copy: <><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h.5" /></>,
+  bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
+  arrowRight: <path d="M4 12h16m-6-6 6 6-6 6" />,
+  link: <path d="m10 14 4-4m-5 1-3 3a4 4 0 1 0 5 5l3-3m-4-8 3-3a4 4 0 1 1 5 5l-3 3" />,
+  locate: <><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" /></>,
+  review: <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6m-1 3 2 2 5-5" />,
   sparkles: <path d="m9 3 1.8 5.2L16 10l-5.2 1.8L9 17l-1.8-5.2L2 10l5.2-1.8zM18 13l1.1 3.1L22 17.2l-2.9 1.1L18 21.5l-1.1-3.2-2.9-1.1 2.9-1.1z" />,
   history: <path d="M3 10a9 9 0 1 1 1.7 7.8M3 5v5h5m4-3v5l3 2" />,
   arrowUp: <path d="M12 20V4m-6 6 6-6 6 6" />,
+  sortUpdated: <path d="M3 11a8 8 0 1 1 2 6M3 5v6h6M12 7v5l3 2" />,
+  sortCreated: <path d="M4 6h14M4 11h9M4 16h5m8-3v8m-4-4h8" />,
+  sortTitle: <path d="m3 11 3.3-8L10 11M4.4 8h4.2M4 14h6l-6 7h6m7-17v16m-3-3 3 3 3-3" />,
   arrowUpRight: <path d="M6 18 18 6M7 6h11v11" />,
   languages: <path d="M3 6h12M9 3v3m4 0c-1.3 5-4.5 8.5-10 11m2-8c1.4 2.8 3.6 5 7 7m1 5 4-10 4 10m-6.5-4h5" />,
   zoomIn: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6M7 10h6M10 7v6" /></>,

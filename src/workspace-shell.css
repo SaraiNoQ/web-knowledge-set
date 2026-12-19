@@ -19,7 +19,7 @@
 .editor-shell .capture-index, .editor-shell .capture-copy > p { display: none; }
 .editor-shell .capture-copy { grid-column: 1; grid-row: 1 / span 2; }
 .editor-shell .capture-form { grid-column: 2; grid-row: 1; box-shadow: none; }
-.editor-shell .capture-copy h1 { margin: 0; font: 600 var(--font-readable)/1.4 var(--font-sans); }
+.editor-shell .capture-copy h2 { margin: 0; font: 600 var(--font-readable)/1.4 var(--font-sans); }
 .editor-shell .capture-secondary-actions { margin-top: 4px; }
 .editor-shell .capture-form { min-height: 38px; }
 .editor-shell .capture-form input { min-height: 0; min-width: 0; height: 38px; padding-block: 8px; font-size: var(--font-ui); }

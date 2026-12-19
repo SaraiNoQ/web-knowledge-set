@@ -9,12 +9,13 @@ import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 
 interface Props {
   open: boolean;
+  initialQuery?: string;
   onClose: () => void;
   onOpenDocument: (id: string) => Promise<boolean>;
   onCreateArticle: (title: string) => Promise<boolean>;
 }
 
-export function QuickActions({ open, onClose, onOpenDocument, onCreateArticle }: Props) {
+export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument, onCreateArticle }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
@@ -34,14 +35,14 @@ export function QuickActions({ open, onClose, onOpenDocument, onCreateArticle }:
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
+    setQuery(initialQuery);
     setItems([]);
     setTotal(0);
     setActiveIndex(0);
     setError("");
     const frame = window.requestAnimationFrame(() => input.current?.focus());
     return () => window.cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, initialQuery]);
 
   useEffect(() => {
     if (!open || !term) {

@@ -44,13 +44,13 @@ test("directory categories align with article tabs and reuse existing views", as
   await expect(categories.getByRole("button", { name: "收起资料目录", exact: true })).toBeVisible();
   await expect(categories.getByRole("button", { name: "全部资料", exact: true })).toHaveAttribute("aria-pressed", "true");
   for (const immersive of [false, true]) {
-    if (immersive) await page.getByRole("button", { name: "专注阅读", exact: true }).click();
+    if (immersive) await page.getByRole("button", { name: "全屏", exact: true }).click();
     const header = await categories.boundingBox();
     const articleTabs = await page.locator(".document-tabbar").boundingBox();
     expect(header!.height).toBe(42);
     expect(header!.y).toBe(articleTabs!.y);
     expect(header!.height).toBe(articleTabs!.height);
-    if (immersive) await page.getByRole("button", { name: "退出专注", exact: true }).click();
+    if (immersive) await page.getByRole("button", { name: "退出全屏", exact: true }).click();
   }
   await categories.getByRole("button", { name: "收藏", exact: true }).click();
   await expect(page.locator(".directory-document-row").getByRole("button", { name: document.title, exact: true })).toBeVisible();
@@ -387,6 +387,7 @@ test("mobile rail opens quick actions without leaving the current search or read
   const document = await seed(request, "手机搜索返回验收", "MobileReturnToken 正文用于验证手机搜索返回。");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name: "资料库", exact: true }).click();
   const panel = await search(page, "MobileReturnToken");
   const resultTitle = panel.locator(".library-search-result-title");
   await expect(resultTitle).toHaveText(document.title);
@@ -484,4 +485,185 @@ test("search explains source scope only when selected", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await chooseSearchOption(page, "搜索范围", "标题");
   await expect(help).toHaveCount(0);
+});
+
+test("paper ink search cycles sort modes and shows readable matches and history", async ({ page, request }, info) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  const hash = "3a7f".repeat(16);
+  const title = "AI 只打草稿，定稿还得设计师来";
+  await seed(request, title, `![插图](zhiye://asset/${hash})\n\n让 AI 做个开关、做个按钮，出来的只是草稿。真正定稿时，还要判断每个状态是否清楚。`);
+  await seed(request, "设计笔记：从草稿到成品", "用 AI 做第一版，再把时间留给排版与交互。");
+  await page.goto("/");
+  await page.getByRole("button", { name: "高级搜索", exact: true }).click();
+  const panel = page.getByRole("region", { name: "搜索文档" });
+  const input = panel.getByRole("searchbox");
+  await input.fill("草稿");
+  await expect(panel.locator(".library-search-result")).toHaveCount(2);
+  await input.fill("AI");
+  await expect(panel.locator(".library-search-result")).toHaveCount(2);
+  await expect(input).toHaveCSS("outline-style", "none");
+  await expect(panel.locator(".library-search-input")).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  const sort = panel.getByRole("button", { name: /^搜索结果排序/ });
+  const icons = new Set<string>();
+  await sort.hover();
+  await expect(page.getByRole("tooltip")).toContainText("最近修改");
+  await page.mouse.move(0, 0);
+  await sort.focus();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  for (const [value, label] of [["created","最近添加"], ["title","标题排序"], ["updated","最近修改"]]) {
+    icons.add(await sort.locator("svg").innerHTML());
+    const changed = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname === "/api/documents" && url.searchParams.get("q") === "AI" && url.searchParams.get("sort") === value;
+    });
+    await sort.press("Enter");
+    await changed;
+    await expect(sort).toHaveAccessibleName("搜索结果排序：" + label);
+    await expect(page.getByRole("tooltip")).toContainText(label);
+  }
+  expect(icons.size).toBe(3);
+  await sort.press("Escape");
+  const item = panel.locator(".library-search-result").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+  await expect(item.locator(".library-search-snippets")).toContainText("让 AI 做个开关");
+  await expect(item.locator(".library-search-snippets")).not.toContainText("3a7f");
+  await item.getByRole("button", { name: /^折叠/ }).click();
+  await expect(item.locator(".library-search-snippets")).toHaveCount(0);
+  await item.getByRole("button", { name: /^展开/ }).click();
+  await page.mouse.move(0, 0);
+  await page.locator(".sidebar-search-host").screenshot({ path: info.outputPath("search-light.png") });
+  await page.getByRole("button", { name: "深色外观", exact: true }).click();
+  await page.locator(".sidebar-search-host").screenshot({ path: info.outputPath("search-dark.png") });
+  await panel.getByRole("button", { name: "清空输入" }).click();
+  const recent = panel.getByRole("button", { name: "AI", exact: true });
+  const rowBounds = (await recent.boundingBox())!;
+  const iconBounds = (await recent.locator("svg").boundingBox())!;
+  expect(iconBounds.x - rowBounds.x).toBeLessThan(12);
+  await expect(recent).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.locator(".sidebar-search-host").screenshot({ path: info.outputPath("search-history.png") });
+  await recent.click();
+  await expect(input).toHaveValue("AI");
+});
+
+test("paper ink topbar opens notes, quick search, research and a full-width map", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.goto("/");
+  const toolbar = page.locator(".ink-topbar");
+  const library = page.getByRole("complementary", { name: "知识列表" });
+  const directory = toolbar.getByRole("button", { name: "切换资料目录" });
+  const map = toolbar.getByRole("button", { name: "知识地图", exact: true });
+  const research = toolbar.getByRole("button", { name: "研究", exact: true });
+  const shortcuts = library.locator(".ink-brand-actions");
+  const search = shortcuts.getByRole("button", { name: "快捷查找", exact: true });
+  await expect(library.getByRole("button", { name: /^(搜索|知识地图|研究|新建笔记)$/u })).toHaveCount(0);
+
+  await search.click();
+  const dialog = page.getByRole("dialog", { name: "快捷查找", exact: true });
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(library.getByRole("button", { name: "高级搜索", exact: true })).toBeVisible();
+  const note = toolbar.getByRole("button", { name: "新建笔记", exact: true });
+  const created = page.waitForResponse(response => new URL(response.url()).pathname === "/api/documents" && response.request().method() === "POST");
+  await note.click();
+  expect((await created).ok()).toBe(true);
+  await expect(page.locator(".ink-article-head h1")).toHaveText("未命名文章");
+
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill("测试地图入口的未保存正文");
+  await map.click();
+  const discard = page.getByRole("alertdialog", { name: "存在未保存修改" });
+  await discard.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(editor).toHaveText("测试地图入口的未保存正文");
+  await expect(directory).toHaveAttribute("aria-expanded", "true");
+  await map.click();
+  await discard.getByRole("button", { name: "继续并放弃", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "知识地图", exact: true })).toBeVisible();
+  await expect(map).toHaveAttribute("aria-pressed", "true");
+  await expect(directory).toHaveAttribute("aria-expanded", "false");
+  await expect(library).toBeHidden();
+  await toolbar.screenshot({ path: info.outputPath("map-topbar.png") });
+
+  await directory.click();
+  await expect(library).toBeVisible();
+  await map.click();
+  await expect(library).toBeHidden();
+  await research.click();
+  await expect(page.getByRole("region", { name: "研究工作台" })).toBeVisible();
+  await page.getByRole("button", { name: "返回首页", exact: true }).click();
+  await expect(toolbar).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await directory.click();
+  await expect(library).toBeVisible();
+  await map.click();
+  await expect(library).toBeHidden();
+  await expect(directory).toHaveAttribute("aria-expanded", "false");
+  await expect(research).toBeInViewport();
+  expect(await toolbar.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("paper ink sidebar keeps all five view tabs on one row", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  await page.route("**/api/documents?**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("q") || url.searchParams.has("trash")) return route.continue();
+    const items = Array.from({ length: 60 }, (_, index) => result(`ink-row-${index}`, `纸墨滚动验收 ${index + 1}`));
+    return route.fulfill({ json: { items, page: 1, pageSize: items.length, total: items.length } });
+  });
+  await page.goto("/");
+  const library = page.getByRole("complementary", { name: "知识列表" });
+  const nav = library.getByRole("navigation", { name: "目录分类" });
+  const tabs = nav.getByRole("button");
+  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveText(["", "", "", "", ""]);
+  await expect(nav.locator("button > svg")).toHaveCount(5);
+  const labels = ["全部资料", "我的收藏", "论文", "回收站", "高级搜索"];
+  await expect(nav.getByRole("button", { name: "全部资料" })).toHaveAttribute("aria-pressed", "true");
+  await expect(library.getByRole("heading", { name: "整理", exact: true })).toHaveCount(0);
+  await expect(library.getByRole("button", { name: /^(集合|标签|归档)$/u })).toHaveCount(0);
+  for (const width of [1440, 900, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 320) await page.getByRole("button", { name: "切换资料目录" }).click();
+    await expect(nav).toBeVisible();
+    for (const [index, label] of labels.entries()) await expect(tabs.nth(index)).toHaveAccessibleName(label);
+    const bounds = await tabs.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
+    const first = bounds[0];
+    let right = first.x;
+    for (const tab of bounds) {
+      expect(tab.y).toBe(first.y);
+      expect(tab.x).toBeGreaterThanOrEqual(right);
+      right = tab.right;
+    }
+    expect(right).toBeLessThanOrEqual((await nav.boundingBox())!.x + (await nav.boundingBox())!.width);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const trash = nav.getByRole("button", { name: "回收站" });
+  const advanced = nav.getByRole("button", { name: "高级搜索" });
+  const region = library.locator(".sidebar-scroll-region");
+  const bar = (await nav.boundingBox())!;
+  const regionBounds = (await region.boundingBox())!;
+  expect(regionBounds.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await expect.poll(() => region.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await region.evaluate(el => { el.scrollTop = 300; });
+  expect(await region.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  expect((await nav.boundingBox())!.y).toBe(bar.y);
+  await expect(nav.locator("button[title]")).toHaveCount(0);
+  await trash.hover();
+  await advanced.focus();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await trash.click();
+  await expect(trash).toHaveAttribute("aria-pressed", "true");
+  await expect(library.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
+  await expect(library.getByText("已移除的网页", { exact: true })).toHaveCount(0);
+  await expect(library.locator(".result-caption")).toHaveCount(0);
+  await trash.press("ArrowRight");
+  await expect(library.getByRole("searchbox", { name: "搜索文档" })).toBeFocused();
+  await expect(advanced).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(0, 0);
+  const sidebar = (await library.boundingBox())!;
+  await page.screenshot({
+    path: info.outputPath("paper-ink-sidebar-tabs.png"),
+    clip: { x: sidebar.x, y: sidebar.y, width: sidebar.width, height: 226 },
+  });
 });

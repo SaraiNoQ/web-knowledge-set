@@ -1,3 +1,4 @@
+import { useReadingHistory } from "./themes/paper-ink/useReadingHistory";
 import { interfaceThemes, useInterfaceTheme } from "./themes/registry";
 import { HomeShelf, type HomeViewState } from "./components/HomeShelf";
 import { HomeShelfCache } from "./home-cache";
@@ -67,6 +68,7 @@ import { revealReaderAnchor } from "./reader-tools/selection";
 import type { SourceAnchor } from "../shared/reader-tools";
 import { useReaderContext } from "./reader-tools/useReaderContext";
 import { readerTools } from "./reader-tools/runtime";
+import { PaperLandscape } from "./themes/paper-ink/PaperLandscape";
 import { MarkdownStyleSelect } from "./components/MarkdownStyleSelect";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./components/MarkdownEditor";
 import { LibrarySearch } from "./components/LibrarySearch";
@@ -383,7 +385,14 @@ function markPaneScroll(event: import("react").UIEvent<HTMLDivElement>) {
   if (pane && pane.hasAttribute("data-scrolled") !== scrolled) pane.toggleAttribute("data-scrolled", scrolled);
 }
 
-const headingComponents = Object.fromEntries(["h1", "h2", "h3", "h4", "h5", "h6"].map((tag) => [tag, ({ node, children, ...props }: { node?: { position?: { start: { offset?: number } } }; children?: ReactNode }) => createElement(tag, { ...props, "data-heading-offset": node?.position?.start.offset }, children)])) as Components;
+const headingComponents = Object.fromEntries(["h1", "h2", "h3", "h4", "h5", "h6"].map(tag => [
+  tag, ({ node, children, ...props }: { node?: { position?: { start: { offset?: number } } }; children?: ReactNode }) => {
+    const first = Array.isArray(children) ? children[0] : children;
+    const numbered = tag === "h2" && typeof first === "string" &&
+      /^\s*(?:第[一二三四五六七八九十百零〇两\d]+[部章节篇卷]|[（(]?[一二三四五六七八九十百零〇两\d]+[）)、.．:：\s])/u.test(first);
+    return createElement(tag, { ...props, "data-heading-offset": node?.position?.start.offset, "data-numbered": numbered || undefined }, children);
+  },
+])) as Components;
 
 interface PreviewSourceNode {
   type: string;
@@ -671,9 +680,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [inkTools, setInkTools] = useState<boolean | null>(null);
   const [inkDirectory, setInkDirectory] = useState(false);
   const [assistantDock, setAssistantDock] = useState<HTMLDivElement | null>(null);
-  const [inkGroup, setInkGroup] = useState<"集合" | "标签" | null>(null);
-  const [inkArchive, setInkArchive] = useState(false);
-  const archived = (paperInk && inkArchive) || undefined;
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(30);
   const [page, setPage] = useState(1);
@@ -700,7 +706,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [semanticRefresh, setSemanticRefresh] = useState(0);
   const [shortcutHelp, setShortcutHelp] = useState(false);
   const quickJumpRef = useRef(false);
-  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState<string | null>(null);
+  const quickActionsOpen = quickSearch !== null;
   const [guideOpen, setGuideOpen] = useState(false);
   const [inTrash, setInTrash] = useState(false);
   const [listLoading, setListLoading] = useState(true);
@@ -790,7 +797,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const capturePending = useRef(0);
   const [queueError, setQueueError] = useState("");
   const [queueUpdating, setQueueUpdating] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [savePhase, setSaveState] = useState<SaveState | "autosaving">("idle");
+  const saveState = savePhase === "autosaving" ? "saving" : savePhase;
+  const [editorComposing, setEditorComposing] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [draftNotice, setDraftNotice] = useState("");
   const [draftError, setDraftError] = useState("");
@@ -825,7 +834,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (previousTheme.current === themeId) return;
     previousTheme.current = themeId;
     setReadingText(loadReadingText(paperInk));
-    setInkArchive(false); setInkGroup(null);
   }, [themeId, paperInk]);
   const [restoreReadingPosition, setRestoreReadingPosition] = useState(loadRestoreReadingPosition);
   const [readingAnchorTarget, setReadingAnchorTarget] = useState<string | null>(null);
@@ -858,7 +866,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const persistedDraftRef = useRef<DocumentDraft | null>(null);
   const draftSaveChain = useRef<Promise<void>>(Promise.resolve());
   const draftSyncPendingRef = useRef(0);
-  const saveNowRef = useRef<() => Promise<void>>(async () => undefined);
+  const saveNowRef = useRef<(automatic?: boolean) => Promise<void>>(async () => undefined);
   const autoSaveDeadlineRef = useRef<number | null>(null);
   const closeAttemptRef = useRef<string | null>(null);
   const saveInFlight = useRef(false);
@@ -903,7 +911,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   currentDocRef.current = currentDoc;
   sourceMetadataRef.current = sourceMetadata;
   const listContextKey = JSON.stringify([
-    query, searchScope, kindFilter, tag, collectionFilter, archived, favoriteFilter,
+    query, searchScope, kindFilter, tag, collectionFilter, favoriteFilter,
     sortOrder, inTrash, page,
   ]);
   listContextRef.current = listContextKey;
@@ -939,7 +947,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     }
   }, [initialStartup]);
 
-  useEffect(() => setDerivedOpen(false), [selectedId]);
+  useEffect(() => {
+    setDerivedOpen(false);
+    setTitleEdit(edit => edit?.id === selectedId ? edit : null);
+  }, [selectedId]);
 
   useEffect(() => {
     setShowBackToTitle(false);
@@ -960,6 +971,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const selectionEnabled = !cloudMode && !desktopRuntime;
   const workspaceVisible = !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen;
   const inkWorkspace = workspace === "library" && workspaceVisible && !guideOpen;
+  const visits = useReadingHistory(inkWorkspace, {
+    documentId: selectedId, view: libraryView, search: sidebarSearch, map: graphMode && !selectedId,
+    collapsed: libraryCollapsed, fromMap: graphReturnRef.current,
+  });
   const showTools = inkWorkspace ? (inkTools ?? (!narrowWorkspace && Boolean(selectedId))) : toolsOpen;
   const directoryVisible = workspaceVisible && !graphMode && !libraryCollapsed && !(narrowWorkspace && selectedId) && (!narrowWorkspace || Boolean(selectedId) || homeDirectoryOpen);
   const immersiveActive = !cloudMode && immersiveMode && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen;
@@ -1646,7 +1661,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             kind: kindFilter,
             tag,
             collectionId: collectionFilter,
-            favorite: favoriteFilter, archived,
+            favorite: favoriteFilter,
             sort: sortOrder,
             page,
             trash: inTrash ? "only" : undefined,
@@ -1672,7 +1687,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [archived, collectionFilter, favoriteFilter, inTrash, kindFilter, listRefresh, page, query, searchScope, sortOrder, tag]);
+  }, [collectionFilter, favoriteFilter, inTrash, kindFilter, listRefresh, page, query, searchScope, sortOrder, tag]);
 
   useEffect(() => {
     if (!inTrash || !items.some(needsCapturePolling)) return;
@@ -1684,7 +1699,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           scope: searchScope,
           tag,
           collectionId: collectionFilter,
-          favorite: favoriteFilter, archived,
+          favorite: favoriteFilter,
           sort: sortOrder,
           page,
           trash: inTrash ? "only" : undefined,
@@ -1707,7 +1722,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [archived, collectionFilter, favoriteFilter, inTrash, items, page, query, searchScope, sortOrder, tag]);
+  }, [collectionFilter, favoriteFilter, inTrash, items, page, query, searchScope, sortOrder, tag]);
 
   useEffect(() => {
     if (inTrash) setSelectedIds((previous) => new Set(items.filter((item) => previous.has(item.id)).map((item) => item.id)));
@@ -1739,6 +1754,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       return;
     }
     setCloudEditing(false);
+    setEditorComposing(false);
     const controller = new AbortController();
     installCurrentDocument(null);
     setCurrentPaper(null);
@@ -1956,7 +1972,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     });
   }, [closing, cloudMode, currentDoc, dirty, draft, remoteDraftConflict, tombstoneDraft]);
 
-  const saveNow = useCallback(async () => {
+  const saveNow = useCallback(async (automatic = false) => {
     if (
       closeAttemptRef.current || !currentDoc || !draft || currentDoc.status !== "ready" || !dirty ||
       discardConfirmationRef.current ||
@@ -1965,7 +1981,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     ) return;
     const sent = { ...draft, tags: [...draft.tags] };
     saveInFlight.current = true;
-    setSaveState("saving");
+    setSaveState(automatic ? "autosaving" : "saving");
     setSaveError("");
     try {
       if (!cloudMode) await persistDraft(currentDoc, sent);
@@ -1978,9 +1994,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setListRefresh((value) => value + 1);
       if (updated.title !== currentDoc.title || updated.folderId !== currentDoc.folderId || updated.status !== currentDoc.status) setHomeRefresh((value) => value + 1);
       const unchangedSinceRequest = Boolean(draftRef.current && draftsEqual(draftRef.current, sent));
-      if (unchangedSinceRequest) {
+      // A successful patch consumes its matching local draft, even if typing continued.
+      if (persistedDraftRef.current?.documentId === currentDoc.id && draftsEqual(persistedDraftRef.current, sent)) {
         persistedDraftRef.current = null;
-        setDraft(draftOf(updated));
+      }
+      if (unchangedSinceRequest) {
+        setDraft(latest => latest && draftsEqual(latest, sent) ? draftOf(updated) : latest);
         setTagText(updated.tags.join(", "));
         setDraftNotice("");
       }
@@ -2006,14 +2025,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   useEffect(() => {
     autoSaveDeadlineRef.current = dirty ? Date.now() + 20_000 : null;
-  }, [currentDoc?.id, dirty, draft]);
+  }, [currentDoc?.id, dirty, draft, editorComposing]);
 
   useEffect(() => {
-    if (closing || !dirty || saveState === "saving" || saveState === "conflict" || saveState === "error" || currentDoc?.status !== "ready") return;
+    if (closing || editorComposing || discardPromptOpen || !dirty || saveState === "saving" || saveState === "conflict" || saveState === "error" || currentDoc?.status !== "ready") return;
     const remaining = Math.max(0, (autoSaveDeadlineRef.current ?? Date.now() + 20_000) - Date.now());
-    const timer = window.setTimeout(() => { if (!discardConfirmationRef.current) void saveNowRef.current(); }, remaining);
+    const timer = window.setTimeout(() => { if (!discardConfirmationRef.current) void saveNowRef.current(true); }, remaining);
     return () => window.clearTimeout(timer);
-  }, [closing, currentDoc?.status, dirty, discardPromptOpen, saveState]);
+  }, [closing, currentDoc?.id, currentDoc?.status, dirty, discardPromptOpen, draft, editorComposing, saveState]);
 
   useEffect(() => {
     if (saveState !== "saved") return;
@@ -3003,8 +3022,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const openKnowledgeMap = async () => {
-    if (graphMode || closing || !await closeDocument()) return;
+    if (closing || (!graphMode && !await canLeaveLibraryPage())) return;
+    if (paperInk) {
+      setLibraryCollapsed(true);
+      setInkDirectory(false);
+    }
+    if (graphMode) return;
     graphReturnRef.current = false;
+    setSelectedId(null);
     setGraphMounted(true);
     setGraphMode(true);
   };
@@ -3032,16 +3057,18 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return true;
   };
 
-  const applyLibraryView = async (view: LibraryView) => {
+  const canLeaveLibraryPage = async () => {
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
     if (!await confirmDiscardChanges("当前修改尚未保存，确定离开吗？")) return false;
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
     invalidateNavigation();
+    return true;
+  };
+
+  const resetLibraryView = (view: LibraryView) => {
     graphReturnRef.current = false;
     setGraphMode(false);
     setLibraryView(view);
-    setInkArchive(false);
-    setInkGroup(null);
     setSidebarSearch(false);
     setLibraryCollapsed(false);
     setAiSettingsOpen(false);
@@ -3058,7 +3085,29 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setCollectionFilter("");
     setFavoriteFilter(view === "favorites" ? true : undefined);
     setImportNotice("");
+  };
+
+  const applyLibraryView = async (view: LibraryView) => {
+    if (!await canLeaveLibraryPage()) return false;
+    resetLibraryView(view);
     return true;
+  };
+
+  const historyLocked = closing || organizationSaving || batchBusy || captureApplying || Boolean(collectionAction || tagAction) ||
+    navigationMutationLocked || saveState === "saving" || discardPromptOpen;
+  const travel = async (step: -1 | 1) => {
+    const target = step < 0 ? visits.back : visits.forward;
+    if (!target || historyLocked || !await canLeaveLibraryPage()) return;
+    visits.move(step);
+    if (target.view !== libraryView || target.search !== sidebarSearch) resetLibraryView(target.view);
+    setSidebarSearch(target.search);
+    setLibraryCollapsed(target.collapsed);
+    setInkDirectory(narrowWorkspace && !target.documentId && !target.map);
+    setReadingAnchorTarget(null);
+    graphReturnRef.current = target.fromMap;
+    if (target.map) setGraphMounted(true);
+    setGraphMode(target.map);
+    setSelectedId(target.documentId);
   };
 
   const toggleDirectory = async () => {
@@ -3089,12 +3138,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.requestAnimationFrame(() => sidebarSearchRef.current?.focus());
       return;
     }
-    if (!await applyLibraryView("all")) return;
+    if (!await canLeaveLibraryPage()) return;
+    resetLibraryView("all");
     setSidebarSearch(true);
     window.requestAnimationFrame(() => sidebarSearchRef.current?.focus());
   };
 
-  const openQuickActions = () => setQuickActionsOpen(true);
+  const openQuickActions = () => setQuickSearch("");
 
   const runBatchAction = async () => {
     if (
@@ -3454,6 +3504,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       );
       setItems((previous) => previous.filter((item) => item.id !== document.id));
       setTotal((value) => Math.max(0, value - 1));
+      visits.forget(document.id);
       selectedDocumentRevisionsRef.current.delete(document.id);
       setSelectedIds((previous) => { const next = new Set(previous); next.delete(document.id); return next; });
       setPage(1);
@@ -3500,6 +3551,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         title: "永久删除", confirmLabel: "永久删除", tone: "danger",
       })) return;
       await api.permanentlyDeleteDocument(document.id, document.revision, stored?.draftRevision ?? null);
+      visits.forget(document.id);
       setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== document.id));
       selectedDocumentRevisionsRef.current.delete(document.id);
       setSelectedIds((previous) => { const next = new Set(previous); next.delete(document.id); return next; });
@@ -3817,13 +3869,19 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const directoryFilters = useMemo<Omit<DocumentFilters, "folderId" | "unfiled" | "page" | "trash">>(() => ({
     q: query, scope: searchScope, kind: kindFilter, tag, collectionId: collectionFilter,
-    favorite: favoriteFilter, archived, sort: sortOrder,
-  }), [query, searchScope, kindFilter, tag, collectionFilter, archived, favoriteFilter, sortOrder]);
+    favorite: favoriteFilter, sort: sortOrder,
+  }), [query, searchScope, kindFilter, tag, collectionFilter, favoriteFilter, sortOrder]);
   const directoryFoldersChanged = useStableCallback(() => { void refreshFoldersAndCurrent(); });
   const directoryOpen = useStableCallback((id: string) => { if (id === selectedId) setInkDirectory(false); else if (inkWorkspace && graphMode) void openGraphDocument(id); else void selectDocument(id); });
   const directoryMove = useStableCallback(moveDocumentToFolder);
   const directoryTrash = useStableCallback(trashDirectoryDocument);
-  const directoryRename = useStableCallback(promptRenameDocument);
+  const directoryRename = useStableCallback(async (target: DocumentSummary) => {
+    if (!inkWorkspace || target.kind !== "article") return promptRenameDocument(target);
+    if (target.id !== selectedId && !await selectDocument(target.id, false)) return;
+    setInkDirectory(false);
+    setGraphMode(false);
+    setTitleEdit({ id: target.id, revision: target.revision, title: target.title });
+  });
   const directoryCreateArticle = useStableCallback(() => createArticle().then(() => undefined));
   const directoryCreatePaper = useStableCallback(() => { setPaperImportOpen(true); setPaperImportError(""); });
   const directoryKeyDown = useStableCallback(handleListKeyDown);
@@ -3922,7 +3980,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   useReaderContext(currentDoc && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
     id: currentDoc.id, title: currentDoc.title, revision: currentDoc.revision, kind: currentDoc.kind, folderId: currentDoc.folderId,
     blockedReason: derivedBlockedReason,
-  } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor));
+  } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
     return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal">知</span><p>正在打开知识库…</p></main>;
   }
@@ -3986,7 +4044,32 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       inkWorkspace ? ".ink-topbar .ink-tools-toggle" : ".document-tabbar > .ui-icon-button"
     )?.focus());
   };
-  const activeTab = openDocuments.findIndex(tab => tab.id === selectedId);
+  function renderTitleControl(heading: boolean) {
+    const title = currentDoc?.title || (heading ? "未命名文章" : "正在打开…");
+    const start = () => {
+      if (currentDoc) setTitleEdit({ id: currentDoc.id, revision: currentDoc.revision, title: currentDoc.title });
+    };
+    if (titleEdit && titleEdit.id === currentDoc?.id) {
+      return <Input autoFocus aria-label="文章标题" className={heading ? "ink-title-input" : "breadcrumb-title-input"}
+        maxLength={1000} size={heading ? undefined : Math.max(1, Math.min(20, Array.from(titleEdit.title).length))}
+        value={titleEdit.title} onFocus={event => event.target.select()}
+        onChange={event => setTitleEdit({ ...titleEdit, title: event.target.value })} onBlur={() => setTitleEdit(null)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+          event.preventDefault();
+          setTitleEdit(null);
+          if (event.key === "Enter" && titleEdit.title.trim() !== currentDoc.title) void renameDocument(titleEdit, titleEdit.title);
+          requestAnimationFrame(() => readerPanelRef.current?.querySelector<HTMLButtonElement>(".ink-title-button, .breadcrumb-title")?.focus({ preventScroll: true }));
+        }} />;
+    }
+    const TitleButton = heading ? "button" : Button;
+    return <TitleButton type="button" className={heading ? "ink-title-button" : "breadcrumb-title"} title={heading ? "双击修改标题" : currentDoc?.title || "双击修改标题"}
+      aria-label={heading ? title : `修改标题：${title}`} disabled={!currentDoc || organizationLocked || metadataDirty || paperDirty}
+      onDoubleClick={start} onClick={event => { if (event.detail === 0) start(); }}
+      onKeyDown={event => { if (event.key === "F2") { event.preventDefault(); start(); } }}>
+      {heading ? title : Array.from(title).slice(0, 20).join("") + (Array.from(title).length > 20 ? "…" : "")}
+    </TitleButton>;
+  }
   const inkRead = inkWorkspace && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt && !cloudEditing && !dirty && !metadataDirty;
   const openInkMode = (mode: DerivedMode) => {
     setDerivedPreferredType(mode);
@@ -3998,19 +4081,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return opened;
   };
   const documentTabs = <DocumentTabs documents={openDocuments} selectedId={selectedId} dirty={hasUnsavedChanges} disabled={closing || organizationSaving || batchBusy || captureApplying || Boolean(collectionAction) || Boolean(tagAction) || Boolean(lifecycleAction) || restoringRevision !== null} onSelect={selectTab} onClose={closeDocumentTab} toolbar={!inkWorkspace} toolsOpen={showTools} onToggleTools={() => setToolsOpen((value) => !value)} />;
-  const inkNavItem = (label: string, icon: Parameters<typeof WorkspaceIcon>[0]["name"], action: () => void, active = false, suffix?: ReactNode, unavailable = false) =>
-    <Button variant="ghost" className="ink-nav-item" aria-label={label} title={unavailable ? "本机资料库支持此功能" : undefined} aria-current={active ? "page" : undefined} disabled={closing || batchBusy || unavailable} onClick={action}><WorkspaceIcon name={icon} size={17} />{label}{suffix}</Button>;
-  const browseInk = async (view: LibraryView, archive = false) => {
-    if (await applyLibraryView(view)) { setInkArchive(archive); setInkDirectory(true); }
-  };
-  const browseGroup = async (group: "集合" | "标签") => {
-    if (inkGroup === group) { setInkGroup(null); return; }
-    if (!await applyLibraryView("all")) return;
-    setInkGroup(group);
-    try {
-      if (group === "集合") await loadCollections();
-      else setManagedTags(await api.listManagedTags());
-    } catch (cause) { toast.error(userErrorFrom(cause, "无法读取分类。")); }
+  const browseInk = async (view: LibraryView) => {
+    if (await applyLibraryView(view)) setInkDirectory(true);
   };
   return (
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
@@ -4060,7 +4132,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         </section>
       </Modal>}
 
-      <QuickActions open={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} onOpenDocument={async (id) => {
+      <QuickActions open={quickActionsOpen} initialQuery={quickSearch ?? ""} onClose={() => setQuickSearch(null)} onOpenDocument={async (id) => {
         if (id !== selectedId && !await selectDocument(id)) return false;
         setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); setGraphMode(false); graphReturnRef.current = false;
         quickJumpRef.current = true; return true;
@@ -4157,19 +4229,27 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         />
       ) : <>
       {inkWorkspace && Topbar && <Topbar
+        guard={guardNavigation}
         directory={<IconButton ref={libraryRailRef} label="切换资料目录" aria-expanded={narrowWorkspace ? inkDirectory : !libraryCollapsed} onClick={() => { if (narrowWorkspace) { setInkDirectory(!inkDirectory); setLibraryCollapsed(false); } else setLibraryCollapsed(!libraryCollapsed); }}><WorkspaceIcon name="panel" size={16} /></IconButton>}
-        previous={<IconButton label="上一个标签页" disabled={!openDocuments[activeTab - 1]} onClick={() => void selectTab(openDocuments[activeTab - 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
-        next={<IconButton label="下一个标签页" disabled={!openDocuments[activeTab + 1]} onClick={() => void selectTab(openDocuments[activeTab + 1].id)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
+        previous={<IconButton label="后退" disabled={historyLocked || !visits.back} onClick={() => void travel(-1)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
+        next={<IconButton label="前进" disabled={historyLocked || !visits.forward} onClick={() => void travel(1)}><WorkspaceIcon name="chevron" size={14} /></IconButton>}
         folder={folders.find(f => f.id === currentDoc?.folderId)?.name || "资料库"} documents={documentTabs}
-        open={<IconButton label="打开资料" onClick={openQuickActions}><WorkspaceIcon name="plus" size={16} /></IconButton>}
-        style={<MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />}
+        create={<IconButton label="新建笔记" disabled={closing || importing} onClick={async () => {
+          if (await createArticle()) {
+            graphReturnRef.current = false;
+            setGraphMode(false);
+            setInkDirectory(false);
+          }
+        }}><WorkspaceIcon name="plus" size={16} /></IconButton>}
+        research={<IconButton label="研究" disabled={closing} onClick={() => void openStudy()}><WorkspaceIcon name="paper" size={16} /></IconButton>}
+        map={<IconButton label="知识地图" aria-pressed={graphMode} disabled={closing} onClick={() => void openKnowledgeMap()}><WorkspaceIcon name="map" size={16} /></IconButton>}
         display={<IconButton label={displayModeLabel} ref={immersiveToggleRef} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" size={16} /></IconButton>}
         tools={<IconButton className="ink-tools-toggle" label={showTools ? "收起侧栏" : "展开侧栏"} aria-expanded={showTools} onClick={() => { setInkTools(!showTools); setInkDirectory(false); }}><WorkspaceIcon name="panelRight" size={16} /></IconButton>}
       />}
       {!cloudMode && !inkWorkspace && <section className="capture-band" aria-labelledby="capture-title">
         <div className="capture-index" aria-hidden="true">01</div>
         <div className="capture-copy">
-          <h1 id="capture-title">保存网页</h1>
+          <h2 id="capture-title">保存网页</h2>
           <p>输入网址，保存正文和来源。</p>
           {queueControls}
         </div>
@@ -4180,19 +4260,26 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         <aside id="library-panel" className={`library-panel ${libraryCollapsed ? "is-collapsed" : ""}`} aria-label="知识列表">
           {inkWorkspace && Brand && <Brand guard={guardNavigation} onHome={async () => {
             if (await returnToLibrary()) { setInkDirectory(false); setGraphMode(false); }
-          }} onImport={openImport} onCreate={() => void createArticle()} />}
+          }} onImport={openImport} onSearch={openQuickActions} searchOpen={quickActionsOpen} />}
           {!inkWorkspace && <nav className="sidebar-tabbar" aria-label="目录分类">
             <SegmentedControl label="目录视图切换" className="sidebar-category-toggle" value={sidebarSearch ? "search" : libraryView} disabled={closing || batchBusy} options={([["all", "全部资料"], ["favorites", "收藏"], ["paper", "论文"], ["trash", "回收站"], ["search", "搜索"]] as const).map(([value, label]) => ({ value, label, icon: <WorkspaceIcon name={({ all: "list", favorites: "star", paper: "paper", trash: "trash", search: "search" } as const)[value]} size={18} /> }))} onChange={(value) => { if (value === "search") void openSidebarSearch(); else void applyLibraryView(value); }} />
             <IconButton className="sidebar-collapse-button" label="收起资料目录" aria-controls="library-panel" disabled={closing} onClick={() => { setHomeDirectoryOpen(false); setLibraryCollapsed(true); libraryRailRef.current?.focus(); }}><WorkspaceIcon name="panelCollapse" size={18} /></IconButton>
           </nav>}
-          <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
-          {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类">
-            {inkNavItem("搜索","search",openQuickActions,false,<kbd>⌘ K</kbd>)}
-            {inkNavItem("全部资料","list",() => void browseInk("all"),false,libraryView === "all" && !tag && !collectionFilter && !archived ? <small>{total}</small> : null)}
-            {inkNavItem("我的收藏","star",() => void browseInk("favorites"),libraryView === "favorites")}
-            {inkNavItem("论文","paper",() => void browseInk("paper"),libraryView === "paper")}
-            {inkNavItem("知识地图","map",() => { setInkDirectory(false); void openKnowledgeMap(); },graphMode)}
+          {inkWorkspace && <nav className="ink-library-nav" aria-label="目录分类" onClickCapture={guardNavigation}>
+            <SegmentedControl label="目录视图切换" className="ink-library-tabs" showIconTitles={false} value={sidebarSearch ? "search" : libraryView}
+              disabled={closing || batchBusy}
+              options={([
+                ["all", "全部资料", "list"],
+                ["favorites", "我的收藏", "star"],
+                ["paper", "论文", "paper"],
+                ["trash", "回收站", "trash"],
+                ["search", "高级搜索", "quickSearch"],
+              ] as const).map(([value, label, icon]) => ({
+                value, label, icon: <WorkspaceIcon name={icon} size={17} />,
+              }))}
+              onChange={value => { if (value === "search") void openSidebarSearch(); else void browseInk(value); }} />
           </nav>}
+          <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
           <div className="sidebar-search-host" hidden={!sidebarSearch}><LibrarySearch folders={folders} refreshKey={listRefresh} inputRef={sidebarSearchRef} onOpen={selectDocument} active={sidebarSearch && !libraryCollapsed} /></div>
           <div className="sidebar-directory-body" hidden={sidebarSearch}>
           {inTrash && <div className="panel-heading">
@@ -4227,7 +4314,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               <Button type="button" onClick={() => void runBatchAction()} disabled={batchBusy || !batchAction}>{batchBusy ? "处理中…" : "执行操作"}</Button>
             </div>}
           </> : <>
-            <div className="result-caption"><span>{filteredDescription}</span>{items.some(needsCapturePolling) && <span className="polling-mark"><i />更新中</span>}</div>
+            {!inkWorkspace && <div className="result-caption"><span>{filteredDescription}</span>{items.some(needsCapturePolling) && <span className="polling-mark"><i />更新中</span>}</div>}
             {!!items.length && selectionEnabled && <div className="bulk-toolbar" aria-label="当前页批量操作">
               <label><Checkbox disabled={listLoading || batchBusy || itemsContextRef.current !== listContextKey} checked={items.length > 0 && items.every((item) => selectedIds.has(item.id))} onChange={(event) => { if (itemsContextRef.current !== listContextKey) return; selectionContextRef.current = listContextKey; setSelectedIds(event.target.checked ? new Set(items.map((item) => item.id)) : new Set()); }} />本页全选 <strong>{selectedIds.size}</strong> 篇</label>
               {!!selectedIds.size && <><Select density="compact" aria-label="批量操作" disabled={listLoading || batchBusy} value={batchAction} onChange={(event) => setBatchAction(event.target.value as BatchDocumentAction | "")}><option value="">批量操作</option><option value="add-tag">添加标签</option><option value="remove-tag">移除标签</option><option value="add-collection">加入专题</option><option value="remove-collection">移出专题</option><option value="restore">恢复</option></Select>{(batchAction === "add-collection" || batchAction === "remove-collection") && <Select density="compact" aria-label="批量操作专题" disabled={listLoading || batchBusy} value={batchCollectionId} onChange={(event) => setBatchCollectionId(event.target.value)}><option value="">选择专题</option>{collections.map((value) => <option key={value.id} value={value.id}>{value.name}</option>)}</Select>}<Button type="button" onClick={() => void runBatchAction()} disabled={listLoading || batchBusy || !batchAction}>{batchBusy ? "处理中…" : "执行操作"}</Button></>}
@@ -4261,20 +4348,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {batchError && <p className="batch-message error-text" role="alert">{batchError}</p>}
 
           </div>
-          {inkWorkspace && <section className="ink-organize"><h3>整理</h3>
-            {inkNavItem("集合","folder",() => void browseGroup("集合"),inkGroup === "集合", undefined, cloudMode)}
-            {inkNavItem("标签","list",() => void browseGroup("标签"),inkGroup === "标签", undefined, cloudMode)}
-            {inkGroup && <Select aria-label={inkGroup} value={inkGroup === "集合" ? collectionFilter : tag} onChange={event => inkGroup === "集合" ? setCollectionFilter(event.target.value) : setTag(event.target.value)}>
-              <option value="">全部{inkGroup}</option>{(inkGroup === "集合" ? collections.map(v => [v.id,v.name]) : managedTags.map(v => [v.name,v.name])).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
-            </Select>}
-            {inkNavItem("归档","import",() => void browseInk("all",true),!!archived, undefined, cloudMode)}
-            {inkNavItem("回收站","trash",() => void browseInk("trash"),inTrash)}
-            {inkNavItem("研究","paper",() => void openStudy())}
-            {inkNavItem("高级搜索","quickSearch",() => void openSidebarSearch())}
-          </section>}
           </div>
           {inkWorkspace && <footer className="ink-foot" onClickCapture={guardNavigation}>
-            {inkNavItem("设置","settings",() => { setDerivedOpen(false); setAiSettingsOpen(true); })}
+            <Button variant="ghost" className="ink-nav-item" disabled={closing || batchBusy} onClick={() => {
+              setDerivedOpen(false);
+              setAiSettingsOpen(true);
+            }}><WorkspaceIcon name="settings" size={17} />设置</Button>
             <IconButton label="备份恢复" onClick={() => setSafetyOpen(true)}><WorkspaceIcon name="shield" size={16} /></IconButton>
             <IconButton label="使用帮助" onClick={() => setShortcutHelp(true)}><WorkspaceIcon name="help" size={16} /></IconButton><ThemeToggle />
           </footer>}
@@ -4285,11 +4364,15 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {selectedId && <ReadingProgress documentId={selectedId} restorePosition={restoreReadingPosition && readingAnchorTarget !== selectedId} />}
           {selectedId && !inkWorkspace && <div className="workspace-location">
             <IconButton label="返回目录" disabled={closing} onClick={() => void closeDocument()}><Icon size={18}><path d="M20 12H4m6-6-6 6 6 6" /></Icon></IconButton>
-            <span>{folders.find((folder) => folder.id === currentDoc?.folderId)?.name ?? "目录"}</span><WorkspaceIcon name="chevron" size={13} />{titleEdit?.id === currentDoc?.id && titleEdit ? <Input autoFocus className="breadcrumb-title-input" aria-label="文章标题" maxLength={1000} size={Math.max(1, Math.min(20, Array.from(titleEdit.title).length))} value={titleEdit.title} onChange={(event) => setTitleEdit({ ...titleEdit, title: event.target.value })} onBlur={() => setTitleEdit(null)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Escape") { event.preventDefault(); setTitleEdit(null); } if (event.key === "Enter") { event.preventDefault(); const edit = titleEdit; setTitleEdit(null); void renameDocument(edit, edit.title); } }} /> : <Button type="button" className="breadcrumb-title" aria-label={`修改标题：${currentDoc?.title || "正在打开…"}`} title={currentDoc?.title || "双击修改标题"} disabled={!currentDoc || organizationLocked || metadataDirty || paperDirty} onDoubleClick={() => { if (currentDoc) setTitleEdit({ id: currentDoc.id, revision: currentDoc.revision, title: currentDoc.title }); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "F2") { event.preventDefault(); if (currentDoc) setTitleEdit({ id: currentDoc.id, revision: currentDoc.revision, title: currentDoc.title }); } }}>{Array.from(currentDoc?.title || "正在打开…").slice(0, 20).join("")}{Array.from(currentDoc?.title || "").length > 20 ? "…" : ""}</Button>}
+            <span>{folders.find((folder) => folder.id === currentDoc?.folderId)?.name ?? "目录"}</span><WorkspaceIcon name="chevron" size={13} />{renderTitleControl(false)}
 
           </div>}
 
-          <div ref={readerScrollRef} className={`reader-layout${showTools ? " has-tools" : ""}`}><div className="reader-main">
+          <div ref={readerScrollRef} className={`reader-layout${showTools ? " has-tools" : ""}`}><div className="reader-main"
+            onCompositionStart={() => setEditorComposing(true)}
+            onCompositionEnd={() => setEditorComposing(false)}
+            onBlur={() => setEditorComposing(false)}
+          >
           {selectedId === currentDoc?.id && tweetVideoState && (tweetVideoState.status === "queued" || tweetVideoState.status === "processing" || tweetVideoState.errorCode === "VIDEO_TOO_LARGE" || tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" || tweetVideoState.status === "failed") && <p className="tweet-video-status" role="status">{tweetVideoState.errorCode === "VIDEO_TOO_LARGE" ? "视频超过本条推文的大小上限，已跳过；文字和图片已保留。" : tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" ? "该视频暂无可下载的 MP4，文字和图片已保留。" : tweetVideoState.status === "failed" ? "视频暂未保存，文字和图片已保留。" : "正在后台保存推文视频，文字和图片可正常阅读。"}</p>}
           {graphMounted && <div className={`knowledge-map-host ${graphMode && !selectedId ? "is-active" : "is-dormant"}`} aria-hidden={!graphMode || Boolean(selectedId)}><Suspense fallback={<div className="map-load-fallback" role="status">正在准备知识地图…</div>}><KnowledgeMap active={graphMode && !selectedId} cloud={cloudMode} libraryView={libraryView === "trash" ? "all" : libraryView} query={query} onQueryChange={setQuery} onOpenDocument={(id) => void openGraphDocument(id)} refreshKey={listRefresh + semanticRefresh} /></Suspense></div>}
           {graphMode && !selectedId ? null : !selectedId ? (
@@ -4304,6 +4387,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             <>
               <Button type="button" className="mobile-back" onClick={closeDocument}><Icon size={16}><path d="m15 18-6-6 6-6" /></Icon>返回列表</Button>
               {!inkRead && <header ref={documentHeadRef} className="document-head compact-document-head">
+                {inkWorkspace && titleEdit?.id === currentDoc.id && renderTitleControl(true)}
                 <div className="document-kicker">
                   <DocumentStatus status={currentDoc.status} favorite={currentDoc.favorite} />
                   {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : <span>本地文章</span>}
@@ -4321,13 +4405,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               </header>}
               <section className={cloudEditing ? "cloud-article-body" : "preview-pane cloud-reader"} aria-label={cloudEditing ? "文章编辑区域" : "Markdown 预览"}>
               {inkRead && <header ref={documentHeadRef} className="ink-article-head" data-repeats-title={currentDoc.markdown.trimStart().split("\n",1)[0].replace(/^#\s+/, "").trim() === currentDoc.title.trim() || undefined}>
-                <div className="ink-engraving" aria-hidden="true" />
-                <h1 data-heading-offset={currentDoc.markdown.startsWith("# " + currentDoc.title + "\n") ? 0 : undefined}>{currentDoc.title || "未命名文章"}</h1>
+                <PaperLandscape articleId={currentDoc.id} />
+                <h1 data-heading-offset={currentDoc.markdown.startsWith("# " + currentDoc.title + "\n") ? 0 : undefined}>{renderTitleControl(true)}</h1>
                 <div className="ink-article-actions">
                   <Button variant="primary" disabled={editorLocked} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="edit" size={15} />编辑</Button>
                   <Button variant="secondary" aria-pressed={currentDoc.favorite} disabled={organizationLocked || metadataDirty} onClick={() => void toggleFavorite()}><WorkspaceIcon name="star" size={15} />{currentDoc.favorite ? "取消收藏" : "收藏"}</Button>
                   <Button onClick={openTranslation}><WorkspaceIcon name="languages" size={15} />翻译</Button>
-                  <details><summary aria-label="更多文章操作"><WorkspaceIcon name="more" size={18} /></summary><div><Button onClick={() => void promptRenameDocument(currentDoc)}>修改标题</Button><Button onClick={toggleDerived}>智能助手</Button></div></details>
+                  <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
                 </div>
                 <dl>{[["来源", /^https?:/i.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}</a> : "个人笔记"], ["更新日期", formatDate(currentDoc.updatedAt)], ["字数", currentDoc.markdown.replace(/[\s#>]/gu,"").length.toLocaleString()+" 字"], ["标签",currentDoc.tags.join(" · ") || "—"]].map(([label,value]) => <div key={String(label)}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               </header>}
@@ -4341,7 +4425,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
                 {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
                 <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
-                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={saveState === "saving" || organizationSaving} /></section>}
+                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={organizationSaving || savePhase === "saving"} /></section>}
                   {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} onNavigateSource={mode === "split" && draft.markdown === deferredDraftMarkdown ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
                 </div>
               </div> : <>

@@ -366,7 +366,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
   content: "";
 }
 
-.capture-copy h1,
+.capture-copy h2,
 .panel-heading h2,
 .welcome-state h2,
 .capture-progress h3,
@@ -376,7 +376,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
   font-weight: 500;
 }
 
-.capture-copy h1 { font-size: clamp(24px, 2.2vw, 34px); letter-spacing: .04em; }
+.capture-copy h2 { font-size: clamp(24px, 2.2vw, 34px); letter-spacing: .04em; }
 .capture-copy p { max-width: 420px; margin: 8px 0 0; color: var(--ink-soft); font-size: var(--font-body); line-height: 1.75; }
 
 .queue-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 11px; }
@@ -1512,7 +1512,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
   .capture-band { grid-template-columns: 28px 1fr; column-gap: 14px; row-gap: 12px; padding: 24px 20px 28px; }
   .capture-index { grid-column: 1; grid-row: 1; }
   .capture-copy { grid-column: 2; grid-row: 1; }
-  .capture-copy h1 { font-size: 25px; }
+  .capture-copy h2 { font-size: 25px; }
   .capture-copy p { font-size: var(--font-ui); }
   .capture-index::after { height: 30px; }
   .capture-form { grid-column: 1 / -1; grid-row: 2; }
