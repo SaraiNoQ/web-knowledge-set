@@ -49,6 +49,7 @@ function Pagination({ page, total, busy, onChange }: { page: number; total: numb
 }
 
 interface HomeShelfProps {
+  onArrange: () => void;
   onOpenDocument: (id: string) => Promise<unknown>;
   onImport: () => void;
   refreshKey: number;
@@ -58,7 +59,7 @@ interface HomeShelfProps {
   cache: HomeShelfCache;
 }
 
-export function HomeShelf({ onOpenDocument, onImport, refreshKey, onDirtyChange, discardRevision, view, cache }: HomeShelfProps) {
+export function HomeShelf({ onArrange, onOpenDocument, onImport, refreshKey, onDirtyChange, discardRevision, view, cache }: HomeShelfProps) {
   const showIntroduction = interfaceThemes[useInterfaceTheme()].workspace === "rail";
   const [editing, setEditing] = useState(false);
   const [folder, setFolder] = useState(view.current.folder);
@@ -117,20 +118,25 @@ export function HomeShelf({ onOpenDocument, onImport, refreshKey, onDirtyChange,
     const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (active + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
     buttons[next]?.focus(); buttons[next]?.click();
   };
+  const arrange = () => {
+    onArrange();
+    setEditing(true);
+    scroller()?.scrollTo({ top: 0 });
+  };
   return <section ref={root} className="home-workspace" aria-label={editing ? "首页布置" : "首页书架"}>
     <CoverPlates />
     {editing ? <HomeEditor cache={cache} onClose={saved => { if (saved) cache.invalidate(); setEditing(false); }} onDirtyChange={onDirtyChange} discardRevision={discardRevision} /> : <>
-      <header className="home-heading"><div><h1>首页书架</h1>{showIntroduction && <p>把值得重读的文章，留在眼前。</p>}</div><Button onClick={() => { setEditing(true); scroller()?.scrollTo({ top: 0 }); }}><WorkspaceIcon name="edit" size={16} />布置首页</Button></header>
+      <header className="home-heading"><div><h1>首页书架</h1>{showIntroduction && <p>把值得重读的文章，留在眼前。</p>}</div><Button onClick={arrange}><WorkspaceIcon name="edit" size={16} />布置首页</Button></header>
       <div className="home-folder-tabs" role="tablist" aria-label="首页文件夹" onKeyDown={tabKeys}>
         {[{ id: "", name: "全部" }, ...(data?.folders ?? [])].map(item => <Button key={item.id} role="tab" aria-selected={folder === item.id} aria-controls="home-shelf-panel" tabIndex={folder === item.id ? 0 : -1} onClick={() => switchPage(1, item.id)}>{item.name}</Button>)}
       </div>
       <div id="home-shelf-panel" role="tabpanel" aria-label={data?.folders.find(item => item.id === folder)?.name || "全部首页文章"} aria-busy={busy}>
         {error && data && <div className="home-error" role="alert"><span>{error}</span><Button onClick={() => { cache.invalidate(); setReload(value => value + 1); }}>重试</Button></div>}
-        {error && !data ? <div className="home-empty" role="alert"><h2>书架暂时没有打开</h2><p>{error}</p><Button onClick={() => setReload(value => value + 1)}>重试</Button></div> : busy && !data ? <div className="home-loading" role="status">正在整理书架…</div> : !data?.items.length ? <div className="home-empty"><WorkspaceIcon name="paper" size={40} /><h2>{data?.libraryTotal ? "挑几篇文章，放上书架" : "从第一篇文章开始"}</h2><p>{data?.libraryTotal ? "选好封面和顺序，下一次打开就能直接阅读。" : "先把文章保存到资料库，再布置你的首页。"}</p><Button variant="primary" onClick={data?.libraryTotal ? () => setEditing(true) : onImport}>{data?.libraryTotal ? "挑选首页文章" : "导入文章"}</Button></div> : <>
-          <div className="home-book-grid">{data.items.map(article => <button key={article.documentId} className="home-book" title={article.title} onClick={() => void onOpenDocument(article.documentId)} aria-label={`阅读：${article.title}`}>
+        {error && !data ? <div className="home-empty" role="alert"><h2>书架暂时没有打开</h2><p>{error}</p><Button onClick={() => setReload(value => value + 1)}>重试</Button></div> : busy && !data ? <div className="home-loading" role="status">正在整理书架…</div> : !data?.items.length ? <div className="home-empty"><WorkspaceIcon name="paper" size={40} /><h2>{data?.libraryTotal ? "挑几篇文章，放上书架" : "从第一篇文章开始"}</h2><p>{data?.libraryTotal ? "选好封面和顺序，下一次打开就能直接阅读。" : "先把文章保存到资料库，再布置你的首页。"}</p><Button variant="primary" onClick={data?.libraryTotal ? arrange : onImport}>{data?.libraryTotal ? "挑选首页文章" : "导入文章"}</Button></div> : <>
+          <div className="home-book-grid">{data.items.map(article => <button key={article.documentId} className="home-book" title={article.title} onClick={() => void onOpenDocument(article.documentId)} aria-describedby={`book-meta-${article.documentId}`}>
             <ArticleCover article={article} />
-            <span className="home-book-meta"><span>{article.folderName || "未分组"}</span><time dateTime={article.createdAt}>{new Date(article.createdAt).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" })}</time></span>
-            <span className="home-book-name">{article.title}</span>
+            <span className="home-book-meta" id={`book-meta-${article.documentId}`} aria-hidden="true"><span>{article.folderName || "未分组"}</span><time dateTime={article.createdAt}>{new Date(article.createdAt).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" })}</time></span>
+            <span className="home-book-caption"><span className="sr-only">阅读：</span><span className="home-book-name">{article.title}</span></span>
           </button>)}</div>
           <Pagination page={page} total={data.total} busy={busy} onChange={next => switchPage(next)} />
         </>}

@@ -94,15 +94,18 @@ export const DocumentDirectoryRow = memo(function DocumentDirectoryRow({
     finally { setMoving(false); }
   };
 
+  const created = date(document.createdAt);
+  const updated = date(document.updatedAt);
   const detail = <div className="directory-hover-detail">
-    <span>类型 · {document.kind === "paper" ? "论文" : "文章"}</span>
     <strong>{document.title || "未命名织片"}</strong>
-    <span>{host(externalUrl)} · {externalUrl}</span>
-    {document.author && <span>作者 · {document.author}</span>}
-    <span>分组 · {folderName}</span>
-    <span>状态 · {STATUS[document.status]}{document.favorite ? " · 已收藏" : ""}{document.archivedAt ? " · 已归档" : ""}</span>
+    <span>{[folderName, host(externalUrl), document.author].filter(Boolean).join(" · ")}</span>
+    {(document.status !== "ready" || document.favorite || document.archivedAt) && (
+      <span>{[document.status !== "ready" && STATUS[document.status], document.favorite && "已收藏", document.archivedAt && "已归档"].filter(Boolean).join(" · ")}</span>
+    )}
     {!!document.tags.length && <span>{document.tags.slice(0, 5).map((tag) => `#${tag}`).join(" ")}{document.tags.length > 5 ? ` · 另 ${document.tags.length - 5} 个` : ""}</span>}
-    <span>创建 {date(document.createdAt)} · 更新 {date(document.updatedAt)}</span>
+    <span className="directory-detail-date">
+      {created !== updated && `创建于 ${created} · `}更新于 {updated}
+    </span>
   </div>;
 
   return <div
@@ -116,7 +119,7 @@ export const DocumentDirectoryRow = memo(function DocumentDirectoryRow({
   >
     {checkbox ?? (onSelect && <label className="row-select"><span className="sr-only">选择 {document.title || "未命名织片"}</span><Checkbox disabled={selectionDisabled} checked={checked ?? false} onChange={(event) => onSelect(document, event.target.checked)} /></label>)}
     <span className="sr-only">{STATUS[document.status]}</span>
-    <HoverCard content={detail} delay={1_000} disabled={matchMedia("(hover: none), (pointer: coarse)").matches} hoverOnly label="织片详情">
+    <HoverCard content={detail} placement="right" delay={1_000} disabled={matchMedia("(hover: none), (pointer: coarse)").matches} hoverOnly label="织片详情">
       <Button type="button" className="directory-title document-row" aria-description={document.kind === "paper" ? "论文" : "文章"} aria-current={selected ? "true" : undefined} onClick={() => onOpen(document.id)}><WorkspaceIcon name={document.kind === "paper" ? "paper" : "document"} size={16} /><span className="directory-document-label">{document.title || "未命名织片"}</span></Button>
     </HoverCard>
 
@@ -405,7 +408,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   }, [activeFolderId, selectedId]);
 
   const createFolder = async () => {
-    const name = (await dialogs.prompt("创建一个新的一级分组。", { title: "新建分组", label: "分组名称", confirmLabel: "创建", maxLength: 100 }))?.trim();
+    const name = (await dialogs.prompt(null, { title: "新建分组", label: "分组名称", confirmLabel: "创建", maxLength: 100 }))?.trim();
     if (!name) return;
     try { await api.createFolder(name); toast.success(`已创建分组“${name}”。`); onFoldersChanged(); }
     catch (error) { toast.error((error as Error).message); }
@@ -424,7 +427,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   };
 
   const renameFolder = async (folder: KnowledgeFolder) => {
-    const name = (await dialogs.prompt(`改名“${folder.name}”。`, { title: "修改名称", label: "分组名称", initialValue: folder.name, confirmLabel: "保存", maxLength: 100 }))?.trim();
+    const name = (await dialogs.prompt(null, { title: "修改名称", label: "分组名称", initialValue: folder.name, confirmLabel: "保存", maxLength: 100 }))?.trim();
     if (!name || name === folder.name) return;
     try { await api.updateFolder(folder.id, name); toast.success(`已更名为“${name}”。`); onFoldersChanged(); }
     catch (error) { toast.error((error as Error).message); }

@@ -487,6 +487,59 @@ test("search explains source scope only when selected", async ({ page }) => {
   await expect(help).toHaveCount(0);
 });
 
+
+test("paper ink keeps the active article close button reachable and the home editor unobstructed on resize", async ({ page, request }) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
+  const title = "窄屏关闭验证" + Date.now();
+  await seed(request, title, "文章正文");
+  await page.goto("/");
+  const row = page.locator(".directory-title").filter({ hasText: title });
+  await row.hover();
+  const detail = page.getByRole("tooltip");
+  await expect(detail).toContainText(title);
+  await expect(detail).not.toContainText("zhiye://");
+  const more = page.getByRole("button", { name: `更多操作：${title}`, exact: true });
+  const trigger = (await more.boundingBox())!;
+  expect((await detail.boundingBox())!.x).toBeGreaterThan(trigger.x + trigger.width);
+  await row.click();
+  const tabs = page.getByRole("navigation", { name: "已打开的文章" });
+  const close = tabs.getByRole("button", { name: "关闭文章：" + title });
+  await expect(close).toBeVisible();
+  for (const width of [320, 390, 414]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+  }
+  await close.click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "我的收藏" }).click();
+  await page.getByRole("button", { name: "布置首页" }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator("#library-panel")).toBeHidden();
+  await page.getByRole("textbox", { name: "搜索首页候选文章" }).fill(title);
+  await expect(page.locator(".home-article-select strong")).toHaveText([title]);
+});
+
+test("quick and sidebar search present plain excerpts and keep literal asset searches", async ({ page }) => {
+  const hash = "3a7f".repeat(16);
+  const title = "山居笔记";
+  await page.route("**/api/documents?**", route => {
+    const query = new URL(route.request().url()).searchParams.get("q");
+    if (!query) return route.continue();
+    const item = result("plain-excerpt", title, [`## ${title}\n\n![松林](zhiye://asset/${hash}) 清晨在山中阅读。`]);
+    return route.fulfill({ json: { items: [item], page: 1, pageSize: 50, total: 1 } });
+  });
+  await page.goto("/");
+  const sidebar = await search(page, "阅读");
+  await expect(sidebar.locator(".library-search-snippets")).toHaveText("松林 清晨在山中阅读。");
+  await page.getByRole("button", { name: "快捷查找", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "快捷查找" });
+  await panel.getByRole("combobox").fill("阅读");
+  await expect(panel.locator(".quick-actions-result-copy small")).toHaveText("松林 清晨在山中阅读。");
+  await expect(panel.locator("mark")).toHaveText("阅读");
+  await panel.getByRole("combobox").fill(hash);
+  await expect(panel.locator("mark")).toHaveText(hash);
+});
+
 test("paper ink search cycles sort modes and shows readable matches and history", async ({ page, request }, info) => {
   await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
   const hash = "3a7f".repeat(16);
@@ -497,6 +550,7 @@ test("paper ink search cycles sort modes and shows readable matches and history"
   await page.getByRole("button", { name: "高级搜索", exact: true }).click();
   const panel = page.getByRole("region", { name: "搜索文档" });
   const input = panel.getByRole("searchbox");
+  await panel.getByRole("button", { name: "区分大小写" }).click();
   await input.fill("草稿");
   await expect(panel.locator(".library-search-result")).toHaveCount(2);
   await input.fill("AI");

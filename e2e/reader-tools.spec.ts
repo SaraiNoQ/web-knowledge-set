@@ -46,9 +46,11 @@ for (const narrow of [false, true]) test(`reader tools ${narrow ? "mobile" : "de
   await page.keyboard.press("Escape"); await expect(floating).toBeHidden();
   if (!narrow) {
     const editor = page.getByLabel("Markdown 编辑器");
-    await editor.press("Control+Home"); await editor.press("Control+Shift+End");
+    await editor.press("ControlOrMeta+a");
+    // The preview ribbon can still be visible while CodeMirror measures the new selection.
+    await expect(page.getByRole("toolbar", { name: "选中文字格式" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(markdown);
     await expect(ribbon).toBeVisible();
-    // Wait for CodeMirror's measured selection, rather than the previous preview ribbon.
     await page.keyboard.press("Alt+t");
     await expect(floating.getByLabel("待翻译选区")).toHaveText(markdown);
     await page.keyboard.press("Escape");
@@ -184,7 +186,7 @@ test("PDF text selection has source anchors; long floating content stays reachab
   await select(); await page.locator(".paper-reader-pdf-scroll").evaluate((element) => element.dispatchEvent(new Event("scroll"))); await expect(ribbon).toBeHidden();
   await page.keyboard.press("Alt+t"); await expect(page.getByRole("dialog", { name: "翻译", exact: true }).getByLabel("待翻译选区")).toHaveText("Paper selection words"); await page.keyboard.press("Escape");
   await select(); await ribbon.getByRole("button", { name: "保存摘录", exact: true }).click();
-  const paperId = /zhiye:\/\/paper\/([0-9a-f-]+)/u.exec((await page.locator(".paper-reader-header p").textContent()) ?? "")?.[1]; expect(paperId).toBeTruthy();
+  const paperId = (await page.locator(".paper-reader").getAttribute("data-paper-id"))!; expect(paperId).toBeTruthy();
   await expect.poll(async () => (await (await request.get(`/api/reader-tools/documents/${paperId}/data`)).json()).annotations[0]?.anchor.source).toBe("paper-original");
   await select(); await ribbon.getByRole("button", { name: "翻译", exact: true }).click();
   const floating = page.getByRole("dialog", { name: "翻译", exact: true });

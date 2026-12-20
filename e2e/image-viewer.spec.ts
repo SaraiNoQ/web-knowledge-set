@@ -80,6 +80,12 @@ for (const cloud of [false, true]) test(`cached images open and export edited co
   await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   await page.screenshot({ path: `/tmp/zhiye-image-viewer-${cloud}-mobile.png` });
   expect((await viewer.boundingBox())!.height).toBe(844);
+  const adjustments = viewer.locator(".image-viewer-footer label");
+  await expect(adjustments).toHaveCount(2);
+  for (const label of await adjustments.all()) {
+    expect((await label.boundingBox())!.height).toBeLessThanOrEqual(40);
+    expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
   await viewer.getByRole("button", { name: "恢复原样", exact: true }).click();
   await expect(viewer.getByRole("button", { name: "左右翻转", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape"); await expect(viewer).toHaveCount(0);

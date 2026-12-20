@@ -5,6 +5,7 @@ interface MapEvidence {
   nodes: number;
   workerModes: string[];
   labels: string[];
+  nodesAtLastLabel: number;
   terminated: number;
   stallNextGraph: boolean;
   squares: Array<{ x: number; y: number }>;
@@ -15,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/settings/onboarding", (route) => route.fulfill({ json: { completed: true, revision: 1 } }));
   await page.addInitScript(() => {
-    window.mapEvidence = { draws: 0, nodes: 0, workerModes: [], labels: [], terminated: 0, stallNextGraph: false, squares: [] };
+    window.mapEvidence = { draws: 0, nodes: 0, workerModes: [], labels: [], nodesAtLastLabel: 0, terminated: 0, stallNextGraph: false, squares: [] };
     const clear = CanvasRenderingContext2D.prototype.clearRect;
     const fill = CanvasRenderingContext2D.prototype.fill;
     const text = CanvasRenderingContext2D.prototype.fillText;
@@ -30,7 +31,10 @@ test.beforeEach(async ({ page }) => {
       return Reflect.apply(fill, this, args);
     };
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
-      if (isMap(this)) window.mapEvidence.labels.push(args[0]);
+      if (isMap(this)) {
+        window.mapEvidence.labels.push(args[0]);
+        window.mapEvidence.nodesAtLastLabel = window.mapEvidence.nodes;
+      }
       return text.apply(this, args);
     };
     CanvasRenderingContext2D.prototype.rect = function (x, y, width, height) {
@@ -91,6 +95,10 @@ test("selection preserves the overview and local exploration explains folder rel
   await expect(detail).not.toContainText("处理完成后");
   await expect(page.getByRole("button", { name: "全部资料", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => window.mapEvidence.nodes)).toBe(5);
+  await expect.poll(() => page.evaluate(() => {
+    const { labels, nodesAtLastLabel } = window.mapEvidence;
+    return [labels.at(-1), nodesAtLastLabel];
+  })).toEqual(["主动阅读", 5]);
   await detail.getByRole("button", { name: "聚焦关联", exact: true }).click();
   await expect(page.getByRole("button", { name: "当前关联", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => window.mapEvidence.nodes)).toBe(3);

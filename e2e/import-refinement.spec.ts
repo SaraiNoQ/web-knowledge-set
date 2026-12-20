@@ -22,6 +22,7 @@ test("one Markdown upload accepts files, drops, directories and shows import res
     await expect(page.locator(".masthead")).toHaveCount(0);
     await page.getByRole("button", { name: "导入", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "导入", exact: true });
+    await modal.getByRole("button", { name: "Markdown", exact: true }).click();
     await modal.getByLabel("选择 Markdown 文件", { exact: true }).setInputFiles({ name: "picked.md", mimeType: "text/markdown", buffer: Buffer.from("# 点击添加的文档") });
     await page.locator(".markdown-dropzone").evaluate((element) => { const dataTransfer = new DataTransfer(); dataTransfer.items.add(new File(["# 拖放的文档"], "dropped.md", { type: "text/markdown" })); element.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true })); });
     await expect(modal.getByRole("list", { name: "已添加的 Markdown 文件" }).locator("li")).toHaveCount(2);
@@ -145,3 +146,30 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await expect(size).toHaveValue("17");
   });
 }
+
+test("paper import dismisses an old error when editing a source, switching modes or replacing a PDF", async ({ page }) => {
+  await page.route(/\/api\/papers(?:\/upload)?$/u, route => route.fulfill({ status: 400, json: { code: "INVALID_INPUT" } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "导入", exact: true });
+  await dialog.getByRole("button", { name: "论文 PDF" }).click();
+  const input = dialog.getByRole("textbox");
+  const error = dialog.getByRole("alert");
+  const submit = async () => {
+    await dialog.getByRole("button", { name: "添加论文" }).click();
+    await expect(error).toBeVisible();
+  };
+  await input.fill("https://example.invalid/old.pdf");
+  await submit();
+  await input.fill("https://example.invalid/new.pdf");
+  await expect(error).toHaveCount(0);
+  await submit();
+  await dialog.getByRole("button", { name: "上传文件" }).click();
+  await expect(error).toHaveCount(0);
+  const select = (name: string) => dialog.locator('input[type="file"]').setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("test") });
+  await select("old.pdf");
+  await submit();
+  await select("new.pdf");
+  await expect(error).toHaveCount(0);
+  await expect(dialog.getByText("new.pdf")).toBeVisible();
+});

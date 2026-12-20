@@ -5,6 +5,7 @@ import type { DocumentSummary } from "../../shared/types";
 import { api } from "../api";
 import "../quick-actions.css";
 import { Modal } from "./ui/Modal";
+import { highlight, searchExcerpts } from "./SearchExcerpt";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 
 interface Props {
@@ -167,28 +168,28 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
       <div ref={results} className="quick-actions-results" aria-busy={loading}>
         {loading && <div className="quick-actions-skeleton" role="status" aria-label="正在搜索资料"><i /><i /><i /></div>}
         {!loading && error && <p className="quick-actions-message" role="alert">{error}</p>}
-        {!loading && !error && items.length > 0 && <div id={`${id}-results`} role="listbox" aria-label="资料搜索结果">{items.map((item, index) => <Button
-          type="button"
-          role="option"
-          id={`${id}-result-${index}`}
-          aria-selected={activeIndex === index}
-          className="quick-actions-result"
-          key={item.id}
-          disabled={busy}
-          onMouseEnter={() => setActiveIndex(index)}
-          onClick={() => void openDocument(item)}
-        >
-          <WorkspaceIcon name={item.kind === "paper" ? "paper" : "document"} size={19} />
-          <span className="quick-actions-result-copy">
-            <strong>{item.title || "未命名资料"}</strong>
-            <small>{item.searchMatches?.[0] || (item.kind === "paper" ? "论文 · 标题匹配" : "文章 · 标题匹配")}</small>
-          </span>
-          <span className="quick-actions-result-kind">{item.kind === "paper" ? "论文" : "文章"}</span>
-        </Button>)}</div>}
-        {!loading && !error && items.length > 0 && <>
-          {total > items.length && <p className="quick-actions-more">还有 {total - items.length} 篇匹配资料</p>}
-          <p className="quick-actions-more">按 Shift + Enter 用“{term}”创建新文章</p>
-        </>}
+        {!loading && !error && items.length > 0 && <div id={`${id}-results`} role="listbox" aria-label="资料搜索结果">{items.map((item, index) => {
+          const excerpt = searchExcerpts(item.searchMatches ?? [], item.title, term)[0];
+          return <Button
+            type="button"
+            role="option"
+            id={`${id}-result-${index}`}
+            aria-selected={activeIndex === index}
+            className="quick-actions-result"
+            key={item.id}
+            disabled={busy}
+            onMouseEnter={() => setActiveIndex(index)}
+            onClick={() => void openDocument(item)}
+          >
+            <WorkspaceIcon name={item.kind === "paper" ? "paper" : "document"} size={19} />
+            <span className="quick-actions-result-copy">
+              <strong>{highlight(item.title || "未命名资料", term, false)}</strong>
+              {excerpt && <small>{highlight(excerpt, term, false)}</small>}
+            </span>
+            <span className="quick-actions-result-kind">{item.kind === "paper" ? "论文" : "文章"}</span>
+          </Button>;
+        })}</div>}
+        {!loading && !error && total > items.length && <p className="quick-actions-more">还有 {total - items.length} 篇匹配资料</p>}
         {!loading && !error && canCreate && <div id={`${id}-results`} role="listbox" aria-label="快捷操作"><Button
           type="button"
           role="option"
@@ -199,15 +200,15 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
           onClick={() => void createArticle()}
         >
           <span className="quick-actions-create-mark"><WorkspaceIcon name="plus" size={18} /></span>
-          <span><strong>{term ? `新建文章“${term}”` : "新建空白文章"}</strong><small>{term ? "按回车创建并开始编辑" : "输入标题后按 Shift + Enter 创建"}</small></span>
+          <span><strong>{term ? `新建文章“${term}”` : "新建空白文章"}</strong></span>
           <kbd>↵</kbd>
         </Button></div>}
       </div>
 
       <footer className="quick-actions-footer">
-        <span><kbd>↑</kbd><kbd>↓</kbd> 导航</span>
-        <span><kbd>↵</kbd> {items.length ? "打开" : canCreate ? "创建" : "打开"}</span>
-        <span><kbd>Shift + Enter</kbd> 新建文章</span>
+        {items.length > 1 && <span className="quick-actions-arrows"><kbd>↑</kbd><kbd>↓</kbd> 导航</span>}
+        {(items.length > 0 || canCreate) && <span><kbd>↵</kbd> {canCreate ? "创建" : "打开"}</span>}
+        {!canCreate && <span><kbd>Shift + Enter</kbd> 新建文章</span>}
         <span><kbd>esc</kbd> 退出</span>
       </footer>
     </section>

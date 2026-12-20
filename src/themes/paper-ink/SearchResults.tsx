@@ -17,17 +17,3 @@ export function PaperSearchSort({ value, onChange }: { value: DocumentSort; onCh
     </IconButton>
   </Tooltip>;
 }
-
-export function paperExcerpts(matches: string[], title: string, query: string) {
-  // Keep identifiers visible when the reader explicitly searches for one.
-  const literal = /[a-f0-9]{6,}|zhiye:\/\//i.test(query);
-  const cleaned = matches.map(match => {
-    if (literal) return match;
-    return match.replace(/!\[([^\]\n]*)\]\(zhiye:\/\/asset\/[a-f0-9]{64}\)/gi, "$1")
-      .replace(/zhiye:\/\/asset\/[a-f0-9]+|^(?:…\s*)?[a-f0-9]{12,64}\)/gi, "")
-      .replace(/^zhiye:\/\/article\/\S+$/i, "")
-      .replace(/(^|\n)\s*#{1,6}\s+/g, "$1")
-      .replace(/\s+/g, " ").trim();
-  });
-  return [...new Set(cleaned)].filter(text => text && text !== title && text !== "…");
-}

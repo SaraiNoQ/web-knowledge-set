@@ -1,3 +1,16 @@
+/* Text prompts use one focus edge, including when the dialog autofocuses. */
+.ui-modal-panel .ui-prompt-form .ui-input:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.ui-hover-card .directory-hover-detail { min-width: 0; overflow-wrap: anywhere; gap: 6px; }
+.directory-hover-detail .directory-detail-date {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  font-size: var(--font-caption);
+}
 /* Flat paper controls; depth appears only while interacting. */
 :root { --control-radius: 4px; --panel-radius: 6px; --control-height: 40px; --control-height-compact: 32px; }
 fieldset.ui-segmented { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(var(--segment-count), minmax(0, 1fr)); grid-auto-flow: row; gap: 0; min-width: 0; margin: 0; padding: 4px; border: 0; border-radius: var(--panel-radius); background: var(--paper-deep); box-shadow: none; }

@@ -349,7 +349,7 @@ export function DataSafety({
             <Button type="button" onClick={() => { setError(""); void refresh().catch((cause) => setError((cause as Error).message)); }}>重试</Button>
             <Button type="button" onClick={onClose}>返回列表</Button>
           </div>
-        ) : <div className="safety-loading" role="status">正在检查本机数据…</div>}
+        ) : <div className="safety-loading" role="status">{cloud ? "正在读取云端备份…" : "正在检查本机数据…"}</div>}
       </main>
     );
   }
@@ -370,7 +370,7 @@ export function DataSafety({
     <main className="safety-page">
       <header className="safety-head">
         <div>
-          <span className="eyebrow">DATA STEWARDSHIP · {cloud ? "R2 CLOUD" : "本机"}</span>
+          {!cloud && <span className="eyebrow">DATA STEWARDSHIP · 本机</span>}
           <h1>备份恢复</h1>
           <p>{cloud ? "备份云端文章、智能设置和生成结果。" : "检查本机资料，创建可恢复的备份。"}</p>
         </div>
@@ -389,6 +389,14 @@ export function DataSafety({
 
       {(error || notice) && <div className={`safety-message ${error ? "is-error" : "is-notice"}`} role={error ? "alert" : "status"}>{error || notice}</div>}
 
+      {cloud ? (
+        <section className="safety-overview cloud-backup-overview" aria-label="备份概况">
+          <article><span>备份总数</span><strong>{status.backups.length} 份</strong></article>
+          <article><span>检查通过</span><strong>{status.backups.filter((backup) => backup.status === "verified").length} 份</strong></article>
+          <article><span>备份总大小</span><strong>{bytes(status.health?.storageBytes)}</strong></article>
+          <article><span>最近备份</span><strong>{status.backups[0] ? dateTime(status.backups[0].createdAt) : "尚无"}</strong></article>
+        </section>
+      ) : (
       <section className="safety-overview" aria-label="数据概况">
         <article>
           <span>DATABASE</span>
@@ -411,6 +419,7 @@ export function DataSafety({
           <small>{status.health?.recentBackup ? statusLabels[status.health.recentBackup.status] : "建议立即创建第一份备份"}</small>
         </article>
       </section>
+      )}
 
       <div className={`safety-columns${cloud ? " is-cloud" : ""}`}>
         <section className="safety-card backup-ledger">

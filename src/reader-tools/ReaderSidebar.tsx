@@ -176,21 +176,22 @@ function NoteAction({ ink, label, icon, disabled, onClick }: {
     : <Button disabled={disabled} onClick={onClick}>{label}</Button>;
 }
 
-export function ReaderSidebar({ outline, onClose, dockRef }: { outline: ReactNode; onClose: () => void; dockRef?: (node: HTMLDivElement | null) => void }) {
+export function ReaderSidebar({ outline, outlineOnly, onClose, dockRef }: { outline: ReactNode; outlineOnly?: boolean; onClose: () => void; dockRef?: (node: HTMLDivElement | null) => void }) {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
-  const [tab, setTab] = useState("outline");
+  const [selectedTab, setTab] = useState("outline");
+  const tab = outlineOnly ? "outline" : selectedTab;
   const tool = state.tools[tab];
   const ink = Boolean(dockRef);
   const section = (id: string, label: string) => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>;
   return <aside id="document-tools" className="document-tools reader-sidebar" aria-label="右侧功能区">
     <header>
-      <nav className="reader-sidebar-tabs" aria-label="阅读功能">
+      {outlineOnly ? <h2>大纲</h2> : <nav className="reader-sidebar-tabs" aria-label="阅读功能">
         {section("outline", "大纲")}
         {section("notes", ink ? "摘录" : "管理")}
         {ink && section("links", "关联")}
         {Object.entries(state.tools).map(([id, entry]) => section(id, entry.module.manifest.name))}
-      </nav>
-      {!ink && <IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton>}
+      </nav>}
+      {(!ink || outlineOnly) && <IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton>}
     </header>
     <div className="reader-sidebar-content" key={tab}>
       {tab === "outline" ? <>{outline}{ink && state.context &&

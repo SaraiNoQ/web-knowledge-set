@@ -122,7 +122,7 @@ test("hovering is temporary, dragging commits, and a custom illustrated cover su
   await save.click();
   await expect(page.locator(".home-folder-tabs")).toBeVisible();
   await page.reload();
-  const saved = button(page, "阅读：" + title).locator(".article-cover");
+  const saved = button(page, "阅读： " + title).locator(".article-cover");
   await expect(saved).toHaveAttribute("data-cover-skin", "mountains");
   await expect(saved).toHaveCSS("--cover-paper", chosen);
   const home = await (await request.get("/api/home?manage=true&q=" + encodeURIComponent(title))).json();

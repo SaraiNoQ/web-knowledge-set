@@ -31,7 +31,7 @@
 .article-cover img { display: block; width: 100%; height: 100%; }
 .home-book-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 14px 0 7px; color: var(--ink-soft); font-size: var(--font-caption); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .home-book-meta > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-book-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: 600 1rem/1.6 var(--font-sans); overflow-wrap: anywhere; }
+.home-book-caption { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: 600 1rem/1.6 var(--font-sans); overflow-wrap: anywhere; }
 .home-loading { margin: 0; padding: 56px 0; color: var(--ink-soft); text-align: center; }
 .home-empty { display: flex; align-items: center; flex-direction: column; gap: 16px; max-width: 440px; min-height: 350px; margin: auto; padding: 55px 0; text-align: center; }
 .home-empty > svg { color: var(--ink-soft); }
@@ -155,7 +155,8 @@
 /* Color choice belongs to the book, independent of the active workspace theme. */
 .article-cover--custom, .article-cover--art { color: var(--cover-ink); }
 .article-cover--art {
-  --cover-deep: color-mix(in srgb, var(--cover-paper) 55%, #0b171b);
+  /* Preserve contrast between the title ink and the paper even on pale swatches. */
+  --cover-deep: color-mix(in srgb, var(--cover-paper) 33%, #0b171b);
   --cover-tint: color-mix(in srgb, var(--cover-paper) 23%, #fff7e4);
   --cover-accent: color-mix(in srgb, var(--cover-paper) 17%, #ffbd76);
 }
@@ -163,6 +164,6 @@
 .article-cover--custom[data-cover-skin="binding"] .article-cover-title { color: #28271e; }
 .article-cover--custom[data-cover-skin="stripes"] { --stripe-ink: var(--cover-ink); }
 .article-cover--custom[data-cover-skin="arch"] {
-  --arch-ground: color-mix(in srgb, var(--cover-paper) 42%, #101c1a);
+  --arch-ground: color-mix(in srgb, var(--cover-paper) 32%, #101c1a);
   --arch-ink: color-mix(in srgb, var(--cover-paper) 52%, #fff2d0);
 }

@@ -167,7 +167,6 @@ export function SkinPicker({ card, layout, disabled, choose, preview }: Choices 
               data-option=""
               style={style as CSSProperties}
               aria-pressed={selected === i}
-              aria-label={skinLabels[skin]}
               tabIndex={i === selected ? 0 : -1}
               disabled={disabled}
               variant="ghost"
@@ -180,16 +179,16 @@ export function SkinPicker({ card, layout, disabled, choose, preview }: Choices 
               onClick={() => select(i)}
             >
               {shelf && (
-                <span className="ink-spine" aria-hidden="true">
+                <span className="ink-spine">
                   <i />
                   <em>{skinLabels[skin]}</em>
-                  <small>{number(i)}</small>
+                  <small aria-hidden="true">{number(i)}</small>
                 </span>
               )}
               <span className="ink-skin-sample" aria-hidden="true">
                 <ArticleCover article={{ ...card, skin }} />
               </span>
-              {layout === "grid" && <span>{skinLabels[skin]}</span>}
+              {!shelf && <span className={flow ? "sr-only" : undefined}>{skinLabels[skin]}</span>}
             </Button>
           );
         })}

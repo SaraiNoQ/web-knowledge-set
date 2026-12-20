@@ -247,12 +247,22 @@
    way scrolling moves the header (and the app chrome above it) out of the way and
    leaves the paper filling the whole window, with nothing left over below it at
    any scroll position in between. */
-.paper-reader { display: flex; flex-direction: column; background: rgba(248, 245, 237, .7); }
+.paper-reader {
+  --wire-ink: var(--ink);
+  --wire-muted: var(--ink-soft);
+  --wire-line: var(--line);
+  --wire-line-strong: var(--line-strong);
+  --wire-accent: var(--vermilion);
+  --wire-fill: var(--paper-light);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
 .paper-reader-state { flex: 1 1 auto; min-height: 100vh; overflow: auto; display: grid; place-items: center; align-content: center; gap: 10px; padding: 50px; text-align: center; }
-.paper-reader-header { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 2fr) minmax(250px, 1fr); align-items: center; gap: 20px; padding: 10px clamp(18px, 3vw, 42px); border-bottom: 1px solid var(--wire-line-strong); background: rgba(250, 247, 239, .86); }
+.paper-reader-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 10px clamp(18px, 3vw, 42px); border-bottom: 1px solid var(--wire-line-strong); background: rgba(250, 247, 239, .86); }
 .paper-reader-back { white-space: nowrap; justify-self: start; padding: 0; color: var(--wire-muted); background: transparent; border: 0; font-size: var(--font-ui); }
 .paper-reader-back:hover { color: var(--wire-accent); }
-.paper-reader-header h1 { margin: 5px 0 3px; font: var(--type-section); }
+.paper-reader-header h1 { overflow-wrap: anywhere; margin: 5px 0 3px; font: var(--type-section); }
 .paper-reader-header p { max-width: 760px; margin: 0; overflow: hidden; color: var(--wire-muted); font-size: var(--font-caption); text-overflow: ellipsis; white-space: nowrap; }
 .paper-reader-actions { display: flex; justify-content: end; align-items: center; gap: 8px; }
 .paper-reader-type { padding: 5px 8px; color: var(--wire-accent); border: 1px dashed var(--wire-accent); font: 600 var(--font-caption)/1 var(--font-mono); }
@@ -262,13 +272,13 @@
 .paper-reader-processing { flex: 1 1 auto; min-height: 100vh; overflow: auto; display: grid; place-items: center; align-content: center; gap: 12px; padding: 42px; text-align: center; }
 .paper-reader-processing h2 { margin: 0; font: var(--type-section); }
 .paper-reader-processing p { max-width: 520px; margin: 0; color: var(--wire-muted); line-height: 1.7; }
-.paper-reader-processing.is-error .eyebrow, .paper-reader-processing.is-error h2 { color: var(--wire-accent); }
+.paper-reader-processing.is-error h2 { color: var(--wire-accent); }
 .paper-reader-progress { width: min(420px, 80vw); height: 4px; background: var(--wire-line); overflow: hidden; }
 .paper-reader-progress span { display: block; height: 100%; background: var(--wire-accent); transition: width .3s ease; }
 .paper-reader-body { display: grid; grid-template-columns: 58px minmax(0, 1fr); flex: none; height: 100vh; height: 100dvh; min-height: 0; }
 .paper-reader-pages { display: grid; align-content: start; gap: 6px; padding: 18px 10px; background: rgba(231,225,212,.72); border-right: 1px solid var(--wire-line); overflow-y: auto; overflow-x: hidden; }
 .paper-reader-pages button { min-height: 32px; color: var(--wire-muted); background: transparent; border: 1px solid transparent; font: var(--font-caption) var(--font-mono); }
-.paper-reader-pages button:hover, .paper-reader-pages button.is-active { color: var(--wire-accent); background: var(--wire-fill); border-color: var(--wire-accent); }
+.paper-reader-pages button:hover:not(:disabled), .paper-reader-pages button.is-active { color: var(--wire-accent); background: var(--wire-fill); border-color: var(--wire-accent); }
 .paper-reader-stage { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: rgba(239,234,223,.62); }
 .paper-reader-page-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 58px; padding: 12px 20px; border-bottom: 1px solid var(--wire-line); }
 .paper-reader-page-toolbar strong { font: 500 17px/1 var(--font-serif); }
@@ -276,13 +286,15 @@
 .paper-reader-page-toolbar > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .paper-reader-font-size { display: flex; align-items: center; gap: 6px; color: var(--wire-muted); font-size: var(--font-caption); white-space: nowrap; }
 .paper-reader-font-size .ui-select-wrap { width: 96px; }
-.paper-reader-page-toolbar > div > button { padding: 6px 8px; color: var(--wire-muted); background: transparent; border: 1px solid var(--wire-line); font-size: var(--font-caption); }
+.paper-reader-pagination { display: inline-flex; gap: 6px; }
+.paper-reader-page-toolbar > div > button, .paper-reader-pagination > button { padding: 6px 8px; color: var(--wire-muted); background: transparent; border: 1px solid var(--wire-line); font-size: var(--font-caption); }
 .paper-reader-columns { display: grid; grid-template-columns: var(--paper-split, 50%) 14px minmax(0, 1fr); gap: 0; padding: 18px; min-height: 0; }
 .paper-reader-columns.is-dragging { cursor: col-resize; user-select: none; }
 .paper-reader-split { position: relative; cursor: col-resize; border: 0; background: transparent; touch-action: none; }
 .paper-reader-split::before { content: ""; position: absolute; inset: 6px auto 6px 50%; width: 1px; background: var(--wire-line-strong); }
 .paper-reader-split:hover::before, .paper-reader-split:focus-visible::before, .paper-reader-columns.is-dragging .paper-reader-split::before { width: 2px; background: var(--wire-accent); }
-.paper-reader-split:focus-visible { outline: 0; }
+.paper-reader-split::after { content: ""; position: absolute; left: calc(50% - 1px); top: calc(50% - 18px); height: 36px; width: 3px; border-radius: 3px; background: var(--ink-soft); }
+.paper-reader :is(.paper-reader-split,.paper-reader-pdf-scroll,.paper-reader-translation-scroll):focus-visible { outline: 2px solid var(--vermilion); outline-offset: -2px; }
 .paper-reader-pdf-page, .paper-reader-translation { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding: 12px; background: rgba(253,251,245,.94); border: 1px solid var(--wire-line-strong); box-shadow: var(--panel-shadow); }
 .paper-reader-pdf-page { border-top: 3px solid #7e8790; }
 .paper-reader-pdf-scroll, .paper-reader-translation-scroll { min-height: 0; overflow: auto; }
@@ -291,7 +303,7 @@
 .paper-reader-page-label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px; width: 100%; color: var(--wire-muted); font: 600 var(--font-caption)/1.5 var(--font-sans); letter-spacing: 0; }
 .paper-reader-page-label > span:first-child { white-space: nowrap; }
 .paper-reader-zoom { display: inline-flex; flex: none; align-items: center; gap: 3px; letter-spacing: 0; }
-.paper-reader-zoom button { min-width: 20px; min-height: 20px; padding: 0 4px; color: var(--wire-muted); background: transparent; border: 1px solid var(--wire-line-strong); font: 600 var(--font-caption)/1 var(--font-mono); }
+.paper-reader-zoom button { min-width: 28px; min-height: 28px; padding: 0 4px; color: var(--wire-muted); background: transparent; border: 1px solid var(--wire-line-strong); font: 600 var(--font-caption)/1 var(--font-mono); }
 .paper-reader-zoom button:hover:not(:disabled) { color: var(--wire-accent); border-color: var(--wire-accent); }
 .paper-reader-zoom button:disabled { opacity: .4; }
 .paper-reader-zoom span { min-width: 34px; text-align: center; font: 600 var(--font-caption)/1 var(--font-mono); }
@@ -320,10 +332,13 @@
 }
 
 @media (max-width: 760px) {
-  .paper-reader-header { grid-template-columns: 1fr auto; padding-inline: 12px; gap: 12px; }
+  .paper-reader-header { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 12px; gap: 12px; }
   .paper-reader-header > div:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
   .paper-reader-header > .paper-reader-back { grid-row: 2; }
   .paper-reader-actions { grid-row: 2; }
+  .paper-reader-page-toolbar { padding: 10px 14px; }
+  .paper-reader-page-toolbar > div { justify-content: flex-start; }
+  .paper-reader-font-size .ui-select-wrap { width: 82px; }
   .paper-reader-columns { grid-template-columns: minmax(0, 1fr); padding: 14px; }
   .paper-reader-split { display: none; }
   .paper-reader-pdf-page, .paper-reader-translation { min-height: 420px; }
