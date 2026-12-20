@@ -47,6 +47,8 @@ test("plugin ZIP rejects traversal, case collisions, encrypted/symlink files, bo
   await assert.rejects(stagePluginPackage(zipSync(files)), /不压缩/u);
   const corrupt = Uint8Array.from(bytes); corrupt[0] = 0; await assert.rejects(stagePluginPackage(corrupt), PluginPackageError);
   await assert.rejects(stagePluginPackage(new Uint8Array(70_000)), PluginPackageError);
+  await assert.rejects(stagePluginPackage(new Uint8Array(3)), /插件包不完整/u);
+  await assert.rejects(stagePluginPackage(new Uint8Array(PLUGIN_PACKAGE_BYTES + 1)), /不能超过 1 MiB/u);
 });
 
 test("plugin activation needs fingerprint, origin and exact permissions; upgrades stage disabled and failure restores code and settings", async () => {

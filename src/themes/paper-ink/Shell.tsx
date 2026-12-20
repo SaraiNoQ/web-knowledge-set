@@ -19,7 +19,7 @@ export function PaperBrand({ onHome, onImport, onSearch, searchOpen, guard }: {
   onHome: () => void; onImport: () => void; onSearch: () => void; searchOpen: boolean; guard: MouseEventHandler<HTMLElement>;
 }) {
   return <header className="ink-brand" onClickCapture={guard}>
-    <Button variant="ghost" aria-label="返回首页" onClick={onHome}>
+    <Button variant="ghost" aria-label="织页 Zhiye，返回首页" data-navigation="返回首页" onClick={onHome}>
       <PaperMark />
       <strong>织页</strong><small>Zhiye</small>
     </Button>

@@ -232,9 +232,18 @@
 .image-viewer-stage:focus-visible { outline: 2px solid var(--vermilion); outline-offset: -3px; }
 .image-viewer-stage img { position: absolute; left: 50%; top: 50%; translate: -50% -50%; max-width: none; max-height: none; user-select: none; }
 .image-viewer-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px 24px; padding: 12px 20px; border-top: 1px solid var(--line); color: var(--ink-soft); }
-.image-viewer-footer label { display: flex; align-items: center; gap: 10px; font-size: var(--font-ui); }
-.image-viewer-footer input { width: 120px; accent-color: var(--vermilion); }
-.image-viewer-footer output { min-width: 40px; font-variant-numeric: tabular-nums; }
+.image-viewer-footer label {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) 3.5em;
+  align-items: center;
+  gap: 10px;
+  width: min(255px, 100%);
+  min-height: 32px;
+  white-space: nowrap;
+  font-size: var(--font-ui);
+}
+.image-viewer-footer input.ui-range { min-width: 0; margin: 0; }
+.image-viewer-footer output { text-align: end; font-variant-numeric: tabular-nums; }
 .image-viewer-footer p { width: 100%; margin: 0; text-align: center; color: var(--vermilion-dark); }
 @media (max-width: 820px) {
   .image-viewer-header { padding: 8px 12px; }
@@ -242,7 +251,6 @@
   .image-viewer-toolbar { justify-content: start; gap: 4px; padding: 8px; }
   .image-viewer-toolbar .ui-button { padding-inline: 8px; font-size: var(--font-caption); }
   .image-viewer-footer { gap: 8px; padding: 10px 12px; }
-  .image-viewer-footer input { width: 92px; }
   .image-viewer-footer small { display: none; }
 }
 /* One import surface and compact paper-like reading controls. */

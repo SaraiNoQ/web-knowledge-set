@@ -58,4 +58,46 @@
 .library-search-message button { padding: 5px 8px; color: var(--ink); background: var(--paper-light); border: 1px solid var(--line-strong); border-radius: var(--control-radius); }
 .library-search-pagination { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding-top: 9px; border-top: 1px solid var(--line); font-size: var(--font-small); }
 .library-search-pagination button { padding: 5px 8px; color: var(--ink); background: var(--paper-light); border: 1px solid var(--line-strong); border-radius: var(--control-radius); }
+/* Result text is part of the list, not a stack of raised buttons. */
+:root:not([data-interface-theme]) .library-search {
+  & :is(.library-search-history, .library-search-snippets) > button.ui-button,
+  & button.ui-button.library-search-result-title {
+    justify-content: flex-start;
+    text-align: start;
+    background: transparent;
+    color: var(--ink);
+    box-shadow: none;
+    border: 0;
+    min-height: 32px;
+    padding: 5px 6px;
+    font-weight: 500;
+  }
+  & .library-search-history > button.ui-button { font-weight: 400; }
+  & .library-search-result + .library-search-result { padding-top: 10px; border-top: 1px solid var(--line); }
+  & .library-search-result-heading { align-items: flex-start; }
+  & .library-search-result-heading button.ui-button.library-search-result-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    font-weight: 600;
+  }
+  & .library-search-kind { padding-top: 7px; }
+  & .library-search-snippets { margin: 2px 0 0 35px; border: 0; background: transparent; }
+  & .library-search-snippets > button.ui-button {
+    display: -webkit-box;
+    padding-block: 0;
+    margin-block: 5px;
+    color: var(--ink-soft);
+    font: 400 var(--font-small)/1.65 var(--font-sans);
+  }
+  & .library-search-snippets.has-more-context > button.ui-button { display: block; }
+  & :is(.library-search-result-heading,.library-search-snippets,.library-search-history) > button.ui-button:hover:not(:disabled) {
+    background: var(--paper-deep);
+    color: var(--vermilion-dark);
+  }
+  & .library-search-snippets > button.ui-button:focus-visible { outline-offset: -2px; }
+}
 @media (prefers-reduced-motion: reduce) { .library-search-switch input::before, .library-search-expand svg { transition: none; } }

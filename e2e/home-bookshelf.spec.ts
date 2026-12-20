@@ -53,15 +53,15 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
   await editor.getByRole("button", { name: "保存布置", exact: true }).click();
 
   await expect(shelf).toBeVisible();
-  await expect(shelf.getByRole("button", { name: `阅读：${textArticle.title}`, exact: true }).locator(".article-cover")).toHaveAttribute("data-cover-skin", "arch");
+  await expect(shelf.getByRole("button", { name: `阅读： ${textArticle.title}`, exact: true }).locator(".article-cover")).toHaveAttribute("data-cover-skin", "arch");
   await expect(shelf.locator(".home-book-name")).toHaveText([imageArticle.title, textArticle.title]);
-  await expect(shelf.getByRole("button", { name: `阅读：${hiddenArticle.title}`, exact: true })).toHaveCount(0);
+  await expect(shelf.getByRole("button", { name: `阅读： ${hiddenArticle.title}`, exact: true })).toHaveCount(0);
   await expect(shelf.getByRole("tab", { name: hiddenFolder.name, exact: true })).toHaveCount(0);
   await expect(shelf.getByRole("tab", { name: folder.name, exact: true })).toBeVisible();
-  await expect(shelf.getByRole("button", { name: `阅读：${textArticle.title}`, exact: true }).locator(".article-cover-title")).toHaveText("值得重读的研究");
-  await expect(shelf.getByRole("button", { name: `阅读：${imageArticle.title}`, exact: true }).locator("img")).toHaveAttribute("src", /\/api\/home\/covers\/[a-f0-9]{64}$/);
+  await expect(shelf.getByRole("button", { name: `阅读： ${textArticle.title}`, exact: true }).locator(".article-cover-title")).toHaveText("值得重读的研究");
+  await expect(shelf.getByRole("button", { name: `阅读： ${imageArticle.title}`, exact: true }).locator("img")).toHaveAttribute("src", /\/api\/home\/covers\/[a-f0-9]{64}$/);
   await shelf.getByRole("tab", { name: folder.name, exact: true }).click();
-  await shelf.getByRole("button", { name: `阅读：${textArticle.title}`, exact: true }).click();
+  await shelf.getByRole("button", { name: `阅读： ${textArticle.title}`, exact: true }).click();
   await expect(page.getByRole("textbox", { name: "文档标题", exact: true })).toHaveValue(textArticle.title);
   await page.getByRole("button", { name: "返回首页", exact: true }).click();
   await expect(shelf.getByRole("tab", { name: folder.name, exact: true })).toHaveAttribute("aria-selected", "true");
@@ -74,7 +74,7 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
   await editor.getByRole("button", { name: "返回首页", exact: true }).click();
   await expect(page.getByText("首页布置尚未保存，确定放弃修改吗？", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "放弃修改", exact: true }).click();
-  await expect(shelf.getByRole("button", { name: `阅读：${textArticle.title}`, exact: true }).locator(".article-cover-title")).toHaveText("值得重读的研究");
+  await expect(shelf.getByRole("button", { name: `阅读： ${textArticle.title}`, exact: true }).locator(".article-cover-title")).toHaveText("值得重读的研究");
   for (const article of articles) {
     const saved = await (await request.get(`/api/documents/${article.id}`)).json();
     expect(saved.document?.markdown ?? saved.markdown).toBe(article.markdown);
@@ -83,7 +83,7 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
   await shelf.getByRole("tab", { name: "全部", exact: true }).click();
   await page.screenshot({ path: "/tmp/zhiye-home-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(shelf.getByRole("button", { name: `阅读：${textArticle.title}`, exact: true })).toBeVisible();
+  await expect(shelf.getByRole("button", { name: `阅读： ${textArticle.title}`, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: "/tmp/zhiye-home-mobile.png", fullPage: true });
   await page.getByRole("button", { name: "资料库", exact: true }).click();

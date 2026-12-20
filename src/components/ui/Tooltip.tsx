@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 import type { FocusEvent, KeyboardEvent, ReactElement, ReactNode } from "react";
 
-export type FloatingPlacement = "top" | "bottom";
+export type FloatingPlacement = "top" | "bottom" | "right";
 
 interface FloatingProps {
   children: ReactElement;
@@ -83,6 +83,15 @@ function Floating({
     const roomAbove = anchorBox.top - gap;
     const roomBelow = window.innerHeight - anchorBox.bottom - gap;
     let placement = preferredPlacement;
+    if (placement === "right") {
+      const left = (anchor.parentElement?.getBoundingClientRect().right ?? anchorBox.right) + gap;
+      if (left + layerBox.width <= window.innerWidth - margin) {
+        const top = Math.max(margin, Math.min(anchorBox.top, window.innerHeight - layerBox.height - margin));
+        setPosition({ left, top, placement });
+        return;
+      }
+      placement = "bottom";
+    }
     if (placement === "top" && layerBox.height > roomAbove && roomBelow > roomAbove) placement = "bottom";
     if (placement === "bottom" && layerBox.height > roomBelow && roomAbove > roomBelow) placement = "top";
 

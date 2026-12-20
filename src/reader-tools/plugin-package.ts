@@ -99,7 +99,8 @@ function archiveEntries(bytes: Uint8Array) {
   return entries;
 }
 export async function stagePluginPackage(input: Uint8Array): Promise<VerifiedPluginPackage> {
-  if (!(input instanceof Uint8Array) || input.byteLength < 22 || input.byteLength > PLUGIN_PACKAGE_BYTES) return invalid("插件 ZIP 不能超过 1 MiB。");
+  if (!(input instanceof Uint8Array) || input.byteLength < 22) return invalid("插件包不完整，请重新选择有效的 ZIP 文件。");
+  if (input.byteLength > PLUGIN_PACKAGE_BYTES) return invalid("插件 ZIP 不能超过 1 MiB。");
   const bytes = Uint8Array.from(input), entries = archiveEntries(bytes);
   const files = Object.fromEntries([...entries].map(([name, info]) => [name, bytes.subarray(info.start, info.start + info.size)]));
   for (const [name, info] of entries) if (!files[name] || files[name]!.length !== info.size || crc32(files[name]!) !== info.crc) return invalid("插件文件校验失败。");

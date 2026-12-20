@@ -70,6 +70,8 @@
     --ink-inset:20px;
     & .ink-topbar {padding:0 7px;}
     & .ink-path {display:none;}
+    & .ink-topbar .document-tab:only-child { min-width:0; padding-inline:4px; }
+    & .ink-topbar .ui-icon-button {min-width:28px;}
     @media (max-width:389px) {
       & .ink-topbar {gap:1px; padding-inline:4px;}
       & .ink-topbar .ui-icon-button {width:25px; min-width:25px; padding-inline:2px;}

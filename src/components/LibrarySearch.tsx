@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 import type { DocumentListResponse, DocumentSearchScope, DocumentSort, KnowledgeFolder } from "../../shared/types";
-import { searchTerms } from "../../shared/search";
+import { highlight, searchExcerpts } from "./SearchExcerpt";
 import { api } from "../api";
 import { Button, IconButton, Select, Checkbox, Input } from "./ui/Controls";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { useInterfaceTheme } from "../themes/registry";
-import { PaperSearchSort, paperExcerpts } from "../themes/paper-ink/SearchResults";
+import { PaperSearchSort } from "../themes/paper-ink/SearchResults";
 import "../library-search.css";
 
 export interface LibrarySearchProps {
@@ -15,21 +15,6 @@ export interface LibrarySearchProps {
   inputRef?: Ref<HTMLInputElement>;
   onOpen: (id: string) => Promise<boolean>;
   active: boolean;
-}
-
-function highlight(text: string, query: string, caseSensitive: boolean): ReactNode {
-  if (!query) return text;
-  const terms = searchTerms(query).sort((a, b) => b.length - a.length).map((term) => term.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  const pattern = new RegExp(terms.join("|"), caseSensitive ? "gu" : "giu");
-  const parts: ReactNode[] = [];
-  let start = 0;
-  for (const match of text.matchAll(pattern)) {
-    if (match.index > start) parts.push(text.slice(start, match.index));
-    parts.push(<mark key={match.index}>{match[0]}</mark>);
-    start = match.index + match[0].length;
-  }
-  parts.push(text.slice(start));
-  return parts;
 }
 
 export function LibrarySearch({ folders, refreshKey, inputRef, onOpen, active }: LibrarySearchProps) {
@@ -120,7 +105,7 @@ export function LibrarySearch({ folders, refreshKey, inputRef, onOpen, active }:
       {!loading && result && <div className="library-search-results">{result.items.map((document) => {
         const isExpanded = expanded[document.id] ?? !collapseResults;
         const matches = document.searchMatches?.length ? document.searchMatches : [document.sourceUrl].filter(Boolean);
-        const snippets = paperInk ? paperExcerpts(matches, document.title, term) : matches;
+        const snippets = searchExcerpts(matches, document.title, term);
         const canExpand = !paperInk || snippets.length > 0;
         return <article className="library-search-result" key={document.id}>
           <div className="library-search-result-heading">{canExpand && <IconButton className={`library-search-icon library-search-expand${isExpanded ? " is-expanded" : ""}`} label={`${isExpanded ? "折叠" : "展开"} ${document.title} 的搜索结果`} aria-expanded={isExpanded} aria-controls={`${id}-${document.id}`} onClick={() => setExpanded((previous) => ({ ...previous, [document.id]: !isExpanded }))}><WorkspaceIcon name="chevron" size={14} /></IconButton>}<Button type="button" className="library-search-result-title" disabled={openingId !== null} onClick={() => void openDocument(document.id)} title={document.title}>{highlight(document.title, term, caseSensitive)}</Button><span className="library-search-kind">{document.kind === "paper" ? "论文" : "文章"}</span></div>

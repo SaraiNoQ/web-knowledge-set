@@ -164,13 +164,13 @@ function StudyGovernance({ onOpenDocument }: { onOpenDocument: OpenDocument }) {
     <header><h2>资料治理</h2><Button disabled={loading || busy} onClick={() => setRefresh((value) => value + 1)}>刷新候选</Button></header>
     {error && <p role="alert" className="error-text">{error}</p>}
     {loading ? <p role="status">正在比较资料内容…</p> : !candidates.length ? <p>当前没有需要核实的重复候选。</p> : <>
-      <p>相似内容只是候选，请打开核实后再合并。来源是否失效，可在“资料”中手动检查。</p>
+      <p>请先查看两篇资料，再选择要保留的一篇。</p>
       <ul className="study-duplicate-list">{candidates.map((candidate) => {
         const key = `${candidate.source.id}:${candidate.target.id}`;
-        return <li key={key}><p>{candidate.reason} · 相近程度 {Math.round(candidate.score * 100)}%</p>
+        return <li key={key}><p>正文相近程度 {Math.round(candidate.score * 100)}%</p>
           <fieldset><legend>选择要保留的资料</legend>{[candidate.target, candidate.source].map((document) => <div className="study-duplicate-choice" key={document.id}>
-            <label className="ui-checkbox-field"><input className="ui-checkbox" type="radio" name={`keep-${key}`} value={document.id} checked={(keep[key] ?? candidate.target.id) === document.id} onChange={() => setKeep((value) => ({ ...value, [key]: document.id }))} /><span><span className="ui-checkbox-label">{title(document)}</span><small>{document.sourceUrl}</small></span></label>
-            <Button aria-label={`查看候选：${title(document)}`} onClick={() => onOpenDocument(document.id)}>查看资料</Button>
+            <label className="ui-checkbox-field"><input className="ui-checkbox" type="radio" name={`keep-${key}`} value={document.id} checked={(keep[key] ?? candidate.target.id) === document.id} onChange={() => setKeep((value) => ({ ...value, [key]: document.id }))} /><span><span className="ui-checkbox-label">{title(document)}</span><small>{document.sourceUrl.startsWith("zhiye://") ? (document.kind === "paper" ? "本地论文" : "本地文章") : document.sourceUrl}</small></span></label>
+            <Button aria-label={`查看资料：${title(document)}`} onClick={() => onOpenDocument(document.id)}>查看资料</Button>
           </div>)}</fieldset>
           <Button disabled={busy} onClick={() => void merge(candidate, key)}>合并所选资料</Button>
         </li>;

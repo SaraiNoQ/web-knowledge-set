@@ -177,8 +177,8 @@ function PaperCanvas({ paperId, pageNumber, zoom, onZoom }: { paperId: string; p
 
   return (
     <div className="paper-reader-pdf-page">
-      <div className="paper-reader-page-label"><span>ORIGINAL PDF · p.{pageNumber}</span><PaperZoom zoom={zoom} onZoom={onZoom} /></div>
-      <div className="paper-reader-pdf-scroll" ref={scrollRef}>
+      <div className="paper-reader-page-label"><span>原文 · 第 {pageNumber} 页</span><PaperZoom zoom={zoom} onZoom={onZoom} /></div>
+      <div className="paper-reader-pdf-scroll" ref={scrollRef} role="region" aria-label="原文" tabIndex={0}>
         {error && <div className="paper-reader-pdf-error" role="alert">{error}</div>}
         <div className="paper-reader-page-surface" data-reader-page={pageNumber}><canvas ref={canvasRef} aria-label={`原始 PDF 第 ${pageNumber} 页`} /><div className="paper-text-layer" ref={textRef} aria-label={`原始 PDF 第 ${pageNumber} 页文字`} /></div>
       </div>
@@ -186,7 +186,7 @@ function PaperCanvas({ paperId, pageNumber, zoom, onZoom }: { paperId: string; p
   );
 }
 
-export function PaperReader({ paperId, title, autoStart, onClose, onRevisionChange, onDirtyChange, onCreateArticle }: { paperId: string; title?: string; autoStart?: boolean; onClose: () => void; onRevisionChange: (paperId: string, revision: number, status: PaperDocument["status"], title?: string) => void; onDirtyChange?: (dirty: boolean) => void; onCreateArticle: (title: string, markdown: string) => Promise<boolean> }) {
+export function PaperReader({ paperId, title, autoStart, readOnly: previewOnly, onClose, onRevisionChange, onDirtyChange, onCreateArticle }: { paperId: string; title?: string; autoStart?: boolean; readOnly?: boolean; onClose: () => void; onRevisionChange: (paperId: string, revision: number, status: PaperDocument["status"], title?: string) => void; onDirtyChange?: (dirty: boolean) => void; onCreateArticle: (title: string, markdown: string) => Promise<boolean> }) {
   const [paper, setPaper] = useState<PaperDocument | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [draftBlocks, setDraftBlocks] = useState<PaperBlock[]>([]);
@@ -310,20 +310,21 @@ export function PaperReader({ paperId, title, autoStart, onClose, onRevisionChan
     return () => controller.abort();
   }, [paperId]);
 
+  const readOnly = Boolean(previewOnly || paper?.deletedAt);
   useEffect(() => {
-    if (!paper || (paper.status !== "queued" && paper.status !== "extracting")) return;
+    if (readOnly || !paper || (paper.status !== "queued" && paper.status !== "extracting")) return;
     const timer = window.setInterval(() => void load(), 2_000);
     return () => window.clearInterval(timer);
-  }, [paper?.status, paperId]);
+  }, [paper?.status, paperId, readOnly]);
 
   useEffect(() => {
-    if (autoStart && paper && paper.status === "queued") void drive();
-  }, [autoStart, paper?.status, drive]);
+    if (!readOnly && autoStart && paper && paper.status === "queued") void drive();
+  }, [autoStart, paper?.status, drive, readOnly]);
 
   // An image extraction left mid-flight by a closed tab has no driver. Only
   // resume when the plan says images: a PDF run in flight is already working.
   useEffect(() => {
-    if (!paper || paper.status !== "extracting" || driving.current || resumed.current === paper.id) return;
+    if (readOnly || !paper || paper.status !== "extracting" || driving.current || resumed.current === paper.id) return;
     resumed.current = paper.id;
     void (async () => {
       try {
@@ -333,7 +334,7 @@ export function PaperReader({ paperId, title, autoStart, onClose, onRevisionChan
         // The poller keeps showing the paper state; the user can retry.
       }
     })();
-  }, [paper?.status, paper?.id, drive]);
+  }, [paper?.status, paper?.id, drive, readOnly]);
 
   const page = useMemo<PaperPage | null>(() => paper?.pages.find((item) => item.pageNumber === pageNumber) ?? null, [paper, pageNumber]);
 
@@ -377,27 +378,26 @@ export function PaperReader({ paperId, title, autoStart, onClose, onRevisionChan
   };
 
   if (error && !paper) return <section className="paper-reader paper-reader-state" aria-label="论文阅读"><Button type="button" className="paper-reader-back" onClick={onClose}>← 返回列表</Button><div role="alert"><strong>无法打开论文</strong><p>{error}</p></div></section>;
-  if (!paper) return <section className="paper-reader paper-reader-state" aria-label="论文阅读"><span className="eyebrow">PAPER READER</span><strong>正在打开论文…</strong></section>;
+  if (!paper) return <section className="paper-reader paper-reader-state" aria-label="论文阅读"><strong>正在打开论文…</strong></section>;
 
   const pages = paper.pageCount || paper.pages.length || 1;
   const processing = paper.status === "queued" || paper.status === "extracting";
-  const readOnly = Boolean(paper.deletedAt);
   return (
-    <section className="paper-reader" aria-label="论文阅读">
-      <header className="paper-reader-header">
+    <section className="paper-reader" aria-label="论文阅读" data-paper-id={paperId}>
+      {!previewOnly && <header className="paper-reader-header">
         <Button type="button" className="paper-reader-back" onClick={onClose}>← 返回列表</Button>
-        <div><span className="eyebrow">PAPER READER · {paper.status.toUpperCase()}</span><h1>{title || paper.title || "未命名论文"}</h1><p>{paper.author || "作者待查"} · {paper.sourceUrl}</p></div>
-        <div className="paper-reader-actions"><span className="paper-reader-type">PAPER</span>{readOnly && <span className="paper-reader-type">只读</span>}{editing ? <><Button density="compact" onClick={() => { setEditing(false); if (page) setDraftBlocks(page.translationBlocks); }}>取消</Button><Button density="compact" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? "保存中…" : "保存本页"}</Button></> : <Button density="compact" variant="primary" onClick={() => setEditing(true)} disabled={!page || processing || readOnly || creatingArticle}>编辑译文</Button>}</div>
-      </header>
+        <div><h1>{title || paper.title || "未命名论文"}</h1><p>{[paper.author, paper.sourceUrl.startsWith("zhiye://") ? "本地 PDF" : paper.sourceUrl].filter(Boolean).join(" · ")}</p></div>
+        <div className="paper-reader-actions">{readOnly && <span className="paper-reader-type">只读</span>}{editing ? <><Button density="compact" onClick={() => { setEditing(false); if (page) setDraftBlocks(page.translationBlocks); }}>取消</Button><Button density="compact" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? "保存中…" : "保存本页"}</Button></> : <Button density="compact" variant="primary" onClick={() => setEditing(true)} disabled={!page || processing || readOnly || creatingArticle}>编辑译文</Button>}</div>
+      </header>}
 
       {error && <div className="paper-reader-notice is-error" role="alert">{error}</div>}
       {notice && <div className="paper-reader-notice" role="status">{notice}<Button type="button" aria-label="关闭提示" onClick={() => setNotice("")}>×</Button></div>}
 
-      {processing ? <div className="paper-reader-processing"><span className="eyebrow">LLM EXTRACTION</span><h2>{paper.status === "queued" && !progress ? "等待处理" : "正在生成中文对照"}</h2><p>{progress ? progressText(progress) : "原始 PDF 已保存；模型会按页生成原文段落、中文译文和图表说明。"}</p>{progress && progress.total > 0 && <div className="paper-reader-progress" role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}><span style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} /></div>}{paper.status === "queued" && !progress && <Button variant="primary" onClick={() => void drive()}>开始处理</Button>}</div> : paper.status === "failed" ? <div className="paper-reader-processing is-error"><span className="eyebrow">EXTRACTION FAILED</span><h2>处理失败</h2><p>{paperFailureMessage(paper)}</p><Button onClick={() => void drive()}>重新处理</Button></div> : (
+      {processing ? <div className="paper-reader-processing"><h2>{paper.status === "queued" && !progress ? "等待处理" : "正在生成中文对照"}</h2><p>{progress ? progressText(progress) : "原始 PDF 已保存；模型会按页生成原文段落、中文译文和图表说明。"}</p>{progress && progress.total > 0 && <div className="paper-reader-progress" role="progressbar" aria-label="中文对照生成进度" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}><span style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} /></div>}{!readOnly && paper.status === "queued" && !progress && <Button variant="primary" onClick={() => void drive()}>开始处理</Button>}</div> : paper.status === "failed" ? <div className="paper-reader-processing is-error"><h2>处理失败</h2><p>{paperFailureMessage(paper)}</p>{!readOnly && <Button onClick={() => void drive()}>重新处理</Button>}</div> : (
         <div className="paper-reader-body">
-          <aside className="paper-reader-pages" aria-label="论文页码">{Array.from({ length: pages }, (_, index) => { const number = index + 1; return <Button key={number} type="button" className={number === pageNumber ? "is-active" : ""} aria-current={number === pageNumber ? "page" : undefined} onClick={() => { if (!editing) setPageNumber(number); }}>{String(number).padStart(2, "0")}</Button>; })}</aside>
+          <aside className="paper-reader-pages" aria-label="论文页码">{Array.from({ length: pages }, (_, index) => { const number = index + 1; return <Button key={number} type="button" className={number === pageNumber ? "is-active" : ""} aria-current={number === pageNumber ? "page" : undefined} disabled={editing} onClick={() => setPageNumber(number)}>{String(number).padStart(2, "0")}</Button>; })}</aside>
           <div className="paper-reader-stage">
-            <div className="paper-reader-page-toolbar"><strong>第 {pageNumber} 页 / {pages}</strong><span>{page ? `${page.originalBlocks.length} 个原文段落 · ${page.translationBlocks.length} 个译文段落` : "本页译文尚未生成"}</span><div><label className="paper-reader-font-size">中文字号<Select density="compact" aria-label="中文字号" value={translationFontSize} onChange={(event) => { const size = Number(event.target.value); setTranslationFontSize(size); if (!savePaperFontSize(size)) setNotice("字号已生效，但未保存。刷新后会恢复上次设置。"); }}>{PAPER_FONT_SIZES.map((size) => <option key={size} value={size}>{size} px</option>)}</Select></label><Button type="button" disabled={editing || creatingArticle || readOnly} onClick={() => void createTranslationArticle()}>{creatingArticle ? "正在整理…" : "整理为文章"}</Button><Button type="button" onClick={() => setPageNumber((value) => Math.max(1, value - 1))} disabled={pageNumber === 1 || editing}>上一页</Button><Button type="button" onClick={() => setPageNumber((value) => Math.min(pages, value + 1))} disabled={pageNumber === pages || editing}>下一页</Button></div></div>
+            <div className="paper-reader-page-toolbar"><strong>第 {pageNumber} 页 / {pages}</strong><span>{page ? `${page.originalBlocks.length} 个原文段落 · ${page.translationBlocks.length} 个译文段落` : "本页译文尚未生成"}</span><div><label className="paper-reader-font-size">中文字号<Select density="compact" aria-label="中文字号" value={translationFontSize} onChange={(event) => { const size = Number(event.target.value); setTranslationFontSize(size); if (!savePaperFontSize(size)) setNotice("字号已生效，但未保存。刷新后会恢复上次设置。"); }}>{PAPER_FONT_SIZES.map((size) => <option key={size} value={size}>{size} px</option>)}</Select></label><Button type="button" disabled={editing || creatingArticle || readOnly} onClick={() => void createTranslationArticle()}>{creatingArticle ? "正在整理…" : "整理为文章"}</Button><span className="paper-reader-pagination"><Button type="button" onClick={() => setPageNumber((value) => Math.max(1, value - 1))} disabled={pageNumber === 1 || editing}>上一页</Button><Button type="button" onClick={() => setPageNumber((value) => Math.min(pages, value + 1))} disabled={pageNumber === pages || editing}>下一页</Button></span></div></div>
             <div
               className={`paper-reader-columns${dragging ? " is-dragging" : ""}`}
               ref={columnsRef}
@@ -418,7 +418,7 @@ export function PaperReader({ paperId, title, autoStart, onClose, onRevisionChan
               />
               <article data-reader-page={pageNumber} className="paper-reader-translation" style={{ "--paper-translation-font-size": `${translationFontSize}px` } as CSSProperties}>
                 <div className="paper-reader-page-label"><span>中文对照 · 第 {pageNumber} 页</span></div>
-                <div className="paper-reader-translation-scroll">{page ? <div className="paper-reader-blocks">{draftBlocks.map((block, index) => editing ? <label key={block.id} className="paper-reader-block paper-reader-block--edit"><span>{labelForBlock(block.type)} · {index + 1}</span><Textarea value={block.translation} onChange={(event) => setDraftBlocks((current) => current.map((value) => value.id === block.id ? { ...value, translation: event.target.value } : value))} rows={Math.max(2, Math.min(8, Math.ceil(block.translation.length / 36)))} /></label> : <section key={block.id} data-reader-block={block.id} className="paper-reader-block"><span aria-hidden="true">{labelForBlock(block.type)}</span><p>{block.translation || "（此块暂无译文）"}</p></section>)}</div> : <p className="paper-reader-empty">本页尚未生成译文。</p>}</div>
+                <div className="paper-reader-translation-scroll" role="region" aria-label="译文" tabIndex={0}>{page ? <div className="paper-reader-blocks">{draftBlocks.map((block, index) => editing ? <label key={block.id} className="paper-reader-block paper-reader-block--edit"><span>{labelForBlock(block.type)} · {index + 1}</span><Textarea value={block.translation} onChange={(event) => setDraftBlocks((current) => current.map((value) => value.id === block.id ? { ...value, translation: event.target.value } : value))} rows={Math.max(2, Math.min(8, Math.ceil(block.translation.length / 36)))} /></label> : <section key={block.id} data-reader-block={block.id} className="paper-reader-block"><span aria-hidden="true">{labelForBlock(block.type)}</span><p>{block.translation || "（此块暂无译文）"}</p></section>)}</div> : <p className="paper-reader-empty">本页尚未生成译文。</p>}</div>
               </article>
             </div>
           </div>

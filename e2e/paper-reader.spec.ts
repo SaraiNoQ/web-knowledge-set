@@ -55,6 +55,7 @@ test("imports a paper and opens the bilingual page reader", async ({ page }) => 
 
 
   await page.getByRole("button", { name: "编辑译文" }).click();
+  await expect(page.locator(".paper-reader-pages button").first()).toBeDisabled();
   await expect(page.locator("textarea")).toHaveCount(1);
   await expect(page.locator("textarea")).toHaveCSS("font-size", "20px");
   await page.locator("textarea").fill("修改后的论文译文。");
@@ -118,7 +119,7 @@ test("the reader scrolls its own panes, zooms the page, and resizes the split", 
 
   // Registering a page count is the same call the renderer makes; asking for 60
   // pages gives the rail more entries than any viewport can show.
-  const paperId = /zhiye:\/\/paper\/([0-9a-f-]+)/u.exec((await page.locator(".paper-reader-header p").textContent()) ?? "")?.[1];
+  const paperId = (await page.locator(".paper-reader").getAttribute("data-paper-id"))!;
   expect(paperId).toBeTruthy();
   await page.evaluate(async (id) => {
     const epoch = (await fetch("/api/settings/onboarding")).headers.get("x-zhiye-data-epoch");
@@ -202,6 +203,8 @@ test("the reader scrolls its own panes, zooms the page, and resizes the split", 
   // The divider drags to a new split, and the arrow keys nudge it for keyboards.
   const split = page.getByRole("separator", { name: "调整原文与译文的宽度" });
   expect(await split.getAttribute("aria-valuenow")).toBe("50");
+  await expect(page.locator(".paper-reader-pdf-scroll")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator(".paper-reader-translation-scroll")).toHaveAttribute("tabindex", "0");
   const beforeDrag = await canvasWidth();
   const rect = await split.boundingBox();
   expect(rect).not.toBeNull();
@@ -280,7 +283,7 @@ test("automatically restores the PDF and translation reading positions", async (
   await dialog.getByRole("button", { name: "添加论文" }).click();
   await expect(page.locator(".paper-reader-block p")).toHaveText("一篇 E2E 论文。", { timeout: 10_000 });
   await expect(page.locator("canvas[data-rendered-page='1']")).toBeVisible();
-  const paperId = /zhiye:\/\/paper\/([0-9a-f-]+)/u.exec((await page.locator(".paper-reader-header p").textContent()) ?? "")![1];
+  const paperId = (await page.locator(".paper-reader").getAttribute("data-paper-id"))!;
   await page.getByRole("button", { name: "编辑译文", exact: true }).click();
   await page.locator("textarea").fill("用于验证中文对照的自动恢复位置。\n".repeat(100));
   await page.getByRole("button", { name: "保存本页", exact: true }).click();

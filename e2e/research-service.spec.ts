@@ -33,6 +33,8 @@ test("manual duplicate governance preserves both original records and can undo t
   await workspace.getByRole("button",{name:"治理",exact:true}).click();
   const candidate=workspace.locator(".study-duplicate-list > li").filter({hasText:names[0]}).filter({hasText:names[1]});
   await expect(candidate).toBeVisible();
+  await expect(candidate.getByRole("button", { name: `查看资料：${names[0]}`, exact: true })).toBeVisible();
+  await expect(candidate).not.toContainText("zhiye://");
   await candidate.getByRole("radio",{name:new RegExp(names[0]!)}).check();await candidate.getByRole("button",{name:"合并所选资料",exact:true}).click();
   await page.getByRole("alertdialog",{name:"确认合并资料",exact:true}).getByRole("button",{name:"合并资料",exact:true}).click();
   await expect.poll(async()=>(await(await request.get(`/api/documents/${docs[1]!.id}`)).json()).deletedAt).not.toBeNull();

@@ -150,7 +150,6 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
   const [paused, setPaused] = useState(false);
   const [dimension, setDimension] = useState<"2d" | "3d">("2d");
   const [renderError, setRenderError] = useState("");
-  const visibleLabels = useRef(new Set<string>());
   const [draggingNode, setDraggingNode] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
@@ -658,22 +657,46 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
     return peers;
   }, [graphData, selectedId]);
 
-  const prepareLabels = useCallback((ctx: CanvasRenderingContext2D, scale: number) => {
+  const labelPaper = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--paper").trim() || (darkTheme ? "#2d2a25" : "#f4f0e7"), [darkTheme]);
+  const drawLabels = useCallback((ctx: CanvasRenderingContext2D, scale: number) => {
     canvases2D.current.add(ctx.canvas);
-    const candidates = [...new Set([selectedId, hoveredId, ...(!draggingNode && scale > .6 ? labelPeerIds : []), ...(!draggingNode ? labelGroupIds : [])].filter((id): id is string => Boolean(id)))];
-    const rectangles: Array<{ left: number; top: number; right: number; bottom: number }> = [];
-    visibleLabels.current.clear(); ctx.save();
+    // Use this frame's settled coordinates. Reserve the selection first and paint
+    // it last, after all links and markers, without another pass over the graph.
+    const candidates = new Set([selectedId, hoveredId, ...(!draggingNode && scale > .6 ? labelPeerIds : []), ...(!draggingNode ? labelGroupIds : [])]);
+    const labels: Array<{ left: number; top: number; right: number; bottom: number; font: string; text: string; color: string; selected: boolean }> = [];
+    ctx.save();
+    const padding = 3 / scale;
     for (const id of candidates) {
-      const node = labelNodesById.get(id); if (!node || node.x === undefined || node.y === undefined) continue;
+      const node = id && labelNodesById.get(id);
+      if (!node || node.x === undefined || node.y === undefined) continue;
       const selected = id === selectedId, size = node.type === "folder" ? 5.2 : node.kind === "paper" ? 4.4 : 3.8;
-      const fontSize = Math.max(10, 12 / Math.max(scale, .7)); ctx.font = `${selected ? "600" : "400"} ${fontSize}px ${labelFont}`;
+      const fontSize = selected ? 14 / scale : 12 / Math.max(scale, .7);
+      const font = `${selected ? "600" : "400"} ${fontSize}px ${labelFont}`;
+      ctx.font = font;
       const text = node.type === "folder" ? `${shortTitle(node.name)} · ${node.count}` : shortTitle(node.title);
-      const rect = { left: node.x + size + 4, top: node.y - fontSize * .6, right: node.x + size + 8 + ctx.measureText(text).width, bottom: node.y + fontSize * .6 };
-      if (rectangles.some((other) => rect.left < other.right && rect.right > other.left && rect.top < other.bottom && rect.bottom > other.top)) continue;
-      rectangles.push(rect); visibleLabels.current.add(id);
+      const left = node.x + size + padding, right = left + ctx.measureText(text).width + padding * 2;
+      const top = node.y - fontSize * .6 - padding, bottom = node.y + fontSize * .6 + padding;
+      if (labels.some((other) => left < other.right && right > other.left && top < other.bottom && bottom > other.top)) continue;
+      const color = darkTheme ? "#eee8dd" : node.type === "folder" ? "#55483a" : "#2d2a25";
+      labels.push({ left, top, right, bottom, font, text, color, selected });
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.strokeStyle = labelPaper;
+    ctx.lineWidth = padding;
+    ctx.lineJoin = "round";
+    for (const label of labels.reverse()) {
+      const { left, top, right, bottom, text } = label;
+      ctx.font = label.font;
+      if (label.selected) {
+        ctx.fillStyle = labelPaper;
+        ctx.fillRect(left, top, right - left, bottom - top);
+      } else ctx.strokeText(text, left + padding, (top + bottom) / 2);
+      ctx.fillStyle = label.color;
+      ctx.fillText(text, left + padding, (top + bottom) / 2);
     }
     ctx.restore();
-  }, [labelNodesById, labelGroupIds, labelPeerIds, selectedId, hoveredId, draggingNode, labelFont]);
+  }, [labelNodesById, labelGroupIds, labelPeerIds, selectedId, hoveredId, draggingNode, labelFont, labelPaper, darkTheme]);
 
   const drawNode = useCallback((raw: object, ctx: CanvasRenderingContext2D, scale: number) => {
     const node = raw as MapNode & { x?: number; y?: number };
@@ -691,14 +714,7 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
       ctx.lineWidth = (isSelected ? 2.4 : 1.1) / Math.max(scale, .35);
       ctx.stroke();
     }
-    if (visibleLabels.current.has(node.id)) {
-      ctx.font = (isSelected ? "600 " : "400 ") + Math.max(10, 12 / Math.max(scale, .7)) + `px ${labelFont}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = darkTheme ? "#eee8dd" : node.type === "folder" ? "#55483a" : "#2d2a25";
-      ctx.fillText(node.type === "folder" ? `${shortTitle(node.name)} · ${node.count}` : shortTitle(node.title), node.x + size + 4, node.y);
-    }
-  }, [darkTheme, draggingNode, hoveredId, selectedId, labelFont]);
+  }, [darkTheme, draggingNode, hoveredId, selectedId]);
 
   const openSelected = () => { if (selected) onOpenDocument(selected.id); };
   const selectNode = (item: MapNode) => {
@@ -747,7 +763,7 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
                   nodeId="id"
                   nodeLabel={(node: object) => { const item = node as MapNode; return item.type === "folder" ? `分组：${item.name} · ${item.count} 篇，点击展开` : (item.kind === "paper" ? "论文：" : "文章：") + item.title; }}
                   nodeCanvasObject={drawNode}
-                  onRenderFramePre={prepareLabels}
+                  onRenderFramePost={drawLabels}
                   nodePointerAreaPaint={(raw: object, color: string, ctx: CanvasRenderingContext2D) => {
                     canvases2D.current.add(ctx.canvas);
                     const node = raw as MapNode & { x?: number; y?: number };
@@ -820,7 +836,10 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
               {remoteRelated?.data?.items.length ? <ul>{remoteRelated.data.items.filter((entry) => entry.reasons.some((reason) => relationTypes[reason.type])).map((entry) => <li key={entry.document.id}><div>
                 <Button onClick={() => documentsById.has(entry.document.id) ? setSelectedId(entry.document.id) : onOpenDocument(entry.document.id)}>{entry.document.title || "未命名资料"}</Button>
                 <p>{entry.reasons.filter((reason) => relationTypes[reason.type]).map((reason) => reason.type === "semantic" ? `正文向量相近 · ${reason.score!.toFixed(2)}` : reason.label).join("；")}</p>
-                {entry.evidence.slice(0, 2).map((evidence, index) => <div key={`${evidence.id}:${index}`}><blockquote>{evidence.anchor.quote}</blockquote><Button onClick={() => readerTools.openEvidence(evidence)}>查看原文：{evidence.title}</Button></div>)}
+                {entry.evidence.slice(0, 2).map((evidence, index) => <div className="map-evidence" key={`${evidence.id}:${index}`}>
+                  <blockquote>{evidence.anchor.quote}</blockquote>
+                  <Button variant="ghost" aria-label={`查看原文：${evidence.title}，第 ${index + 1} 条摘录`} onClick={() => readerTools.openEvidence(evidence)}>查看原文</Button>
+                </div>)}
               </div></li>)}</ul> : <p>{!enabledRelationTypes.length ? "请选择要展示的关系类型。" : remoteRelated?.error || (remoteRelated?.data ? "本次检索没有找到关联证据。" : "正在读取关联证据…")}</p>}
               {remoteRelated?.error && remoteRelated.data && <p role="status">{remoteRelated.error}</p>}
               {remoteRelated?.data?.nextCursor && <Button disabled={relatedLoading} onClick={() => void continueRelated()}>{relatedLoading ? "查找中…" : "继续查找关联证据"}</Button>}

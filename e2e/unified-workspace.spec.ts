@@ -65,7 +65,7 @@ test("root and expanded folders lazily fill every document while the reader scro
   const outline = page.locator(".document-tools");
   expect((await outline.boundingBox())!.height).toBeLessThanOrEqual(scroll!.height + 1);
   const outlineTop = (await outline.boundingBox())!.y;
-  await outline.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await outline.locator(".reader-sidebar-content").evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await expect(outline.getByRole("button", { name: "最后章节", exact: true })).toBeInViewport();
   const preview = page.locator(".preview-pane.cloud-reader");
   const previewTop = (await preview.boundingBox())!.y;
@@ -133,6 +133,7 @@ test("shared controls keep the same upload design, focus, widths and theme", asy
   await page.locator(".root-contents").getByRole("button", { name: title, exact: true }).click();
   await page.getByRole("button", { name: "导入", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "导入", exact: true });
+  await modal.getByRole("button", { name: "Markdown", exact: true }).click();
   const markdownButton = modal.getByRole("button", { name: "选择文件", exact: true });
   const markdownStyle = await markdownButton.evaluate((element) => { const style = getComputedStyle(element); return [style.height, style.borderRadius, style.boxShadow, style.fontFamily]; });
   await modal.getByRole("button", { name: "论文 PDF", exact: true }).click();
@@ -148,8 +149,10 @@ test("shared controls keep the same upload design, focus, widths and theme", asy
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("button", { name: "阅读外观", exact: true }).click();
-  const select = await page.locator(".reading-control > .ui-select-wrap:not(.markdown-style-select)").boundingBox();
-  for (const number of await page.locator(".reading-number").all()) expect((await number.boundingBox())!.width).toBe(select!.width);
+  const select = await page.getByRole("combobox", { name: "字体", exact: true }).boundingBox();
+  const numbers = page.locator(".reading-setting .reading-number");
+  await expect(numbers).toHaveCount(4);
+  for (const number of await numbers.all()) expect((await number.boundingBox())!.width).toBe(select!.width);
   const size = page.getByRole("spinbutton", { name: "字号", exact: true });
   await size.fill("16"); await size.focus();
   const box = (await size.boundingBox())!;
@@ -243,6 +246,7 @@ test("flat controls reserve material depth for interaction and directory menus s
     if (theme === "dark") await page.getByRole("button", { name: "深色外观", exact: true }).click();
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      if (width === 390 && !await page.locator("#library-panel").isVisible()) await page.getByRole("button", { name: "资料库", exact: true }).click();
       await expect(page.locator(".sidebar-category-toggle")).toHaveCSS("box-shadow", "none");
       await expect(page.locator(".sidebar-category-toggle .ui-segmented-surface")).toHaveCSS("box-shadow", "none");
       const trigger = page.getByRole("button", { name: `更多操作：${title}`, exact: true });
@@ -263,6 +267,7 @@ test("flat controls reserve material depth for interaction and directory menus s
   }
   await page.getByRole("button", { name: "导入", exact: true }).click();
   const upload = page.getByRole("dialog", { name: "导入", exact: true });
+  await upload.getByRole("button", { name: "Markdown", exact: true }).click();
   const file = upload.getByRole("button", { name: "选择文件", exact: true });
   await expect(file).toHaveCSS("box-shadow", "none");
   await file.hover();
@@ -357,4 +362,113 @@ test("derived controls adapt to their inputs without a top gap and success expir
   await panel.getByRole("button", { name: "开始生成", exact: true }).click();
   await expect(toast).toHaveCount(1);
   await expect(toast).toHaveCount(0, { timeout: 6_000 });
+});
+
+test("stale article summaries stay readable and keep generation details available", async ({ page, request, baseURL }) => {
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: new URL(baseURL!).origin, "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const title = `历史摘要${Date.now()}`;
+  const { document } = await (await request.post("/api/documents", { headers, data: { title } })).json();
+  await page.route(`**/api/documents/${document.id}/derived-results?*`, route => route.fulfill({ json: {
+    page: 1, pageSize: 30, total: 1, items: [{
+      id: "previous", documentId: document.id, type: "summary", model: "e2e", endpointId: "endpoint-local-example",
+      promptVersion: "summary-v1", targetLanguage: null, inputHash: "previous", output: "这是一条旧版摘要。",
+      durationMs: 1400, usage: null, sourceChars: 12, sentChars: 12, truncated: false, pinned: true, stale: true,
+      createdAt: "2026-08-09T10:00:00Z",
+    }],
+  } }));
+  await page.goto("/");
+  await page.locator(".root-contents").getByRole("button", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "智能助手", exact: true }).click();
+  const card = page.locator(".derived-history > ol > li").filter({ hasText: "正文已改" });
+  await expect(card).toContainText("这是一条旧版摘要。");
+  await expect(card.getByText(/endpoint-local-example/)).toBeHidden();
+  await card.locator("summary").press("Enter");
+  await expect(card.getByText(/endpoint-local-example/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "取消固定" })).toBeEnabled();
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await page.getByRole("button", { name: "深色外观" }).click();
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect((await new AxeBuilder({ page }).include(".derived-history").withRules(["color-contrast"]).analyze()).violations).toEqual([]);
+  }
+  await page.getByRole("button", { name: "关闭助手" }).click();
+  const pinned = page.getByRole("region", { name: "固定摘要" });
+  await expect(pinned).toContainText("这是一条旧版摘要。");
+  await page.getByRole("button", { name: "浅色外观" }).click();
+  expect((await new AxeBuilder({ page }).include(".derived-pinned").withRules(["color-contrast"]).analyze()).violations).toEqual([]);
+});
+
+for (const theme of ["default", "paper-ink"]) test(`trashed web articles are read-only and recover in ${theme}`, async ({ page, request, baseURL }) => {
+  await page.addInitScript(value => localStorage.setItem("zhiye.interfaceTheme", value), theme);
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: new URL(baseURL!).origin, "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const title = `回收站文章 ${Date.now()}`;
+  const { document } = await (await request.post("/api/documents", { headers, data: { title } })).json();
+  const path = `/api/documents/${document.id}`;
+  const markdown = "## 旧笔记\n\n恢复后仍可阅读的正文。";
+  const saved = await (await request.patch(path, { headers, data: { revision: document.revision, markdown } })).json();
+  const deleted = await (await request.delete(path, { headers, data: { revision: saved.revision } })).json();
+  expect(deleted.deletedAt).toBeTruthy();
+  const progress: string[] = [];
+  page.on("request", req => { if (req.url().includes(document.id) && req.url().includes("/progress")) progress.push(req.url()); });
+  await page.goto("/");
+  await page.getByRole("button", { name: "回收站", exact: true }).click();
+  await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+  const preview = page.getByRole("region", { name: "回收站文档预览" });
+  await expect(preview).toContainText("恢复后仍可阅读的正文。");
+  if (theme === "default") await page.getByRole("button", { name: "展开侧栏" }).click();
+  const sidebar = page.getByRole("complementary", { name: "右侧功能区" });
+  await expect(sidebar.getByRole("navigation", { name: "阅读功能" })).toHaveCount(0);
+  const heading = sidebar.getByRole("button", { name: "旧笔记" });
+  await heading.click();
+  await expect(heading).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("button", { name: "编辑", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Markdown 编辑器")).toHaveCount(0);
+  await page.route(`**${path}/restore`, route => route.fulfill({ status: 503, json: { error: { code: "REQUEST_FAILED" } } }), { times: 1 });
+  const restore = preview.getByRole("button", { name: "恢复资料" });
+  await restore.click();
+  await expect(preview.getByRole("alert")).toBeVisible();
+  expect((await (await request.get(path)).json()).deletedAt).toBeTruthy();
+  expect(progress).toEqual([]);
+  const response = page.waitForResponse(res => new URL(res.url()).pathname === path + "/restore" && res.ok());
+  await restore.click();
+  expect((await response).request().postDataJSON()).toEqual({ revision: deleted.revision });
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
+  expect(await (await request.get(path)).json()).toMatchObject({ title, markdown, deletedAt: null });
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(page.getByLabel("Markdown 编辑器")).toBeEditable();
+});
+
+test("trashed web papers require restoration before processing", async ({ page, request, baseURL }) => {
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: new URL(baseURL!).origin, "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const marker = Date.now();
+  const uploaded = await request.post("/api/papers/upload", {
+    headers: { ...headers, "Content-Type": "application/pdf", "X-Filename": `paper-${marker}.pdf` },
+    data: Buffer.from(`%PDF-1.7\nTest ${marker}\n`),
+  });
+  const { paper } = await uploaded.json();
+  const path = `/api/documents/${paper.id}`;
+  const original = await (await request.get(path)).json();
+  const deleted = await (await request.delete(path, { headers, data: { revision: original.revision } })).json();
+  expect(deleted.deletedAt).toBeTruthy();
+  await page.goto("/");
+  await page.getByRole("button", { name: "回收站", exact: true }).click();
+  await page.locator(".directory-document-row").getByRole("button", { name: original.title, exact: true }).click();
+  const preview = page.getByRole("region", { name: "回收站文档预览" });
+  await expect(preview).toContainText(original.title);
+  await expect(page.getByRole("button", { name: /开始处理|重新处理|编辑译文/ })).toHaveCount(0);
+  await preview.getByRole("button", { name: "恢复资料" }).click();
+  await expect(page.getByRole("button", { name: "开始处理" })).toBeEnabled();
+  expect(await (await request.get(path)).json()).toMatchObject({ id: original.id, deletedAt: null });
+  await page.getByRole("button", { name: "更多操作：" + original.title, exact: true }).click();
+  await page.getByRole("dialog", { name: "操作：" + original.title }).getByRole("button", { name: "删除资料" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "删除资料" }).click();
+  await expect(preview).toContainText(original.title);
+  await expect(page.getByRole("button", { name: "开始处理" })).toHaveCount(0);
+  await preview.getByRole("button", { name: "恢复资料" }).click();
+  await expect(page.getByRole("button", { name: "开始处理" })).toBeEnabled();
 });

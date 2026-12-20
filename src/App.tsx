@@ -1419,7 +1419,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const promptRenameDocument = async (document: DocumentSummary) => {
-    const title = await dialogs.prompt("输入新的文章标题。", { title: "修改标题", label: "文章标题", initialValue: document.title, confirmLabel: "保存", maxLength: 1000 });
+    const title = await dialogs.prompt(null, { title: "修改标题", label: "文章标题", initialValue: document.title, confirmLabel: "保存", maxLength: 1000 });
     if (title !== null && title !== undefined) await renameDocument(document, title);
   };
 
@@ -1795,6 +1795,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         installCurrentDocument(document);
         if (document.kind === "paper") {
           setDraft(null);
+          if (cloudMode && document.deletedAt) return;
           return api.getPaper(document.id, controller.signal).then((paper) => {
             if (!controller.signal.aborted) setCurrentPaper(paper);
           });
@@ -3110,6 +3111,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setSelectedId(target.documentId);
   };
 
+  const returnToDirectory = async () => {
+    if (await closeDocument() && narrowWorkspace) {
+      setHomeDirectoryOpen(true);
+      setLibraryCollapsed(false);
+    }
+  };
+
   const toggleDirectory = async () => {
     if (narrowWorkspace && !selectedIdRef.current && !graphMode && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen) {
       if (homeDirtyRef.current && !await confirmDiscardChanges("首页布置尚未保存，确定打开资料目录吗？")) return;
@@ -3391,6 +3399,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       const deleted = await api.deleteDocument(document.id, document.revision);
       setHomeRefresh((value) => value + 1);
       installCurrentDocument(deleted);
+      if (deleted.kind === "paper") setPaperAutoStart(null);
       setDraft(draftOf(deleted));
       setTagText(deleted.tags.join(", "));
       setInTrash(true);
@@ -3441,7 +3450,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const restoreFromTrash = async () => {
-    if (closeAttemptRef.current || importing || !currentDoc) return;
+    if (closeAttemptRef.current || importing || !currentDoc?.deletedAt || currentDoc.id !== selectedIdRef.current) return;
     const document = currentDoc;
     const guard = beginNavigation();
     const recovered = dirty && draft ? { ...draft, tags: [...draft.tags] } : null;
@@ -3977,7 +3986,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       };window.requestAnimationFrame(()=>void locate());
     }catch(error){toast.error(userErrorFrom(error,"无法打开引用来源，请重试。"));}
   };
-  useReaderContext(currentDoc && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
+  const trashPreview = cloudMode && currentDoc?.id === selectedId && Boolean(currentDoc?.deletedAt);
+  useReaderContext(currentDoc && !trashPreview && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
     id: currentDoc.id, title: currentDoc.title, revision: currentDoc.revision, kind: currentDoc.kind, folderId: currentDoc.folderId,
     blockedReason: derivedBlockedReason,
   } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
@@ -4027,7 +4037,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const guardNavigation = (event: React.MouseEvent<HTMLElement>) => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
-    if (homeDirtyRef.current && button && ["返回首页","资料库","知识地图","设置","备份恢复","研究","全部资料","我的收藏","论文","回收站","集合","标签","归档","新建笔记"].includes(button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "")) {
+    if (homeDirtyRef.current && button && ["返回首页","资料库","知识地图","设置","备份恢复","研究","全部资料","我的收藏","论文","回收站","集合","标签","归档","新建笔记"].includes(button.dataset.navigation ?? button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "")) {
       event.preventDefault(); event.stopPropagation();
       void confirmDiscardChanges("首页布置尚未保存，确定离开吗？").then(yes => { if (yes) button.click(); });
       return;
@@ -4157,8 +4167,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
             {!bulkImportPreview && importTabs(paperImportOpen ? "paper" : bulkImportKind, bulkImportBusy || paperImportBusy || uploadPreparing || captureImportBusy)}
             {paperImportOpen ? <div className="paper-import-content">
-              <SegmentedControl label="论文来源类型" className="paper-import-tabs" value={paperImportMode} disabled={paperImportBusy} options={[{ value: "url", label: "论文链接" }, { value: "pdf", label: "上传文件" }]} onChange={setPaperImportMode} />
-              {paperImportMode === "url" ? <label className="paper-import-field"><span>论文链接</span><Input type="url" value={paperImportUrl} onChange={(event) => setPaperImportUrl(event.target.value)} placeholder="https://arxiv.org/abs/..." disabled={paperImportBusy} /><small>支持 arXiv 页面和直接 PDF；IEEE / ACM 等请上传文件。</small></label> : <FilePicker title="拖入论文文件，或点击选择。" label="选择文件" icon="paper" accept="application/pdf,.pdf" file={paperImportFile} disabled={paperImportBusy} onFile={setPaperImportFile} hint="每份限 50 MiB，保留原始文件。" />}
+              <SegmentedControl label="论文来源类型" className="paper-import-tabs" value={paperImportMode} disabled={paperImportBusy} options={[{ value: "url", label: "论文链接" }, { value: "pdf", label: "上传文件" }]} onChange={(mode) => { setPaperImportMode(mode); setPaperImportError(""); }} />
+              {paperImportMode === "url" ? <label className="paper-import-field"><span>论文链接</span><Input type="url" value={paperImportUrl} onChange={(event) => { setPaperImportUrl(event.target.value); setPaperImportError(""); }} placeholder="https://arxiv.org/abs/..." disabled={paperImportBusy} /><small>支持 arXiv 页面和直接 PDF；IEEE / ACM 等请上传文件。</small></label> : <FilePicker title="拖入论文文件，或点击选择。" label="选择文件" icon="paper" accept="application/pdf,.pdf" file={paperImportFile} disabled={paperImportBusy} onFile={(file) => { setPaperImportFile(file); setPaperImportError(""); }} hint="每份限 50 MiB，保留原始文件。" />}
               {paperImportError && <p className="paper-import-error" role="alert">{paperImportError}</p>}
               <footer className="bulk-dialog-actions paper-import-actions"><Button type="button" onClick={() => setPaperImportOpen(false)} disabled={paperImportBusy}>取消</Button><Button type="button" className="primary-button" onClick={() => void importPaper()} disabled={paperImportBusy || (paperImportMode === "url" ? !paperImportUrl.trim() : !paperImportFile)}>{paperImportBusy ? <><Spinner />处理中…</> : "添加论文"}</Button></footer>
             </div> : cloudLinkImport ? captureForm : !bulkImportPreview ? <>
@@ -4363,7 +4373,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {!inkWorkspace && documentTabs}
           {selectedId && <ReadingProgress documentId={selectedId} restorePosition={restoreReadingPosition && readingAnchorTarget !== selectedId} />}
           {selectedId && !inkWorkspace && <div className="workspace-location">
-            <IconButton label="返回目录" disabled={closing} onClick={() => void closeDocument()}><Icon size={18}><path d="M20 12H4m6-6-6 6 6 6" /></Icon></IconButton>
+            <IconButton label="返回目录" disabled={closing} onClick={() => void returnToDirectory()}><Icon size={18}><path d="M20 12H4m6-6-6 6 6 6" /></Icon></IconButton>
             <span>{folders.find((folder) => folder.id === currentDoc?.folderId)?.name ?? "目录"}</span><WorkspaceIcon name="chevron" size={13} />{renderTitleControl(false)}
 
           </div>}
@@ -4376,13 +4386,34 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {selectedId === currentDoc?.id && tweetVideoState && (tweetVideoState.status === "queued" || tweetVideoState.status === "processing" || tweetVideoState.errorCode === "VIDEO_TOO_LARGE" || tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" || tweetVideoState.status === "failed") && <p className="tweet-video-status" role="status">{tweetVideoState.errorCode === "VIDEO_TOO_LARGE" ? "视频超过本条推文的大小上限，已跳过；文字和图片已保留。" : tweetVideoState.errorCode === "VIDEO_FORMAT_UNSUPPORTED" ? "该视频暂无可下载的 MP4，文字和图片已保留。" : tweetVideoState.status === "failed" ? "视频暂未保存，文字和图片已保留。" : "正在后台保存推文视频，文字和图片可正常阅读。"}</p>}
           {graphMounted && <div className={`knowledge-map-host ${graphMode && !selectedId ? "is-active" : "is-dormant"}`} aria-hidden={!graphMode || Boolean(selectedId)}><Suspense fallback={<div className="map-load-fallback" role="status">正在准备知识地图…</div>}><KnowledgeMap active={graphMode && !selectedId} cloud={cloudMode} libraryView={libraryView === "trash" ? "all" : libraryView} query={query} onQueryChange={setQuery} onOpenDocument={(id) => void openGraphDocument(id)} refreshKey={listRefresh + semanticRefresh} /></Suspense></div>}
           {graphMode && !selectedId ? null : !selectedId ? (
-            <HomeShelf cache={homeCache} view={homeView} refreshKey={homeRefresh} onDirtyChange={setHomeDirty} discardRevision={homeDiscardRevision} onOpenDocument={selectDocument} onImport={openImport} />
+            <HomeShelf onArrange={() => { setHomeDirectoryOpen(false); setInkDirectory(false); }} cache={homeCache} view={homeView} refreshKey={homeRefresh} onDirtyChange={setHomeDirty} discardRevision={homeDiscardRevision} onOpenDocument={selectDocument} onImport={openImport} />
+          ) : currentDoc && currentDoc.id !== selectedId ? (
+            <StatePanel kind="loading" title="正在打开织片…" />
+          ) : trashPreview && currentDoc ? (
+            <section className="preview-pane cloud-reader" aria-label="回收站文档预览">
+              <header className="trash-callout" ref={documentHeadRef}>
+                <div>
+                  <h3>{currentDoc.title || "未命名资料"}</h3>
+                  <p>{currentDoc.kind === "paper" ? "论文已移至回收站，恢复后可继续处理。" : "已移至回收站，恢复后可编辑。"}</p>
+                </div>
+                <Button variant="primary" disabled={closing || importing || Boolean(lifecycleAction)} onClick={() => void restoreFromTrash()}>
+                  {lifecycleAction === "restore" ? <><Spinner />恢复中</> : "恢复资料"}
+                </Button>
+              </header>
+              {detailError && <div className="inline-error" role="alert">{detailError}</div>}
+              {currentDoc.kind === "paper" ? (
+                currentDoc.status === "ready" && <PaperReader paperId={currentDoc.id} title={currentDoc.title} readOnly
+                  onClose={returnToDirectory} onRevisionChange={updateCurrentPaperRevision} onCreateArticle={createArticle} />
+              ) : !longPreviewAllowed ? <StatePanel kind="empty" title="长文预览已暂停"><Button onClick={() => setLongPreviewDocumentId(currentDoc.id)}>打开预览</Button></StatePanel>
+                : currentDoc.markdown.trim() ? <MarkdownPreview markdown={currentDoc.markdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={EMPTY_DOCUMENT_ASSETS} />
+                : <StatePanel kind="empty" title="暂无正文" />}
+            </section>
           ) : detailLoading && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
             <StatePanel kind="loading" title="正在打开织片…" />
           ) : detailError && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
             <StatePanel kind="error" title="无法打开织片">{detailError}</StatePanel>
-          ) : currentPaper && currentDoc ? (
-            <PaperReader paperId={currentPaper.id} title={currentDoc.title} autoStart={paperAutoStart === currentPaper.id} onClose={closeDocument} onRevisionChange={updateCurrentPaperRevision} onDirtyChange={setPaperDirty} onCreateArticle={createArticle} />
+          ) : currentDoc?.kind === "paper" ? (
+            <PaperReader paperId={currentDoc.id} title={currentDoc.title} autoStart={paperAutoStart === currentDoc.id} onClose={closeDocument} onRevisionChange={updateCurrentPaperRevision} onDirtyChange={setPaperDirty} onCreateArticle={createArticle} />
           ) : currentDoc && draft && (webArticleMode || inkRead) ? (
             <>
               <Button type="button" className="mobile-back" onClick={closeDocument}><Icon size={16}><path d="m15 18-6-6 6-6" /></Icon>返回列表</Button>
@@ -4629,7 +4660,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               )}
             </>
           ) : null}
-          </div>{showTools && <ReaderSidebar dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
+          </div>{showTools && <ReaderSidebar outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
             const heading = readerPanelRef.current?.querySelector<HTMLElement>(`[data-heading-offset="${offset}"]`);
             if (heading) {
               const toolbar = readerPanelRef.current?.querySelector<HTMLElement>(".editor-toolbar");
