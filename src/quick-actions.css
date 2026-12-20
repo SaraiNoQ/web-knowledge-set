@@ -74,8 +74,6 @@
 .quick-actions-create kbd { flex: 0 0 auto; }
 .quick-actions-more, .quick-actions-message { margin: 8px 12px; color: var(--ink-soft); font-size: var(--font-caption); line-height: 1.6; overflow-wrap: anywhere; }
 .quick-actions-message[role="alert"] { color: var(--vermilion-dark); }
-.quick-actions-skeleton { display: grid; gap: 6px; }
-.quick-actions-skeleton i { display: block; height: 62px; background: var(--paper); border-radius: 4px; animation: quick-actions-pulse 1.1s ease-in-out infinite alternate; }
 .quick-actions-footer {
   display: flex;
   flex: 0 0 auto;
@@ -128,7 +126,6 @@
 @media (forced-colors: active) {
   .quick-actions-panel .quick-actions-header input.ui-input:focus { outline: 2px solid Highlight; }
 }
-@keyframes quick-actions-pulse { to { opacity: .45; } }
 @media (max-width: 560px) {
   .ui-modal.quick-actions-backdrop { padding: 12px; }
   .quick-actions-panel { max-height: calc(100dvh - 24px); }
@@ -143,7 +140,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .quick-actions-header { transition: none; }
-  .quick-actions-skeleton i { animation: none; }
 }
 @media (forced-colors: active) {
   .quick-actions-panel { border-color: CanvasText; box-shadow: none; }

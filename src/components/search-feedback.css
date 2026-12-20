@@ -1,0 +1,30 @@
+.search-pending { display: grid; gap: 6px; }
+.search-pending i {
+  --wash: color-mix(in srgb, var(--ink) 11%, transparent);
+  display: block;
+  height: 52px;
+  background:
+    linear-gradient(var(--wash) 0 0) left 8px top 10px / 54% 10px no-repeat,
+    linear-gradient(var(--wash) 0 0) left 8px top 31px / 86% 7px no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-pending i { animation: search-breathe 900ms ease-in-out infinite alternate; }
+}
+.search-pending i:nth-child(2) { width: 82%; animation-delay: 110ms; }
+.search-pending i:last-child { width: 92%; animation-delay: 220ms; }
+@keyframes search-breathe { to { opacity: .4; } }
+.search-failure {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 12px;
+  background: var(--paper-deep);
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  font: 400 var(--font-small)/1.6 var(--font-sans);
+}
+.search-failure strong { font-weight: 600; }
+.search-failure .ui-button { gap: 6px; }
+.search-failure details { grid-column: 1 / -1; color: var(--ink-soft); overflow-wrap: anywhere; }
+.search-failure summary { cursor: pointer; width: fit-content; }

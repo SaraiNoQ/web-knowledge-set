@@ -53,7 +53,7 @@
 .home-search { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
 .home-search > svg { flex-shrink: 0; color: var(--ink-soft); }
 .home-search .ui-input { width: 100%; }
-.home-list-help { min-height: 40px; margin: 0 0 18px; color: var(--ink-soft); font-size: var(--font-small); line-height: 1.7; }
+
 .home-article-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .home-article-list > li { display: flex; align-items: center; gap: 10px; padding: 13px 8px; border-bottom: 1px solid var(--line); }
 .home-article-list > li.is-active { background: color-mix(in srgb, var(--vermilion) 6%, transparent); }
@@ -72,13 +72,37 @@
 .home-article-select:focus-visible, .home-color:focus-visible { outline: 2px solid var(--vermilion); outline-offset: 4px; }
 .home-list-empty { padding: 30px 0; color: var(--ink-soft); line-height: 1.8; }
 .home-cover-editor { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 18px; min-width: 0; padding-left: clamp(20px, 2vw, 32px); border-left: 1px solid var(--line); }
-.home-mobile-back { display: none; }
+.home-mobile-back.ui-button { display: none; }
 .home-cover-preview { width: min(100%, 240px); margin-inline: auto; }
 .home-cover-preview .article-cover-title { font-size: 30px; }
 .home-cover-preview .article-cover-title.is-long { font-size: 24px; }
 .home-cover-editor h2 { margin: 0; font: 600 1rem/1.6 var(--font-sans); overflow-wrap: anywhere; }
 .home-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.home-cover-hint { margin: -8px 0 0; color: var(--ink-soft); font-size: var(--font-caption); line-height: 1.7; }
+.home-empty details { max-width: 100%; color: var(--ink-soft); font-size: var(--font-small); overflow-wrap: anywhere; }
+.home-empty summary { cursor: pointer; width: fit-content; margin: 0 auto 8px; }
+.home-loading::before {
+  content: ""; display: block; width: 35px; height: 26px; margin: 0 auto 14px;
+  background: linear-gradient(currentColor 0 0) 0 100% / 7px 90% no-repeat,
+    linear-gradient(currentColor 0 0) 10px 100% / 6px 100% no-repeat,
+    linear-gradient(70deg, transparent 42%, currentColor 43% 70%, transparent 71%) 100% 100% / 20px 80% no-repeat;
+  opacity: .65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-loading::before { animation: shelf-wait .8s ease-in-out infinite alternate; }
+}
+@keyframes shelf-wait { to { opacity: .32; transform: translateY(-3px); } }
+.home-upload-error { margin: 0; padding: 9px 12px; border-inline-start: 2px solid currentColor; background: var(--paper-deep); color: var(--ink); font-size: var(--font-small); overflow-wrap: anywhere; }
+.home-cover-summary { display: flex; align-items: center; gap: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.home-cover-summary > div:last-child { display: grid; gap: 12px; min-width: 0; }
+.home-cover-summary .home-cover-preview { flex: none; width: min(42%, 174px); container-type: inline-size; }
+.home-cover-summary .article-cover-title { font-size: 12cqi; }
+.home-cover-summary .article-cover-title.is-long { font-size: 10cqi; }
+.home-cover-summary .article-cover-category, .home-cover-summary .article-cover-imprint { font-size: max(9px, 5.5cqi); }
+.home-cover-editor:has(.home-cover-summary) { container: cover-editor / inline-size; }
+@container cover-editor (max-width: 315px) {
+  .home-cover-summary { flex-direction: column; align-items: stretch; gap: 12px; }
+  .home-cover-summary .home-cover-preview { width: min(55%, 156px); }
+}
 .home-field { display: grid; gap: 8px; color: var(--ink-soft); font-size: var(--font-small); }
 .home-field .ui-input { width: 100%; }
 .home-color-options { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; border: 0; margin: 0; }
@@ -102,7 +126,7 @@
 
   .home-workspace { padding: 24px 20px; }
   .home-editor-grid { grid-template-columns: minmax(0, 1fr); }
-  .home-mobile-back { display: inline-flex; align-self: flex-start; padding-left: 0; }
+  .home-mobile-back.ui-button { display: inline-flex; align-self: flex-start; padding-left: 0; }
   .home-cover-editor { position: static; border-left: 0; border-top: 1px solid var(--line); padding: 28px 0 0; }
   .home-book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 18px; }
   .article-cover-title { font-size: clamp(20px, 5.5cqw, 30px); }

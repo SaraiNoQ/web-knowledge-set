@@ -14,6 +14,16 @@ const PAPER_MAX_BLOCKS_PER_PAGE = 500;
 const PAPER_MAX_BLOCK_CHARS = 50_000;
 export const PAPER_PROMPT_VERSION = "paper-extraction-v2";
 
+// Keep legacy filenames literal, including names that happen to contain percent escapes.
+export function paperUploadFileName(legacy: string | null, encoded: string | null) {
+  let name = legacy || "paper.pdf";
+  if (encoded) {
+    try { name = decodeURIComponent(encoded) || name; }
+    catch { /* A malformed UTF-8 header falls back to the legacy filename. */ }
+  }
+  return Array.from(name.replace(/[\\/\u0000-\u001f\u007f]/gu, "-")).slice(0, 255).join("");
+}
+
 export const PAPER_BLOCK_TYPES: ReadonlySet<string> = new Set([
   "heading", "paragraph", "formula", "table", "figure", "caption", "reference",
 ]);

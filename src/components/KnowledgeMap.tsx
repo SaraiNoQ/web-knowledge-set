@@ -135,6 +135,8 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
   const [listOpen, setListOpen] = useState(false);
   const [listPage, setListPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const detailRef = useRef<HTMLElement>(null);
+  useEffect(() => { detailRef.current?.scrollTo(0, 0); }, [selectedId]);
   const [manualData, setManualData] = useState<{ id: string; data?: ReaderDataSnapshot; error?: string } | null>(null);
   const [relatedData, setRelatedData] = useState<{ id: string; key: string; data?: RelatedResult; error?: string } | null>(null);
   const [relatedLoading, setRelatedLoading] = useState(false);
@@ -674,8 +676,20 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
       const font = `${selected ? "600" : "400"} ${fontSize}px ${labelFont}`;
       ctx.font = font;
       const text = node.type === "folder" ? `${shortTitle(node.name)} · ${node.count}` : shortTitle(node.title);
-      const left = node.x + size + padding, right = left + ctx.measureText(text).width + padding * 2;
-      const top = node.y - fontSize * .6 - padding, bottom = node.y + fontSize * .6 + padding;
+      const labelWidth = ctx.measureText(text).width + padding * 2;
+      let left = node.x + size + padding;
+      let top = node.y - fontSize * .6 - padding;
+      if (selected) {
+        // Canvas coordinates include the graph zoom and the device pixel ratio.
+        const { a, d, e, f } = ctx.getTransform();
+        const minX = -e / a, maxX = (ctx.canvas.width - e) / a;
+        const minY = -f / d, maxY = (ctx.canvas.height - f) / d;
+        if (node.x + size < minX || node.x - size > maxX || node.y + size < minY || node.y - size > maxY) continue;
+        if (left + labelWidth > maxX) left = node.x - size - padding - labelWidth;
+        left = Math.max(minX, Math.min(left, maxX - labelWidth));
+        top = Math.max(minY, Math.min(top, maxY - fontSize * 1.2 - padding * 2));
+      }
+      const right = left + labelWidth, bottom = top + fontSize * 1.2 + padding * 2;
       if (labels.some((other) => left < other.right && right > other.left && top < other.bottom && bottom > other.top)) continue;
       const color = darkTheme ? "#eee8dd" : node.type === "folder" ? "#55483a" : "#2d2a25";
       labels.push({ left, top, right, bottom, font, text, color, selected });
@@ -752,7 +766,11 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
           {loading && <p className="map-loading" role="status">正在加载资料地图…</p>}
           {renderError && <p className="map-render-error" role="status">{renderError}</p>}
           {error ? <div className="map-state"><span className="eyebrow">MAP · ERROR</span><h3>加载失败</h3><p>{error}</p><Button type="button" onClick={() => setRetryCount((value) => value + 1)}>重试</Button></div>
-            : !loading && !documents.length ? <div className="map-state"><span className="eyebrow">MAP · EMPTY</span><h3>{query || kind || folderId ? "没有匹配的资料" : "知识地图还是空的"}</h3><p>添加文章或论文后，这里会显示。</p></div>
+            : !loading && !documents.length ? <div className="map-state">{query || kind || folderId ? <>
+              <h3 aria-live="polite">没有匹配的资料</h3>
+              <p>试试其他关键词，或清除标题、资料类型和分组筛选。</p>
+              <Button onClick={() => { onQueryChange(""); setKind(""); setFolderId(""); }}>清除筛选</Button>
+            </> : <><h3>知识地图还是空的</h3><p>添加文章或论文后，这里会显示。</p></>}</div>
               : <div className="map-canvas-inner" ref={observeHost}>
                 {width > 0 && height > 0 && (dimension === "3d" ? <Map3DBoundary onUnavailable={unavailable3D}><Suspense fallback={<p className="map-loading" role="status">正在准备 3D 地图…</p>}><KnowledgeMap3D ref={graph3D} data={graphData} state={state3D} width={width} height={height} active={active} paused={paused} dark={darkTheme} selectedId={selectedId} scope={localMode ? `local:${selectedId}` : focusedGroup !== null ? `folder:${focusedGroup}` : "all"} onSelect={selectNode} onUnavailable={unavailable3D} /></Suspense></Map3DBoundary> : <ForceGraph2D
                   ref={captureGraph as never}
@@ -825,7 +843,7 @@ export function KnowledgeMap({ active, cloud, libraryView, query, onQueryChange,
                 <span className="map-coordinate-note">{dimension === "3d" ? "拖动空白旋转，滚轮缩放；拖动节点调整位置。" : draggingNode ? "拖动时暂时隐藏连线，松开后恢复。" : "实线表示分组，虚线表示内容相近。"}</span>
               </div>}
         </div>
-        <aside className={"knowledge-map-detail " + (selected ? "is-open" : "")} aria-label="资料详情">
+        <aside ref={detailRef} className={"knowledge-map-detail " + (selected ? "is-open" : "")} aria-label="资料详情">
           {selected && <div className="map-detail-head"><Button type="button" className="map-detail-close" onClick={() => { changeScope(false, null); setSelectedId(null); }} aria-label="关闭详情">×</Button></div>}
           {selected ? <>
             <span className={"map-kind-mark " + selected.kind} aria-hidden="true" />

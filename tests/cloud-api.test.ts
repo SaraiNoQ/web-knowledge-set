@@ -922,6 +922,21 @@ test("cloud creates a ready blank article in the top level", async () => {
   assert.match(article.sourceUrl, /^zhiye:\/\/article\//u);
 });
 
+test("cloud preserves the UTF-8 PDF filename in the document title and paper metadata", async () => {
+  const { env, db } = sqliteEnvironment();
+  const pdf = Buffer.from("%PDF-1.7\nUTF-8 filename\n");
+  const name = "论文 100% 📖.pdf";
+  const response = await handleRequest(new Request("https://app.example.com/api/papers/upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length), "X-Filename": "paper.pdf", "X-Filename-UTF8": encodeURIComponent(name), "X-Zhiye-Data-Epoch": "cloud-test" },
+    body: pdf,
+  }), env);
+  assert.equal(response.status, 201);
+  const { paper } = await response.json() as { paper: { id: string; originalFileName: string } };
+  assert.equal(paper.originalFileName, name);
+  assert.equal((db.sqlite.prepare("SELECT title FROM cloud_documents WHERE id = ?").get(paper.id) as { title: string }).title, name);
+});
+
 test("cloud stores paper PDFs as a separate paper item", async () => {
   const { env, db, bucket, imagesBucket } = sqliteEnvironment();
   const pdf = Buffer.from("%PDF-1.7\ncloud paper\n", "ascii");

@@ -33,7 +33,7 @@ import type {
   TranslationLanguage,
 } from "../shared/types.js";
 import { TRANSLATION_LANGUAGES } from "../shared/types.js";
-import { PAPER_MAX_PAGES, PAPER_PAGE_IMAGE_MAX_BYTES, PAPER_PAGE_IMAGE_TYPE } from "../shared/paper.js";
+import { PAPER_MAX_PAGES, PAPER_PAGE_IMAGE_MAX_BYTES, PAPER_PAGE_IMAGE_TYPE, paperUploadFileName } from "../shared/paper.js";
 import { cacheDocumentAssets, type AssetFetchFunction } from "./assets.js";
 import { createAuth } from "./auth.js";
 import { pluginWorkerDocument } from "../shared/plugin-worker.js";
@@ -2432,7 +2432,7 @@ export function createApp(options: AppOptions) {
         }
         const pdf = await readBinary(request, MAX_PAPER_PDF_BYTES);
         if (pdf.subarray(0, 5).toString("ascii") !== "%PDF-") throw new HttpError(415, "PAPER_PDF_REQUIRED", "上传内容不是有效 PDF");
-        const fileName = String(request.headers["x-filename"] ?? "paper.pdf").replace(/[\\/\u0000-\u001f]/gu, "-").slice(0, 255) || "paper.pdf";
+        const fileName = paperUploadFileName(String(request.headers["x-filename"] ?? ""), String(request.headers["x-filename-utf8"] ?? ""));
         const hash = createHash("sha256").update(pdf).digest("hex");
         const result = requireDatabase().createPaper({ sourceKind: "pdf", sourceUrl: null, originalFileName: fileName, hash, content: pdf });
         sendJson(response, result.created ? 201 : 200, result);

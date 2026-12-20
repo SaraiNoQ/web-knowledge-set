@@ -13,6 +13,7 @@ import "./recommendations.css";
 
 export function ReaderRecommendations({ documentId, revision, compact = false, ink = false, onShowAll }: { documentId: string; revision: number; compact?: boolean; ink?: boolean; onShowAll?: () => void }) {
   const [choosing, setChoosing] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [result, setResult] = useState<RelatedResult | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [topics, setTopics] = useState<StudyTopic[]>([]), [topicId, setTopicId] = useState("");
   const request = useRef<AbortController | null>(null), toast = useToast();
@@ -21,7 +22,7 @@ export function ReaderRecommendations({ documentId, revision, compact = false, i
     try {
       const value = await studyApi.related(documentId, { limit: 10, ...(cursor ? { cursor } : {}) }, controller.signal);
       if (controller.signal.aborted) return;
-      if (value.sourceRevision !== revision) { setError("原文版本已变化，请重新打开资料。"); return; }
+      if (value.sourceRevision !== revision) { setResult(null); setError("原文已更新，请重试推荐。若仍无结果，请重新打开资料。"); return; }
       setResult((previous) => {
         if (!cursor || !previous) return value;
         const items = new Map<string, RelatedItem>();
@@ -53,24 +54,31 @@ export function ReaderRecommendations({ documentId, revision, compact = false, i
       </Button>
     ) : <p>暂无关联文档</p>}
   </section>;
+  const canCollapse = !ink && Boolean(result?.items.length);
   return <section className="reader-recommendations" aria-label="相关资料推荐">
     <h3>{ink ? "延伸阅读" : "相关资料"}
+      {canCollapse && <Button className="recommendations-toggle" aria-expanded={!collapsed}
+        aria-label={collapsed ? "展开相关资料" : "收起相关资料"} onClick={() => setCollapsed(value => !value)}>
+        {collapsed ? "展开" : "收起"}<WorkspaceIcon name="chevron" size={12} />
+      </Button>}
       {ink && topics.length > 0 && <Button aria-expanded={choosing} onClick={() => { setChoosing(!choosing); setTopicId(""); }}>加入专题</Button>}
     </h3>
-    {topics.length > 0 && (!ink || choosing) && <div className="reader-topic-target"><Select aria-label="推荐资料加入的专题" value={topicId} onChange={(event) => setTopicId(event.target.value)}><option value="">选择专题</option>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</Select><Button disabled={!topicId} onClick={() => void add(documentId)}>加入当前资料</Button></div>}
-    {error && <p role="alert">{error} <Button onClick={() => void load()}>重试推荐</Button></p>}
-    {!result && busy && <p role="status">正在查找相关资料…</p>}
-    {result && !result.items.length && <p>本次检索没有找到关联资料。</p>}
-    {result && <ul>{result.items.map((item) => ink
-      ? <PaperRecommendation key={item.document.id} item={item} add={topicId ? () => void add(item.document.id) : undefined} />
-      : <li key={item.document.id}>
-      <Button className="reader-related-title" onClick={() => readerTools.openDocument(item.document.id)}>{item.document.title || "未命名资料"}</Button>
-      <p className="reader-related-reasons">{item.reasons.map((reason) => reason.type === "semantic" ? `正文向量相近 · ${reason.score!.toFixed(2)}` : reason.label).join("；")}</p>
-      {item.evidence.map((entry, index) => <div className="reader-related-evidence" key={`${entry.id}:${index}`}><blockquote>{entry.anchor.quote}</blockquote><Button onClick={() => readerTools.openEvidence(entry)}>查看原文：{entry.title}{entry.anchor.pageNumber ? ` · 第 ${entry.anchor.pageNumber} 页` : ""}</Button></div>)}
-      {topicId && <Button onClick={() => void add(item.document.id)}>加入所选专题</Button>}
-    </li>)}</ul>}
-    {result?.nextCursor && <p><small>已比较 {result.scannedDocuments} 篇，保留最相关的 20 条。</small><Button disabled={busy} onClick={() => void load(result.nextCursor!)}>{busy ? "查找中…" : "继续查找相关资料"}</Button></p>}
-    {!ink && result?.items.some((item) => item.reasons.some((reason) => reason.type === "semantic")) && <small>相似分数用于推荐，原文片段供核实，不表示事实正确。</small>}
+    {(!canCollapse || !collapsed) && <>
+      {topics.length > 0 && (!ink || choosing) && <div className="reader-topic-target"><Select aria-label="推荐资料加入的专题" value={topicId} onChange={(event) => setTopicId(event.target.value)}><option value="">选择专题</option>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</Select><Button disabled={!topicId} onClick={() => void add(documentId)}>加入当前资料</Button></div>}
+      {error && <div className="recommendations-error" role="alert"><p>{error}</p><Button onClick={() => void load()}>重试推荐</Button></div>}
+      {!result && busy && <p role="status">正在查找相关资料…</p>}
+      {result && !result.items.length && <p>本次检索没有找到关联资料。</p>}
+      {result && <ul>{result.items.map((item) => ink
+        ? <PaperRecommendation key={item.document.id} item={item} add={topicId ? () => void add(item.document.id) : undefined} />
+        : <li key={item.document.id}>
+        <Button className="reader-related-title" onClick={() => readerTools.openDocument(item.document.id)}>{item.document.title || "未命名资料"}</Button>
+        <p className="reader-related-reasons">{item.reasons.map((reason) => reason.type === "semantic" ? `正文向量相近 · ${reason.score!.toFixed(2)}` : reason.label).join("；")}</p>
+        {item.evidence.map((entry, index) => <div className="reader-related-evidence" key={`${entry.id}:${index}`}><blockquote>{entry.anchor.quote}</blockquote><Button onClick={() => readerTools.openEvidence(entry)}>查看原文：{entry.title}{entry.anchor.pageNumber ? ` · 第 ${entry.anchor.pageNumber} 页` : ""}</Button></div>)}
+        {topicId && <Button onClick={() => void add(item.document.id)}>加入所选专题</Button>}
+      </li>)}</ul>}
+      {result?.nextCursor && <p><small>已比较 {result.scannedDocuments} 篇，保留最相关的 20 条。</small><Button disabled={busy} onClick={() => void load(result.nextCursor!)}>{busy ? "查找中…" : "继续查找相关资料"}</Button></p>}
+      {!ink && result?.items.some((item) => item.reasons.some((reason) => reason.type === "semantic")) && <small>相似分数用于推荐，原文片段供核实，不表示事实正确。</small>}
+    </>}
   </section>;
 }
 

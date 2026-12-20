@@ -13,7 +13,8 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
   const [apiKey, setApiKey] = useState("");
   const [testedModel, setTestedModel] = useState("");
   const [dimension, setDimension] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"test" | "saveKey" | "removeKey" | "saveModel" | "toggle" | "retry" | "rebuild" | null>(null);
+  const busy = pending !== null;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -34,7 +35,7 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
   }, [refreshKey]);
 
   const testModel = async () => {
-    setBusy(true); setError(""); setNotice(""); setDimension(null);
+    setPending("test"); setError(""); setNotice(""); setDimension(null);
     try {
       const result = await api.testSemanticEmbedding(model.trim());
       setTestedModel(model.trim());
@@ -43,11 +44,11 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
     } catch (cause) {
       setTestedModel("");
       setError((cause as Error).message || "向量连接测试失败");
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   };
 
   const storeKey = async () => {
-    setBusy(true); setError(""); setNotice("");
+    setPending("saveKey"); setError(""); setNotice("");
     try {
       const wasEnabled = settings?.enabled === true;
       if (settings?.enabled) await api.setSemanticSettings({ enabled: false, model: settings.model, revision: settings.revision });
@@ -59,11 +60,11 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
       setNotice(wasEnabled ? "新密钥已保存，处理已暂停。请测试连接后重新开启。" : "推荐密钥已保存。请测试连接后开启处理。");
     } catch (cause) {
       setError((cause as Error).message);
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   };
 
   const removeKey = async () => {
-    setBusy(true); setError("");
+    setPending("removeKey"); setError(""); setNotice("");
     try {
       await api.deleteSemanticApiKey();
       await refresh();
@@ -71,7 +72,7 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
       setNotice("推荐密钥已删除，自动处理已暂停。");
     } catch (cause) {
       setError((cause as Error).message);
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   };
 
   const saveModel = async () => {
@@ -80,14 +81,14 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
       !await dialogs.confirm("更换模型会清除旧关联。资料需要重新处理。", {
         title: "重新建立", confirmLabel: "更换模型", tone: "warning",
       })) return;
-    setBusy(true); setError(""); setNotice("");
+    setPending("saveModel"); setError(""); setNotice("");
     try {
       await api.setSemanticSettings({ enabled: false, model: model.trim(), revision: settings.revision });
       await refresh(); setEnabled(false); setTestedModel(""); setDimension(null);
       setNotice("模型已保存，测试通过后可开启处理。");
     } catch (cause) {
       setError((cause as Error).message);
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   };
 
   const applyEnabled = async () => {
@@ -106,21 +107,21 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
       );
       if (!confirmed) return;
     }
-    setBusy(true); setError(""); setNotice("");
+    setPending("toggle"); setError(""); setNotice("");
     try {
       const value = await api.setSemanticSettings({ enabled: next, model: model.trim(), revision: settings.revision });
       await refresh(); setEnabled(value.enabled);
       setNotice(value.enabled ? "自动处理已开启，页面打开时继续处理。" : "资料处理已暂停。");
     } catch (cause) {
       setError((cause as Error).message);
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   };
 
   const runIndexAction = async (action: "retry" | "rebuild") => {
     if (action === "rebuild" && !await dialogs.confirm("清除旧关联并重新建立？已保存的文章和论文不会改动。", {
       title: "重新建立", confirmLabel: "重新建立", tone: "warning",
     })) return;
-    setBusy(true); setError("");
+    setPending(action); setError(""); setNotice("");
     try {
       const result = action === "retry" ? await api.retrySemanticFailures() : await api.rebuildSemanticIndexes();
       const current = await refresh();
@@ -129,7 +130,7 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
         : "已清除 " + result.affectedDocuments + " 篇资料的旧关联。");
     } catch (cause) {
       setError((cause as Error).message);
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   };
 
   return (
@@ -140,18 +141,18 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
           <div className="semantic-settings-card">
             <label><span>推荐模型</span><Input aria-label="推荐模型" value={model} onChange={(event) => { setModel(event.target.value); setTestedModel(""); setDimension(null); }} maxLength={200} disabled={busy} /></label>
             <small>默认 BAAI/bge-m3。发送地址：https://api.siliconflow.cn/v1/embeddings。</small>
-            <Button type="button" onClick={() => void saveModel()} disabled={busy || !model.trim() || model.trim() === settings.model}>保存模型</Button>
+            <Button type="button" onClick={() => void saveModel()} disabled={busy || !model.trim() || model.trim() === settings.model}>{pending === "saveModel" ? "保存中…" : "保存模型"}</Button>
           </div>
           <div className="semantic-settings-card">
             <label><span>SiliconFlow API 密钥</span><Input aria-label="推荐密钥" type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={settings.apiKeyConfigured ? "已保存，输入新密钥可替换" : "粘贴 SiliconFlow API Key"} disabled={busy} /></label>
             <small>{cloud ? "密钥只存当前浏览器。不写入云端数据库、备份或导出。" : "密钥暂存服务内存。服务重启后需重新填写。"}</small>
-            <div><Button type="button" onClick={() => void storeKey()} disabled={busy || !apiKey.trim()}>保存密钥</Button>{settings.apiKeyConfigured && <Button type="button" onClick={() => void removeKey()} disabled={busy}>删除密钥</Button>}</div>
+            <div><Button type="button" onClick={() => void storeKey()} disabled={busy || !apiKey.trim()}>{pending === "saveKey" ? "保存中…" : "保存密钥"}</Button>{settings.apiKeyConfigured && <Button type="button" onClick={() => void removeKey()} disabled={busy}>{pending === "removeKey" ? "删除中…" : "删除密钥"}</Button>}</div>
           </div>
         </div>
         <div className="semantic-settings-actions">
-          <Button type="button" onClick={() => void testModel()} disabled={busy || !settings.apiKeyConfigured || !model.trim()}>{busy ? "处理中…" : "测试连接"}</Button>
+          <Button type="button" onClick={() => void testModel()} disabled={busy || !settings.apiKeyConfigured || !model.trim()}>{pending === "test" ? "测试中…" : "测试连接"}</Button>
           <label><Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} disabled={busy} />自动推荐</label>
-          <Button type="button" className="primary-button" onClick={() => void applyEnabled()} disabled={busy || enabled === settings.enabled}>{enabled ? "开始处理" : "暂停处理"}</Button>
+          <Button type="button" className="primary-button" onClick={() => void applyEnabled()} disabled={busy || enabled === settings.enabled}>{pending === "toggle" ? "处理中…" : enabled ? "开始处理" : "暂停处理"}</Button>
         </div>
         <dl className="semantic-progress">
           <div><dt>已完成</dt><dd>{settings.indexedDocuments}</dd></div><div><dt>待处理</dt><dd>{settings.pendingDocuments}</dd></div>
@@ -159,8 +160,8 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
           <div><dt>状态</dt><dd>{settings.enabled ? "启用" : "暂停"}</dd></div>
         </dl>
         {settings.lastError && <p className="semantic-settings-message is-error" role="status">最近处理错误：{settings.lastError}（连续失败 {settings.consecutiveFailures} 次）</p>}
-        {settings.failedDocuments > 0 && <Button type="button" onClick={() => void runIndexAction("retry")} disabled={busy}>重试失败</Button>}
-        <Button type="button" onClick={() => void runIndexAction("rebuild")} disabled={busy || !(settings.indexedDocuments || settings.indexingDocuments || settings.failedDocuments || settings.totalChunks)}>重新建立</Button>
+        {settings.failedDocuments > 0 && <Button type="button" onClick={() => void runIndexAction("retry")} disabled={busy}>{pending === "retry" ? "重试中…" : "重试失败"}</Button>}
+        <Button type="button" onClick={() => void runIndexAction("rebuild")} disabled={busy || !(settings.indexedDocuments || settings.indexingDocuments || settings.failedDocuments || settings.totalChunks)}>{pending === "rebuild" ? "重建中…" : "重新建立"}</Button>
         {dimension !== null && <p className="semantic-settings-message" role="status">{notice}</p>}
         {notice && dimension === null && <p className="semantic-settings-message" role="status">{notice}</p>}
         {error && <p className="semantic-settings-message is-error" role="alert">{error}</p>}

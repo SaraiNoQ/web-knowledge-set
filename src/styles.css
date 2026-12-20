@@ -1654,7 +1654,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
 .map-state .eyebrow { margin: 0; }
 .map-state h3 { margin: 10px 0 0; font: 500 20px var(--font-serif); }
 .map-state p { max-width: 340px; color: var(--ink-soft); font-size: var(--font-small); line-height: 1.7; }
-.knowledge-map-detail { position: relative; min-width: 0; padding: 94px 18px 20px; background: var(--paper); border-left: 1px solid var(--line-strong); overflow-y: auto; }
+.knowledge-map-detail { position: relative; min-width: 0; margin-top: 78px; padding: 16px 18px 20px; background: var(--paper); border-left: 1px solid var(--line-strong); overflow-y: auto; }
 .knowledge-map-detail:not(.is-open) { display: none; }
 .map-detail-head { display: flex; justify-content: flex-end; }
 .map-detail-close { display: grid; width: 30px; height: 30px; place-items: center; color: var(--ink-soft); background: transparent; border: 1px solid var(--line); font-size: 20px; }
@@ -1716,7 +1716,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
   .knowledge-map-layout:not(.has-detail) { grid-template-columns: 170px minmax(0,1fr); }
   .map-relations label { font-size: var(--font-caption); }
   .knowledge-map-detail { display: none; }
-  .knowledge-map-detail.is-open { position: fixed; z-index: 30; right: 16px; bottom: 16px; display: block; width: min(340px, calc(100vw - 32px)); max-height: min(70vh, 540px); padding-top: 20px; border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
+  .knowledge-map-detail.is-open { margin-top: 0; position: fixed; z-index: 30; right: 16px; bottom: 16px; display: block; width: min(340px, calc(100vw - 32px)); max-height: min(70vh, 540px); padding-top: 20px; border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
   .map-detail-close { display: inline-block; }
 }
 @media (max-width: 560px) {

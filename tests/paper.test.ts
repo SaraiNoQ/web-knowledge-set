@@ -6,9 +6,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { paperUploadFileName } from "../shared/paper.js";
 import { createApp } from "../server/app.js";
 import { openDatabase } from "../server/db.js";
 import type { PaperBlock, PaperExtractionTask } from "../shared/types.js";
+
+test("PDF names preserve legacy escapes and sanitize decoded names", () => {
+  assert.equal(paperUploadFileName("100%20.pdf", null), "100%20.pdf");
+  assert.equal(paperUploadFileName("fallback.pdf", "%E6%96"), "fallback.pdf");
+  assert.equal(paperUploadFileName(null, "%ZZ"), "paper.pdf");
+  assert.equal(paperUploadFileName(null, encodeURIComponent("中文/路径\\名字\r\n.pdf")), "中文-路径-名字--.pdf");
+});
 
 test("papers keep an immutable PDF source and revision-guarded translation pages", () => {
   const directory = mkdtempSync(join(tmpdir(), "zhiye-paper-"));
@@ -218,11 +226,13 @@ test("the local service fails over from the PDF to page images through its own A
     const pdf = Buffer.from("%PDF-1.7\nlocal fixture\n", "ascii");
     const upload = await fetch(`${base}/api/papers/upload`, {
       method: "POST",
-      headers: { ...headers, "Content-Type": "application/pdf", "X-Filename": "local.pdf" },
+      headers: { ...headers, "Content-Type": "application/pdf", "X-Filename": "local.pdf", "X-Filename-UTF8": encodeURIComponent("本地论文 100%.pdf") },
       body: pdf,
     });
     assert.equal(upload.status, 201);
-    const paperId = (await upload.json() as { paper: { id: string } }).paper.id;
+    const { paper: uploaded } = await upload.json() as { paper: { id: string; originalFileName: string } };
+    assert.equal(uploaded.originalFileName, "本地论文 100%.pdf");
+    const paperId = uploaded.id;
 
     // The local endpoint accepts PDFs in principle, so the first attempt sends
     // the whole document; the run is answered as running before it finishes.

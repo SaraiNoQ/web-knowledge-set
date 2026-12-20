@@ -65,13 +65,15 @@ export function HomeShelf({ onArrange, onOpenDocument, onImport, refreshKey, onD
   const [folder, setFolder] = useState(view.current.folder);
   const [page, setPage] = useState(view.current.page);
   const [data, setData] = useState<HomePage | null>(() => cache.get(view.current.folder, view.current.page, currentDataEpoch(), refreshKey)?.data ?? null);
+  // Keep tab nodes mounted while an uncached folder loads, including keyboard focus.
+  const [folders, setFolders] = useState(() => data?.folders ?? []);
   const [busy, setBusy] = useState(() => !cache.get(view.current.folder, view.current.page, currentDataEpoch(), refreshKey));
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const root = useRef<HTMLElement>(null);
   const scroller = () => root.current?.closest<HTMLElement>(".reader-main");
   useEffect(() => cache.subscribe(cause => {
-    setData(null);
+    setData(null); setFolders([]);
     if (cause) setError((cause as Error).message);
   }), [cache]);
   useEffect(() => {
@@ -79,6 +81,7 @@ export function HomeShelf({ onArrange, onOpenDocument, onImport, refreshKey, onD
     cache.sync(currentDataEpoch(), refreshKey);
     const cached = cache.get(folder, page, currentDataEpoch(), refreshKey);
     setData(cached?.data ?? null); setError("");
+    if (cached) setFolders(cached.data.folders);
     if (cached?.fresh) { setBusy(false); return; }
     let current = true;
     setBusy(true);
@@ -90,7 +93,7 @@ export function HomeShelf({ onArrange, onOpenDocument, onImport, refreshKey, onD
       if (!current) return;
       if (folder && !value.folders.some(item => item.id === folder)) { setFolder(""); setPage(1); view.current = { folder: "", page: 1, scroll: 0 }; return; }
       if (page > 1 && !value.items.length) { setPage(1); view.current = { folder, page: 1, scroll: 0 }; return; }
-      setData(value);
+      setFolders(value.folders); setData(value);
     }).catch(cause => { if (current && (cause as Error).name !== "AbortError") setError((cause as Error).message); })
       .finally(() => { if (current) setBusy(false); });
     return () => { current = false; };
@@ -128,11 +131,11 @@ export function HomeShelf({ onArrange, onOpenDocument, onImport, refreshKey, onD
     {editing ? <HomeEditor cache={cache} onClose={saved => { if (saved) cache.invalidate(); setEditing(false); }} onDirtyChange={onDirtyChange} discardRevision={discardRevision} /> : <>
       <header className="home-heading"><div><h1>首页书架</h1>{showIntroduction && <p>把值得重读的文章，留在眼前。</p>}</div><Button onClick={arrange}><WorkspaceIcon name="edit" size={16} />布置首页</Button></header>
       <div className="home-folder-tabs" role="tablist" aria-label="首页文件夹" onKeyDown={tabKeys}>
-        {[{ id: "", name: "全部" }, ...(data?.folders ?? [])].map(item => <Button key={item.id} role="tab" aria-selected={folder === item.id} aria-controls="home-shelf-panel" tabIndex={folder === item.id ? 0 : -1} onClick={() => switchPage(1, item.id)}>{item.name}</Button>)}
+        {[{ id: "", name: "全部" }, ...folders].map(item => <Button key={item.id} role="tab" aria-selected={folder === item.id} aria-controls="home-shelf-panel" tabIndex={folder === item.id ? 0 : -1} onClick={() => switchPage(1, item.id)}>{item.name}</Button>)}
       </div>
-      <div id="home-shelf-panel" role="tabpanel" aria-label={data?.folders.find(item => item.id === folder)?.name || "全部首页文章"} aria-busy={busy}>
+      <div id="home-shelf-panel" role="tabpanel" aria-label={folders.find(item => item.id === folder)?.name || "全部首页文章"} aria-busy={busy}>
         {error && data && <div className="home-error" role="alert"><span>{error}</span><Button onClick={() => { cache.invalidate(); setReload(value => value + 1); }}>重试</Button></div>}
-        {error && !data ? <div className="home-empty" role="alert"><h2>书架暂时没有打开</h2><p>{error}</p><Button onClick={() => setReload(value => value + 1)}>重试</Button></div> : busy && !data ? <div className="home-loading" role="status">正在整理书架…</div> : !data?.items.length ? <div className="home-empty"><WorkspaceIcon name="paper" size={40} /><h2>{data?.libraryTotal ? "挑几篇文章，放上书架" : "从第一篇文章开始"}</h2><p>{data?.libraryTotal ? "选好封面和顺序，下一次打开就能直接阅读。" : "先把文章保存到资料库，再布置你的首页。"}</p><Button variant="primary" onClick={data?.libraryTotal ? arrange : onImport}>{data?.libraryTotal ? "挑选首页文章" : "导入文章"}</Button></div> : <>
+        {error && !data ? <div className="home-empty" role="alert"><WorkspaceIcon name="book" size={36} /><h2>书架暂时没有打开</h2><Button onClick={() => setReload(value => value + 1)}><WorkspaceIcon name="rotate" size={16} />重试</Button><details><summary>错误详情</summary>{error}</details></div> : busy && !data ? <div className="home-loading" role="status">正在整理书架…</div> : !data?.items.length ? <div className="home-empty"><WorkspaceIcon name="paper" size={40} /><h2>{data?.libraryTotal ? "挑几篇文章，放上书架" : "从第一篇文章开始"}</h2><p>{data?.libraryTotal ? "选好封面和顺序，下一次打开就能直接阅读。" : "先把文章保存到资料库，再布置你的首页。"}</p><Button variant="primary" onClick={data?.libraryTotal ? arrange : onImport}>{data?.libraryTotal ? "挑选首页文章" : "导入文章"}</Button></div> : <>
           <div className="home-book-grid">{data.items.map(article => <button key={article.documentId} className="home-book" title={article.title} onClick={() => void onOpenDocument(article.documentId)} aria-describedby={`book-meta-${article.documentId}`}>
             <ArticleCover article={article} />
             <span className="home-book-meta" id={`book-meta-${article.documentId}`} aria-hidden="true"><span>{article.folderName || "未分组"}</span><time dateTime={article.createdAt}>{new Date(article.createdAt).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" })}</time></span>
@@ -164,6 +167,7 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
   const [selectedLoading, setSelectedLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadFailure, setUploadFailure] = useState<{ id: string; message: string } | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const token = useRef(0), dirty = Object.keys(changes).length > 0;
@@ -183,7 +187,7 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
   useEffect(() => { onDirtyChange(dirty || saving || uploading); }, [dirty, saving, uploading, onDirtyChange]);
   useEffect(() => () => { token.current++; onDirtyChange(false); }, [onDirtyChange]);
   useEffect(() => {
-    baselineRevision.current = null; setConflict(false); setSelectedReady(false);
+    baselineRevision.current = null; setConflict(false); setSelectedReady(false); setUploadFailure(null);
     setChanges({}); setActive(null); setRevision(null); setUploading(false); setReload(value => value + 1); token.current++;
   }, [discardRevision]);
   const acceptRevision = (value: number) => {
@@ -268,20 +272,26 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
   const upload = async (file: File) => {
     if (!editingCard || busy) return;
     const card = editingCard, current = ++token.current;
-    setUploading(true); setError("");
+    setUploading(true); setUploadFailure(null);
     try {
       const image = await imageForCover(file);
       if (current !== token.current) return;
       const result = await api.uploadHomeCover(image);
       if (current === token.current) update(card, { coverHash: result.hash });
-    } catch (cause) { cache.clearOnError(cause); if (current === token.current) setError((cause as Error).message); }
+    } catch (cause) {
+      if (current === token.current && !cache.clearOnError(cause)) {
+        setUploadFailure({ id: card.documentId, message: (cause as Error).message });
+      }
+    }
     finally { if (current === token.current) setUploading(false); }
   };
   const reset = async () => {
     if (busy || dirty && !await dialogs.confirm("重新加载会放弃未保存的首页布置。", { title: "重新加载", confirmLabel: "放弃并加载" })) return;
-    baselineRevision.current = null; setConflict(false); setSelectedReady(false);
+    baselineRevision.current = null; setConflict(false); setSelectedReady(false); setUploadFailure(null);
     setChanges({}); setActive(null); setRevision(null); setReload(value => value + 1);
   };
+  const uploadError = uploadFailure?.id === editingCard?.documentId && uploadFailure
+    ? <p role="alert" className="home-upload-error">{uploadFailure.message}</p> : null;
   const uploadButton = editingCard && <FileSelectButton
     label={uploading ? "正在上传…" : editingCard.coverHash ? "更换封面" : "上传封面"}
     icon={paperInk && <WorkspaceIcon name="imagePlus" size={16} />}
@@ -307,12 +317,11 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
           <WorkspaceIcon name={paperInk ? "arrowRight" : "chevron"} size={paperInk ? 20 : 14} />{!paperInk && "返回首页"}
         </Button>
         <h1>布置首页</h1>
-        {!paperInk && <p>挑选文章，为它们换上封面。</p>}
       </div>
       <div className="home-editor-save">
-        <span aria-live="polite">{dirty ? "有未保存修改" : !paperInk && "修改后保存生效"}</span>
+        <span aria-live="polite">{dirty && !saving && "有未保存修改"}</span>
         <Button variant="primary" disabled={!dirty || busy || conflict || !selectedReady || revision === null} onClick={() => void save()}>
-          {paperInk && <WorkspaceIcon name="check" size={16} />}{saving ? "正在保存…" : "保存布置"}
+          {paperInk && !saving && <WorkspaceIcon name="check" size={16} />}{saving ? "正在保存…" : "保存布置"}
         </Button>
       </div>
     </header>
@@ -329,7 +338,6 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
             <Input aria-label="搜索首页候选文章" placeholder="搜索文章标题" value={query} onChange={event => setQuery(event.target.value)} />
           </label>}
         </div>
-        {!paperInk && tab === "selected" && <p className="home-list-help">上移或下移，调整首页展示顺序。</p>}
         {(tab === "catalog" ? loading : selectedLoading) ? <p className="home-loading" role="status">正在读取文章…</p>
           : !rows.length ? <p className="home-list-empty">{tab === "selected" ? "还没有选入首页的文章。" : search ? "没有找到匹配的文章。" : "还没有可以展示的文章，请先导入。"}</p>
           : <ul className="home-article-list">{rows.map((card, index) => {
@@ -353,17 +361,20 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
       </section>
       <section ref={previewRef} className="home-cover-editor" aria-label="文章封面设置">
         {paperInk && editingCard ? <PaperCoverEditor key={editingCard.documentId}
-          card={editingCard} busy={busy} upload={uploadButton}
+          card={editingCard} busy={busy} upload={uploadButton} uploadError={uploadError}
           previous={previewIndex > 0 ? () => stepCover(-1) : undefined}
           next={previewIndex < rows.length - 1 ? () => stepCover(1) : undefined}
           onChange={patch => { setActive(editingCard); update(editingCard, patch); }}
         /> : editingCard ? <>
           <Button className="home-mobile-back" variant="ghost" onClick={() => catalogRef.current?.scrollIntoView({ block: "start" })}>继续挑选文章</Button>
-          <div className="home-cover-preview"><ArticleCover article={editingCard} preview /></div>
-          <h2>{editingCard.title}</h2>
-          <Checkbox label="在首页展示" checked={editingCard.featured} disabled={busy} onChange={event => choose(editingCard, event.target.checked)} />
-          <div className="home-cover-actions">{uploadButton}{editingCard.coverHash && <Button disabled={busy} onClick={() => update(editingCard, { coverHash: null })}>使用文字书封</Button>}</div>
-          <p className="home-cover-hint">图片不超过 10 MB；无图时自动展示文字书封。</p>
+          <div className="home-cover-summary">
+            <div className="home-cover-preview"><ArticleCover article={editingCard} preview /></div>
+            <div>
+              <h2>{editingCard.title}</h2>
+              <div className="home-cover-actions">{uploadButton}{editingCard.coverHash && <Button disabled={busy} onClick={() => update(editingCard, { coverHash: null })}>使用文字书封</Button>}</div>
+              {uploadError}
+            </div>
+          </div>
           {editingCard.coverHash ? <label className="home-field">图片展示<Select aria-label="封面图片展示" value={editingCard.fit} disabled={busy} onChange={event => update(editingCard, { fit: event.target.value as HomePresentation["fit"] })}><option value="contain">完整显示</option><option value="cover">填满裁切</option></Select></label> : <>
             <label className="home-field">封面短标题<Input aria-label="封面短标题" value={editingCard.shortTitle} maxLength={100} placeholder="默认使用文章标题" disabled={busy} onChange={event => update(editingCard, { shortTitle: event.target.value })} /></label>
             {!("__TAURI_INTERNALS__" in globalThis) && <label className="home-field">书封版式<Select aria-label="书封版式" value={editingCard.skin ?? "classic"} disabled={busy} onChange={event => update(editingCard, { skin: event.target.value as HomeCard["skin"] })}>{HOME_SKINS.map(skin => <option key={skin} value={skin}>{skinLabels[skin]}</option>)}</Select></label>}
@@ -372,7 +383,6 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
         </> : <div className="home-editor-placeholder">
           <WorkspaceIcon name="paper" size={38} />
           <h2>为文章挑一张封面</h2>
-          {!paperInk && <p>选择一篇文章，预览并调整它在首页的样子。</p>}
         </div>}
       </section>
     </div>

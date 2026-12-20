@@ -29,6 +29,8 @@ function ReadingDataPanel({ view }: { view: "notes" | "links" | "all" }) {
   const ink = view !== "all";
   const [adding, setAdding] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const itemCount = (value: ReaderDataSnapshot) => view === "notes" ? value.totalAnnotations
     : view === "links" ? value.totalConnections : Math.max(value.totalAnnotations, value.totalConnections);
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot), context = state.context;
@@ -55,6 +57,7 @@ function ReadingDataPanel({ view }: { view: "notes" | "links" | "all" }) {
     return () => controller.abort();
   }, [context?.id, context?.revision, refresh, page]);
   useEffect(() => {
+    setSearchFailed(false);
     if (!search.trim() || (ink && !adding) || target) {
       setResults([]); setSearching(false); return;
     }
@@ -64,14 +67,14 @@ function ReadingDataPanel({ view }: { view: "notes" | "links" | "all" }) {
       try {
         const value = await api.listDocuments({ q: search, scope: "title", page: 1 }, controller.signal);
         if (!controller.signal.aborted) setResults(value.items.filter(item => item.id !== context?.id).slice(0, 8));
-      } catch (cause) {
-        if (!controller.signal.aborted) setError((cause as Error).message);
+      } catch {
+        if (!controller.signal.aborted) setSearchFailed(true);
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [search, context?.id, adding, ink, target]);
+  }, [searchAttempt, search, context?.id, adding, ink, target]);
   if (!context) return <p>打开资料后，可查看摘录与关联。</p>;
   const perform = async (operation: () => Promise<unknown>) => { setBusy(true); setError(""); try { await operation(); setRefresh((value) => value + 1); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } };
   const edit = async (entry: ReadingAnnotation) => {
@@ -98,7 +101,9 @@ function ReadingDataPanel({ view }: { view: "notes" | "links" | "all" }) {
       <Input autoFocus={ink} aria-label="查找要关联的资料" value={search} disabled={busy}
         onChange={event => { setSearch(event.target.value); setTarget(null); setResults([]); }} placeholder="搜索标题" />
     </label>}
-    {ink && search.trim() && !target && !searching && !results.length && !error && <p role="status">没有匹配的资料</p>}
+    {search.trim() && !target && (searching ? <p role="status">正在查找资料…</p>
+      : searchFailed ? <p role="alert">查找资料失败。 <Button onClick={() => setSearchAttempt(value => value + 1)}>重试搜索</Button></p>
+      : !results.length && <p role="status">没有匹配的资料</p>)}
     {results.length > 0 && !target && <ul className="connection-search">{results.map(item =>
       <li key={item.id}><Button onClick={() => setTarget(item)}>{item.title || "未命名资料"}</Button></li>)}</ul>}
     {target && <p>{ink ? <IconButton label="重新选择资料" disabled={busy} onClick={() => setTarget(null)}><WorkspaceIcon name="close" size={14} /></IconButton> : "关联到："}{target.title}</p>}

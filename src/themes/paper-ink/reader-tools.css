@@ -57,6 +57,7 @@
   & .connection-form label { margin: 0; }
   & .connection-form .ui-textarea { min-height: 70px; margin-block: 6px; }
   & .connection-form p { display: flex; align-items: center; margin: 0; }
+  & .connection-form p[role] { padding-top: 8px; gap: 6px; flex-wrap: wrap; }
   & .connection-form .ui-icon-button { flex: none; }
   & .connection-search li { padding: 2px 0; border: 0; }
   & .connection-search li .ui-button {
