@@ -167,8 +167,12 @@ test("paper import dismisses an old error when editing a source, switching modes
   await dialog.getByRole("button", { name: "上传文件" }).click();
   await expect(error).toHaveCount(0);
   const select = (name: string) => dialog.locator('input[type="file"]').setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("test") });
-  await select("old.pdf");
+  const upload = page.waitForRequest("**/api/papers/upload");
+  await select("阅读与记忆 100%.pdf");
   await submit();
+  const headers = (await upload).headers();
+  expect(headers["x-filename"]).toBe("paper.pdf");
+  expect(decodeURIComponent(headers["x-filename-utf8"])).toBe("阅读与记忆 100%.pdf");
   await select("new.pdf");
   await expect(error).toHaveCount(0);
   await expect(dialog.getByText("new.pdf")).toBeVisible();

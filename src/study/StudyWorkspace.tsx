@@ -59,6 +59,8 @@ function TopicDetail({ topicId, onOpenDocument, onChanged, onDirtyChange, onBusy
   const [topic, setTopic] = useState<StudyTopicDetail | null>(null), [note, setNote] = useState(""), [name, setName] = useState("");
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [refresh, setRefresh] = useState(0), [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(""), [matches, setMatches] = useState<StudyDocument[]>([]), [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]), [annotationPage, setAnnotationPage] = useState(1), [annotationTotal, setAnnotationTotal] = useState(0);
+  const [searchStatus, setSearchStatus] = useState("");
+  const [scheduled, setScheduled] = useState<string[]>([]);
   const dirty = useRef(false);
   useEffect(() => { onDirtyChange(Boolean(topic && (note !== topic.note || name !== topic.name))); }, [topic, note, name, onDirtyChange]);
   useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
@@ -70,9 +72,19 @@ function TopicDetail({ topicId, onOpenDocument, onChanged, onDirtyChange, onBusy
     return () => { active = false; };
   }, [topicId, refresh]);
   useEffect(() => {
-    if (!search.trim()) { setMatches([]); return; }
-    let active = true; const timer = window.setTimeout(() => { void studyApi.documents({ q: search, page: 1 }).then((value) => { if (active) setMatches(value.items); }).catch((cause) => { if (active) setError(message(cause)); }); }, 180);
-    return () => { active = false; clearTimeout(timer); };
+    setMatches([]);
+    if (!search.trim()) { setSearchStatus(""); return; }
+    const controller = new AbortController();
+    setSearchStatus("正在查找资料…");
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await studyApi.documents({ q: search, page: 1 }, controller.signal);
+        if (!controller.signal.aborted) { setMatches(result.items); setSearchStatus(""); }
+      } catch (cause) {
+        if (!controller.signal.aborted) setSearchStatus(message(cause));
+      }
+    }, 180);
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [search]);
   useEffect(() => { let active = true; void studyApi.annotations(annotationPage).then((value) => { if (active) { setAnnotations(value.items); setAnnotationTotal(value.total); } }).catch((cause) => { if (active) setError(message(cause)); }); return () => { active = false; }; }, [annotationPage]);
   const perform = async (operation: () => Promise<unknown>, savedNote = false) => {
@@ -82,14 +94,20 @@ function TopicDetail({ topicId, onOpenDocument, onChanged, onDirtyChange, onBusy
     finally { setBusy(false); }
   };
   if (!topic) return <div>{loading ? <p role="status">正在读取专题…</p> : <p role="alert">{error || "专题已不存在。"} <Button onClick={() => setRefresh((value) => value + 1)}>重新读取</Button></p>}</div>;
+  const candidates = matches.filter((document) => !topic.documentIds.includes(document.id)).slice(0, 10);
   return <div className="study-topic-detail">
     <header><h2>{topic.name}</h2><small>{topic.documents.length} 篇资料 · {topic.annotations.length} 条摘录</small></header>
     {error && <p role="alert" className="error-text">{error} <Button disabled={busy} onClick={() => { void (async () => { if (dirty.current && !await dialogs.confirm("载入最新专题会丢弃尚未保存的编辑。", { title: "重新载入专题", confirmLabel: "丢弃并载入" })) return; dirty.current = false; setRefresh((value) => value + 1); })(); }}>重新载入</Button></p>}
     <section aria-label="综合笔记"><h3>综合笔记</h3><label>专题名称<Input value={name} maxLength={100} disabled={busy} onChange={(event) => { dirty.current = true; setName(event.target.value); }} /></label><label>笔记<Textarea value={note} maxLength={40000} rows={8} disabled={busy} onChange={(event) => { dirty.current = true; setNote(event.target.value); }} placeholder="围绕这个问题，记录你的判断与待核实之处。" /></label><Button variant="primary" disabled={busy || !name.trim() || (note === topic.note && name === topic.name)} onClick={() => void perform(() => studyApi.updateTopic(topic.id, topic.revision, { name: name.trim(), note }), true)}>保存专题笔记</Button></section>
     <section aria-label="专题资料"><h3>专题资料</h3>{topic.documents.length ? <ul className="study-document-list">{topic.documents.map((document) => <li key={document.id}><Button variant="ghost" className="study-document-title" onClick={() => onOpenDocument(document.id)}>{title(document)}</Button><small>{document.kind === "paper" ? "论文" : "文章"}</small><Button disabled={busy} aria-label={`移出专题：${title(document)}`} onClick={() => void perform(() => studyApi.updateTopic(topic.id, topic.revision, { removeDocumentId: document.id }))}>移出</Button></li>)}</ul> : <p>暂无资料。</p>}
-      <label>查找资料<Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索标题" /></label>{search.trim() && <ul className="study-search-results">{matches.filter((document) => !topic.documentIds.includes(document.id)).slice(0, 10).map((document) => <li key={document.id}><span>{title(document)}</span><Button disabled={busy} aria-label={`加入专题资料：${title(document)}`} onClick={() => void perform(async () => { await studyApi.updateTopic(topic.id, topic.revision, { documentId: document.id }); setSearch(""); })}>加入专题</Button></li>)}</ul>}
+      <label>查找资料<Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索标题" /></label>
+      {search.trim() && !candidates.length && <p role="status">{searchStatus || (matches.length ? "当前结果均已加入专题，试试更具体的标题。" : "没有匹配的资料，请换个关键词。")}</p>}
+      {search.trim() && candidates.length > 0 && <ul className="study-search-results">{candidates.map((document) => <li key={document.id}><span>{title(document)}</span><Button disabled={busy} aria-label={`加入专题资料：${title(document)}`} onClick={() => void perform(async () => { await studyApi.updateTopic(topic.id, topic.revision, { documentId: document.id }); setSearch(""); })}>加入专题</Button></li>)}</ul>}
     </section>
-    <section aria-label="专题摘录"><h3>专题摘录</h3>{topic.annotations.length ? <ul className="study-excerpt-list">{topic.annotations.map((annotation) => <li key={annotation.id}><blockquote>{annotation.anchor.quote}</blockquote>{annotation.translation && <p className="study-preserve-lines">{annotation.translation}</p>}{annotation.note && <p>{annotation.note}</p>}<div className="study-actions"><Button onClick={() => onOpenDocument(annotation.documentId, annotation.anchor)}>定位原文</Button><Button disabled={busy} aria-label={`移出专题摘录：${annotation.anchor.quote.slice(0, 20)}`} onClick={() => void perform(() => studyApi.updateTopic(topic.id, topic.revision, { removeAnnotationId: annotation.id }))}>移出专题</Button><Button disabled={busy} onClick={() => void perform(() => studyApi.scheduleReview(annotation.id))}>加入复习</Button></div></li>)}</ul> : <p>暂无摘录。</p>}
+    <section aria-label="专题摘录"><h3>专题摘录</h3>{topic.annotations.length ? <ul className="study-excerpt-list">{topic.annotations.map((annotation) => <li key={annotation.id}><blockquote>{annotation.anchor.quote}</blockquote>{annotation.translation && <p className="study-preserve-lines">{annotation.translation}</p>}{annotation.note && <p>{annotation.note}</p>}<div className="study-actions"><Button onClick={() => onOpenDocument(annotation.documentId, annotation.anchor)}>定位原文</Button><Button disabled={busy} aria-label={`移出专题摘录：${annotation.anchor.quote.slice(0, 20)}`} onClick={() => void perform(() => studyApi.updateTopic(topic.id, topic.revision, { removeAnnotationId: annotation.id }))}>移出专题</Button>{scheduled.includes(annotation.id) ? <span role="status">已加入复习</span> : <Button disabled={busy} onClick={() => void perform(async () => {
+        await studyApi.scheduleReview(annotation.id);
+        setScheduled((previous) => [...previous, annotation.id]);
+      })}>加入复习</Button>}</div></li>)}</ul> : <p>暂无摘录。</p>}
       <details><summary>从已有摘录加入</summary><ul className="study-excerpt-list">{annotations.filter((annotation) => !topic.annotationIds.includes(annotation.id)).map((annotation) => <li key={annotation.id}><blockquote>{annotation.anchor.quote}</blockquote><Button disabled={busy} aria-label={`加入专题摘录：${annotation.anchor.quote.slice(0, 20)}`} onClick={() => void perform(() => studyApi.updateTopic(topic.id, topic.revision, { annotationId: annotation.id }))}>加入专题</Button></li>)}</ul><div className="study-actions"><Button disabled={annotationPage === 1} onClick={() => setAnnotationPage((value) => value - 1)}>上一页摘录</Button><span>{annotationPage} / {Math.max(1, Math.ceil(annotationTotal / 20))}</span><Button disabled={annotationPage * 20 >= annotationTotal} onClick={() => setAnnotationPage((value) => value + 1)}>下一页摘录</Button></div></details>
     </section>
     <TopicQuestion topic={topic} onOpenDocument={onOpenDocument} />
@@ -132,7 +150,7 @@ function StudyLibrary({ topics, onOpenDocument, currentDocumentId, onTopicChange
         <div className="study-document-controls">
           <label><span className="sr-only">主题标签</span><Input value={tags[document.id] ?? document.tags.join(", ")} maxLength={600} disabled={Boolean(busy)} onChange={(event) => { const text = event.target.value; tagRevisions.current[document.id] ??= document.revision; setTags((value) => { const next = { ...value }; if (text === document.tags.join(", ")) { delete next[document.id]; delete tagRevisions.current[document.id]; } else next[document.id] = text; return next; }); }} placeholder="标签，用逗号分隔" /></label>
           <Button variant="ghost" density="compact" disabled={Boolean(busy) || tags[document.id] === undefined} onClick={() => void saveTags(document)}>保存标签</Button>
-          <div className="study-actions">{topics.length > 0 && <Button variant="ghost" density="compact" disabled={!topicId || Boolean(busy)} onClick={() => void add(document)}>加入专题</Button>}<Button variant="ghost" density="compact" disabled={Boolean(busy) || !/^https?:\/\//u.test(document.sourceUrl)} onClick={() => void check(document)}>检查来源</Button></div>
+          <div className="study-actions">{topics.length > 0 && <Button variant="ghost" density="compact" disabled={!topicId || Boolean(busy)} onClick={() => void add(document)}>加入专题</Button>}<Button variant="ghost" density="compact" disabled={Boolean(busy) || !/^https?:\/\//u.test(document.sourceUrl)} onClick={() => void check(document)}>{busy === `check:${document.id}` ? "检查中…" : "检查来源"}</Button></div>
         </div>
         {health[document.id] && <p role="status" className={`study-source-status is-${health[document.id].state}`}>{health[document.id].state === "restricted" ? "来源需要登录或限制访问，不能据此判定失效。" : health[document.id].message}{health[document.id].status ? `（HTTP ${health[document.id].status}）` : ""}</p>}
       </div>

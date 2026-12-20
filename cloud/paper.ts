@@ -9,6 +9,7 @@ import {
   PaperBatchError,
   paperBatchInstruction,
   paperContentMode,
+  paperUploadFileName,
   runPaperBatches,
 } from "../shared/paper";
 import { completePaper, completePaperImages, llmRequestKey, settingsRow } from "./ai";import { CloudHttpError, jsonObject, type D1Database } from "./extension";
@@ -381,7 +382,7 @@ export async function handlePaperApi(request: Request, db: D1Database, bucket: R
   if (url.pathname === "/api/papers/upload" && request.method === "POST") {
     const length = Number(request.headers.get("content-length") || 0);
     if (!Number.isSafeInteger(length) || length < 1 || length > MAX_PDF_BYTES) throw new CloudHttpError(413, "PAPER_TOO_LARGE", "Paper PDF exceeds 50 MiB");
-    return { status: 201, body: await create(db, bucket, "pdf", null, request.headers.get("x-filename") || "paper.pdf", new Uint8Array(await request.arrayBuffer())) };
+    return { status: 201, body: await create(db, bucket, "pdf", null, paperUploadFileName(request.headers.get("x-filename"), request.headers.get("x-filename-utf8")), new Uint8Array(await request.arrayBuffer())) };
   }
   const paperPath = /^\/api\/papers\/([^/]+)$/u.exec(url.pathname);
   if (paperPath && request.method === "GET") {

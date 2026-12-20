@@ -50,6 +50,10 @@ test("paper ink home editor previews the current list and edits each cover indep
   await expect(editor.locator(".home-article-select strong").first()).toHaveText(titles[1]!);
   await editor.locator(".home-article-select").first().click();
   await expect(title).toHaveText("阅读与写作");
+  await preview.locator('input[type="file"]').setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
+  await expect(preview.getByRole("alert")).toContainText("图片无法读取");
+  await expect(editor.getByRole("button", { name: "重新加载" })).toHaveCount(0);
+  await expect(shortTitle).toHaveValue("阅读与写作");
   await expect(preview.getByRole("button", { name: "麦黄" })).toHaveAttribute("aria-pressed", "true");
   await preview.getByRole("button", { name: "恢复文章标题" }).click();
   await expect(title).toHaveText(titles[1]!);
@@ -93,6 +97,10 @@ test("new reading UI keeps covers, keyboard tabs and editor usable across sizes"
   await page.getByRole("tab", { name: "全部", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "研究与方法", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(shelf.locator(".home-book")).toHaveCount(2);
+  await expect(page.getByRole("tab", { name: "研究与方法", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "产品和设计", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "布置首页", exact: true }).click();
   const editor = page.getByRole("region", { name: "首页布置", exact: true });
   await editor.locator(".home-article-select").first().click();

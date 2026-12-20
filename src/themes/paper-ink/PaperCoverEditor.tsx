@@ -14,12 +14,13 @@ interface PaperCoverProps {
   card: HomeCard;
   busy: boolean;
   upload?: ReactNode;
+  uploadError?: ReactNode;
   previous?: () => void;
   next?: () => void;
   onChange: (patch: Partial<HomePresentation>) => void;
 }
 
-export function PaperCoverEditor({ card, busy, upload, previous, next, onChange }: PaperCoverProps) {
+export function PaperCoverEditor({ card, busy, upload, uploadError, previous, next, onChange }: PaperCoverProps) {
   // A single, quiet backdrop stays in place as the reader flips between covers.
   const landscape = useMemo(() => "data:image/svg+xml," + encodeURIComponent(landscapeSvg(7)), []);
   const { layout, palette } = usePickers();
@@ -64,6 +65,7 @@ export function PaperCoverEditor({ card, busy, upload, previous, next, onChange 
           </div>
         </header>
       )}
+      {uploadError}
       <div className="ink-cover-stage">
         <img className="ink-cover-hills" src={landscape} alt="" draggable={false} />
         <svg className="ink-cover-birds" viewBox="0 0 80 48" aria-hidden="true" fill="currentColor">

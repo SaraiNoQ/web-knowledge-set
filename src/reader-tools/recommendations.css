@@ -1,4 +1,9 @@
 .reader-recommendations { margin-bottom: 26px; font-size: 13px; }
+.reader-recommendations > h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.reader-recommendations .recommendations-toggle { gap: 4px; min-height: 30px; padding: 4px 6px; font-size: var(--font-caption); }
+.recommendations-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.recommendations-toggle[aria-expanded="false"] svg { transform: rotate(90deg); }
+.recommendations-error { padding: 8px 12px 12px; background: var(--paper-deep); border-left: 2px solid var(--line-strong); line-height: 1.65; }
 .document-tools .reader-recommendations li { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .reader-related-title { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .reader-related-reasons { margin: 7px 0; color: var(--ink-soft); font-size: 12px; }

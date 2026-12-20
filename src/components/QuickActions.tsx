@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { DocumentSummary } from "../../shared/types";
 import { api } from "../api";
+import { SearchFailure, SearchPending } from "./SearchFeedback";
 import "../quick-actions.css";
 import { Modal } from "./ui/Modal";
 import { highlight, searchExcerpts } from "./SearchExcerpt";
@@ -27,8 +28,14 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [searchError, setSearchError] = useState("");
+  const [retry, setRetry] = useState(0);
   const term = query.trim();
-  const canCreate = !loading && !error && items.length === 0;
+  const canCreate = !loading && !error && !searchError && items.length === 0;
+  const retrySearch = () => {
+    setRetry(value => value + 1);
+    input.current?.focus();
+  };
 
   useEffect(() => {
     if (open) results.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
@@ -46,6 +53,7 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
   }, [open, initialQuery]);
 
   useEffect(() => {
+    setSearchError("");
     if (!open || !term) {
       setItems([]);
       setTotal(0);
@@ -70,7 +78,7 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
         })
         .catch((reason: unknown) => {
           if (controller.signal.aborted) return;
-          setError(reason instanceof Error ? reason.message : "搜索失败，请稍后重试。");
+          setSearchError(reason instanceof Error ? reason.message : "搜索失败，请稍后重试。");
           setLoading(false);
         });
     }, 120);
@@ -78,7 +86,7 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, term]);
+  }, [open, term, retry]);
 
   async function createArticle() {
     if (busy) return;
@@ -124,6 +132,7 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (event.shiftKey) void createArticle();
+      else if (searchError) retrySearch();
       else if (loading) return;
       else if (items[activeIndex]) void openDocument(items[activeIndex]!);
       else if (canCreate) void createArticle();
@@ -131,7 +140,7 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
   }
 
   const createOptionId = `${id}-create`;
-  const activeDescendant = items.length
+  const activeDescendant = error ? undefined : items.length
     ? `${id}-result-${activeIndex}`
     : canCreate ? createOptionId : undefined;
 
@@ -143,8 +152,8 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
           role="combobox"
           aria-label="搜索资料或输入文章标题"
           aria-autocomplete="list"
-          aria-expanded={loading || Boolean(items.length) || canCreate}
-          aria-controls={loading || error || (!items.length && !canCreate) ? undefined : `${id}-results`}
+          aria-expanded={Boolean(activeDescendant)}
+          aria-controls={activeDescendant ? `${id}-results` : undefined}
           aria-activedescendant={activeDescendant}
           autoComplete="off"
           maxLength={200}
@@ -166,7 +175,8 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
       </header>
 
       <div ref={results} className="quick-actions-results" aria-busy={loading}>
-        {loading && <div className="quick-actions-skeleton" role="status" aria-label="正在搜索资料"><i /><i /><i /></div>}
+        {loading && <SearchPending />}
+        {searchError && <SearchFailure detail={searchError} onRetry={retrySearch} />}
         {!loading && error && <p className="quick-actions-message" role="alert">{error}</p>}
         {!loading && !error && items.length > 0 && <div id={`${id}-results`} role="listbox" aria-label="资料搜索结果">{items.map((item, index) => {
           const excerpt = searchExcerpts(item.searchMatches ?? [], item.title, term)[0];
@@ -208,6 +218,7 @@ export function QuickActions({ open, initialQuery = "", onClose, onOpenDocument,
       <footer className="quick-actions-footer">
         {items.length > 1 && <span className="quick-actions-arrows"><kbd>↑</kbd><kbd>↓</kbd> 导航</span>}
         {(items.length > 0 || canCreate) && <span><kbd>↵</kbd> {canCreate ? "创建" : "打开"}</span>}
+        {searchError && <span><kbd>↵</kbd> 重试</span>}
         {!canCreate && <span><kbd>Shift + Enter</kbd> 新建文章</span>}
         <span><kbd>esc</kbd> 退出</span>
       </footer>

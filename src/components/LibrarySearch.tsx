@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import type { Ref } from "react";
+import type { RefObject } from "react";
 import type { DocumentListResponse, DocumentSearchScope, DocumentSort, KnowledgeFolder } from "../../shared/types";
 import { highlight, searchExcerpts } from "./SearchExcerpt";
 import { api } from "../api";
@@ -7,12 +7,13 @@ import { Button, IconButton, Select, Checkbox, Input } from "./ui/Controls";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { useInterfaceTheme } from "../themes/registry";
 import { PaperSearchSort } from "../themes/paper-ink/SearchResults";
+import { SearchFailure, SearchPending } from "./SearchFeedback";
 import "../library-search.css";
 
 export interface LibrarySearchProps {
   folders: KnowledgeFolder[];
   refreshKey: number;
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef: RefObject<HTMLInputElement | null>;
   onOpen: (id: string) => Promise<boolean>;
   active: boolean;
 }
@@ -71,6 +72,16 @@ export function LibrarySearch({ folders, refreshKey, inputRef, onOpen, active }:
 
   function changeQuery(value: string) { setQuery(value); setPage(1); }
 
+  const filtered = scope !== "all" || folderId !== "" || kind !== "" || favorite || caseSensitive;
+  function broadenSearch() {
+    if (filtered) {
+      setScope("all"); setFolderId(""); setKind(""); setFavorite(false); setCaseSensitive(false); setPage(1);
+    } else {
+      inputRef.current?.select();
+    }
+    inputRef.current?.focus();
+  }
+
   return <section className="library-search" aria-label="搜索文档">
     <div className="library-search-controls">
       <div className="library-search-input">
@@ -100,8 +111,15 @@ export function LibrarySearch({ folders, refreshKey, inputRef, onOpen, active }:
       <div className="library-search-summary"><span role="status" aria-live="polite">{loading ? "正在搜索…" : result ? `${result.total} 篇结果` : "搜索结果"}</span>{paperInk
         ? <PaperSearchSort value={sort} onChange={value => { setSort(value); setPage(1); }} />
         : <label><span className="sr-only">搜索结果排序</span><Select density="compact" aria-label="搜索结果排序" value={sort} onChange={(event) => { setSort(event.target.value as DocumentSort); setPage(1); }}><option value="updated">最近修改</option><option value="created">最近添加</option><option value="title">标题排序</option></Select></label>}</div>
-      {error && <div className="library-search-message" role="alert"><p>{error}</p><Button type="button" onClick={() => setRetryKey((value) => value + 1)}>重新搜索</Button></div>}
-      {!loading && result?.total === 0 && <p className="library-search-message">没找到织片，试试换词或调整范围。</p>}
+      {loading && <SearchPending />}
+      {error && !result && <SearchFailure detail={error} onRetry={() => { setRetryKey(key => key + 1); inputRef.current?.focus(); }} />}
+      {error && result && <p className="library-search-message" role="alert">{error}</p>}
+      {!loading && result?.total === 0 && <div className="library-search-message">
+        <p>没找到织片，试试换词或调整范围。</p>
+        <Button density="compact" onClick={broadenSearch}>
+          <WorkspaceIcon name={filtered ? "rotate" : "search"} size={14} />{filtered ? "清除筛选" : "更换关键词"}
+        </Button>
+      </div>}
       {!loading && result && <div className="library-search-results">{result.items.map((document) => {
         const isExpanded = expanded[document.id] ?? !collapseResults;
         const matches = document.searchMatches?.length ? document.searchMatches : [document.sourceUrl].filter(Boolean);

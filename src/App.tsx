@@ -763,6 +763,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [tagText, setTagText] = useState("");
   const [sourceMetadata, setSourceMetadata] = useState<SourceMetadataDraft | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [detailError, setDetailError] = useState("");
   const [assets, setAssets] = useState<DocumentAsset[]>([]);
   const [assetError, setAssetError] = useState("");
@@ -1827,7 +1828,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [selectedId, studyOpen]);
+  }, [selectedId, studyOpen, detailAttempt]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -4411,7 +4412,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           ) : detailLoading && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
             <StatePanel kind="loading" title="正在打开织片…" />
           ) : detailError && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
-            <StatePanel kind="error" title="无法打开织片">{detailError}</StatePanel>
+            <StatePanel kind="error" title="无法打开织片">
+              {detailError}<br />
+              <Button variant="primary" style={{ marginTop: 12 }} onClick={() => setDetailAttempt(value => value + 1)}>重新打开</Button>
+            </StatePanel>
           ) : currentDoc?.kind === "paper" ? (
             <PaperReader paperId={currentDoc.id} title={currentDoc.title} autoStart={paperAutoStart === currentDoc.id} onClose={closeDocument} onRevisionChange={updateCurrentPaperRevision} onDirtyChange={setPaperDirty} onCreateArticle={createArticle} />
           ) : currentDoc && draft && (webArticleMode || inkRead) ? (

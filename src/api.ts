@@ -840,7 +840,12 @@ export const api = {
   uploadPaper(file: File, signal?: AbortSignal) {
     return request<{ created: boolean; paper?: PaperDocument; duplicate?: PaperDocument }>("/api/papers/upload", {
       method: "POST",
-      headers: { "Content-Type": "application/pdf", "X-Filename": file.name },
+      headers: {
+        "Content-Type": "application/pdf",
+        ...(/^[\x20-\x7e]+$/u.test(file.name)
+          ? { "X-Filename": file.name }
+          : { "X-Filename": "paper.pdf", "X-Filename-UTF8": encodeURIComponent(file.name) }),
+      },
       body: file,
       signal,
     });

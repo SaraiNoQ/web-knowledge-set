@@ -207,12 +207,16 @@ test("quick actions keep their paper surface inside narrow dark viewports", asyn
 });
 
 test("quick actions stay compact and accessible across themes, content, and search states", async ({ page }) => {
+  let failOnce = true;
   let finishSearch!: () => void;
   const searchReady = new Promise<void>((resolve) => { finishSearch = resolve; });
   await page.route("**/api/documents?**", async (route) => {
     const query = new URL(route.request().url()).searchParams.get("q");
     if (!query) return route.continue();
-    if (query === "失败状态") return route.fulfill({ status: 503, json: { error: { code: "INTERNAL_ERROR", message: "搜索暂不可用，请稍后重试。" } } });
+    if (query === "失败状态" && failOnce) {
+      failOnce = false;
+      return route.fulfill({ status: 503, json: { error: { code: "INTERNAL_ERROR", message: "搜索暂不可用，请稍后重试。" } } });
+    }
     await searchReady;
     return route.fulfill({ json: { items: Array.from({ length: 7 }, (_, index) => result(`visual-${index}`, `${index + 1} · 长标题与中英文混排 ${"检索体验 / Reading notes ".repeat(12)}`, ["用于检查命中片段的行高、层级与截断。".repeat(8)])), total: 9, page: 1, pageSize: 50 } });
   });
@@ -255,6 +259,11 @@ test("quick actions stay compact and accessible across themes, content, and sear
   }
   await input.fill("失败状态");
   await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "重新搜索" })).toBeVisible();
+  await input.press("Enter");
+  await expect(dialog.getByRole("option")).toHaveCount(7);
+  await expect(input).toHaveValue("失败状态");
   await expect(input).toBeFocused();
   await input.fill("");
   await expect(dialog.getByRole("option", { name: /新建空白文章/ })).toBeVisible();
@@ -465,6 +474,10 @@ test("search input and custom field menus reuse the existing compact controls", 
   await expect(panel.locator(".library-search-result-title")).toHaveText(document.title);
   await chooseSearchOption(page, "搜索范围", "标题");
   await expect(panel.getByText("没找到织片，试试换词或调整范围。", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "清除筛选" }).click();
+  await expect(scope).toContainText("全部内容");
+  await expect(panel.getByRole("searchbox")).toBeFocused();
+  await expect(panel.locator(".library-search-result-title")).toHaveText(document.title);
   await chooseSearchOption(page, "搜索范围", "正文");
   await expect(panel.locator(".library-search-result-title")).toHaveText(document.title);
 });

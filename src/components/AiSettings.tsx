@@ -55,6 +55,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
   const [testError, setTestError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [keyError, setKeyError] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [keychainEndpoint, setKeychainEndpoint] = useState<string | null | undefined>(undefined);
   const [processKeyEndpoint, setProcessKeyEndpoint] = useState<string | null>(null);
@@ -97,6 +98,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
     if (value === remoteUrl) return;
     setRemoteUrl(value);
     setApiKey("");
+    setKeyError("");
     setNotice("");
     setError("");
     clearTestResult();
@@ -145,6 +147,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
     const value = apiKey.trim();
     const endpointUrl = remoteUrl.trim();
     if (!value || !endpointUrl) return;
+    setKeyError("");
     setSaving(true);
     setError("");
     setNotice("");
@@ -171,7 +174,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
       setApiKey("");
       setNotice(desktop ? "密钥已立即生效，并保存到 macOS 钥匙串。" : cloud ? "密钥已保存到当前浏览器；刷新后仍可使用，可随时在这里删除。" : "密钥已立即生效；本地服务重启后需重新输入。");
     } catch (cause) {
-      setError(userErrorFrom(cause, "密钥保存失败，请检查输入后重试。"));
+      setKeyError(userErrorFrom(cause, "密钥保存失败，请检查输入后重试。"));
     } finally {
       setSaving(false);
     }
@@ -321,7 +324,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
               <div className="ai-keychain">
                 <label>
                   <span>API Key（不会回显）</span>
-                  <Input aria-label="平台密钥" type="password" value={apiKey} onChange={(event) => { setApiKey(event.target.value); clearTestResult(); }} autoComplete="new-password" spellCheck={false} placeholder={processKeyConfigured ? "当前平台已保存；输入新值可替换" : "粘贴当前平台的 API Key"} disabled={locked} />
+                  <Input aria-label="平台密钥" type="password" aria-describedby={keyError ? "ai-key-error" : undefined} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setKeyError(""); clearTestResult(); }} autoComplete="new-password" spellCheck={false} placeholder={processKeyConfigured ? "当前平台已保存；输入新值可替换" : "粘贴当前平台的 API Key"} disabled={locked} />
                 </label>
                 <div>
                   <span>{desktop ? (keychainEndpoint === undefined ? "正在检查 macOS 钥匙串…" : keychainEndpoint ? (endpointValue(keychainEndpoint) === currentRemoteEndpoint ? "当前平台密钥已保存到 macOS 钥匙串" : "钥匙串内有其他平台密钥；当前平台需重新输入") : "将保存到 macOS 钥匙串") : cloud ? "保存于当前浏览器站点存储；共享设备用完请删除" : "仅保存于当前本地服务进程"}</span>
@@ -329,6 +332,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
                   {(processKeyEndpoint || keychainEndpoint) && <Button type="button" className="danger" onClick={() => void deleteApiKey()} disabled={locked}>删除密钥</Button>}
                 </div>
               </div>
+              {keyError && <p className="ai-settings-message is-error" role="alert" id="ai-key-error">{keyError}</p>}
               <div className={`ai-key-state ${processKeyConfigured ? "is-ready" : ""}`}><i />{processKeyConfigured ? (cloud ? "当前平台密钥已就绪。不写入云端数据库或备份。" : "当前平台密钥已就绪，不会返回浏览器。") : "请填写当前平台的密钥。切换平台后需重新填写。"}</div>
               <label><span>在线模型</span><Input aria-label="在线模型" value={remoteModel} onChange={(event) => { setRemoteModel(event.target.value); clearTestResult(); }} placeholder="model-name" disabled={locked} /></label>
             </> : <>
