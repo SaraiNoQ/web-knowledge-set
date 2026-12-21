@@ -27,6 +27,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | @codemirror/view | 6.43.15 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/view |
 | @fontsource-variable/noto-sans-sc | 5.3.2 | OFL-1.1 | Google Inc. | https://fontsource.org/fonts/noto-sans-sc |
 | @fontsource-variable/noto-serif-sc | 5.3.2 | OFL-1.1 | Google Inc. | https://fontsource.org/fonts/noto-serif-sc |
+| @isaacs/nonrecursive-glob-match | 1.1.9 | BlueOak-1.0.0 | — | https://github.com/isaacs/nonrecursive-glob-match#readme |
 | @lezer/common | 1.5.4 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/common |
 | @lezer/css | 1.3.9 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/css |
 | @lezer/highlight | 1.2.5 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/highlight |
@@ -35,6 +36,8 @@ This inventory is generated from the locked production dependency metadata. Bund
 | @lezer/lr | 1.4.11 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/lr |
 | @lezer/markdown | 1.8.1 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/markdown |
 | @marijn/find-cluster-break | 1.0.4 | MIT | Marijn Haverbeke | https://code.haverbeke.berlin/marijn/find-cluster-break |
+| @mathjax/mathjax-newcm-font | 4.1.3 | Apache-2.0 | — | https://github.com/mathjax/MathJax-fonts#readme |
+| @mathjax/src | 4.1.3 | Apache-2.0 | — | https://github.com/mathjax/Mathjax-src#readme |
 | @mermaid-js/core | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
 | @mermaid-js/diagram-agentflow | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
 | @mermaid-js/diagram-architecture | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
@@ -102,8 +105,10 @@ This inventory is generated from the locked production dependency metadata. Bund
 | @xmldom/xmldom | 0.9.12 | MIT | — | https://github.com/xmldom/xmldom |
 | accessor-fn | 1.5.3 | MIT | Vasco Asturiano | https://github.com/vasturiano/accessor-fn |
 | bail | 2.0.2 | MIT | Titus Wormer | https://github.com/wooorm/bail#readme |
+| balanced-match | 4.0.4 | MIT | — | https://github.com/juliangruber/balanced-match#readme |
 | bezier-js | 6.1.4 | MIT | Pomax | https://github.com/Pomax/bezierjs |
 | boolbase | 2.0.0 | ISC | Felix Boehm | https://github.com/fb55/boolbase |
+| brace-expansion | 5.1.6 | MIT | — | https://github.com/juliangruber/brace-expansion#readme |
 | canvas-color-tracker | 1.3.2 | MIT | Vasco Asturiano | https://github.com/vasturiano/canvas-color-tracker |
 | ccount | 2.0.1 | MIT | Titus Wormer | https://github.com/wooorm/ccount#readme |
 | character-entities-html4 | 2.1.0 | MIT | Titus Wormer | https://github.com/wooorm/character-entities-html4#readme |
@@ -112,6 +117,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | character-reference-invalid | 2.0.1 | MIT | Titus Wormer | https://github.com/wooorm/character-reference-invalid#readme |
 | comma-separated-tokens | 2.0.3 | MIT | Titus Wormer | https://github.com/wooorm/comma-separated-tokens#readme |
 | commander | 12.1.0 | MIT | TJ Holowaychuk | https://github.com/tj/commander.js#readme |
+| commander | 14.0.3 | MIT | TJ Holowaychuk | https://github.com/tj/commander.js#readme |
 | commander | 8.3.0 | MIT | TJ Holowaychuk | https://github.com/tj/commander.js#readme |
 | crelt | 1.0.7 | MIT | Marijn Haverbeke | https://code.haverbeke.berlin/marijn/crelt |
 | css-select | 7.0.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/css-select#readme |
@@ -161,6 +167,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | force-graph | 1.52.0 | MIT | Vasco Asturiano | https://github.com/vasturiano/force-graph |
 | framer-motion | 14.0.0 | MIT | Matt Perry | https://github.com/motiondivision/motion#readme |
 | fsevents | 2.3.2 | MIT | Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller | https://github.com/fsevents/fsevents |
+| glob | 15.0.9 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/node-glob#readme |
 | hast-util-from-dom | 5.0.1 | ISC | Keith McKnight | https://github.com/syntax-tree/hast-util-from-dom#readme |
 | hast-util-from-html-isomorphic | 2.0.0 | MIT | Remco Haszing | https://github.com/syntax-tree/hast-util-from-html-isomorphic#readme |
 | hast-util-from-html | 2.0.3 | MIT | Titus Wormer | https://github.com/syntax-tree/hast-util-from-html#readme |
@@ -210,6 +217,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | mdast-util-to-markdown | 2.2.0 | MIT | Titus Wormer | https://github.com/syntax-tree/mdast-util-to-markdown#readme |
 | mdast-util-to-string | 4.0.0 | MIT | Titus Wormer | https://github.com/syntax-tree/mdast-util-to-string#readme |
 | mermaid | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| mhchemparser | 4.2.1 | Apache-2.0 | Martin Hensel | https://github.com/mhchem/mhchemParser |
 | micromark-core-commonmark | 2.0.4 | MIT | Titus Wormer | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-extension-gfm-autolink-literal | 2.1.0 | MIT | Titus Wormer | https://github.com/micromark/micromark-extension-gfm-autolink-literal#readme |
 | micromark-extension-gfm-footnote | 2.1.0 | MIT | Titus Wormer | https://github.com/micromark/micromark-extension-gfm-footnote#readme |
@@ -240,14 +248,18 @@ This inventory is generated from the locked production dependency metadata. Bund
 | micromark-util-symbol | 2.0.1 | MIT | Titus Wormer | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-util-types | 2.0.3 | MIT | Titus Wormer | https://github.com/micromark/micromark/tree/main#readme |
 | micromark | 4.0.3 | MIT | Titus Wormer | https://github.com/micromark/micromark/tree/main#readme |
+| minimatch | 11.0.19 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/minimatch#readme |
+| mj-context-menu | 1.0.0 | Apache-2.0 | — | https://github.com/zorkow/context-menu |
 | motion-dom | 14.0.0 | MIT | Matt Perry | https://github.com/motiondivision/motion#readme |
 | motion-utils | 14.0.0 | MIT | Matt Perry | https://github.com/motiondivision/motion#readme |
 | motion | 14.0.0 | MIT | Matt Perry | https://github.com/motiondivision/motion#readme |
 | ms | 2.1.3 | MIT | — | https://github.com/vercel/ms#readme |
 | nth-check | 3.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/nth-check |
 | object-assign | 4.1.1 | MIT | Sindre Sorhus | https://github.com/sindresorhus/object-assign#readme |
+| package-json-from-dist | 1.0.1 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/package-json-from-dist#readme |
 | parse-entities | 4.0.2 | MIT | Titus Wormer | https://github.com/wooorm/parse-entities#readme |
 | parse5 | 7.3.0 | MIT | Ivan Nikulin | https://parse5.js.org |
+| path-scurry | 4.1.4 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/path-scurry#readme |
 | pdfjs-dist | 6.4.299 | Apache-2.0 | — | https://mozilla.github.io/pdf.js/ |
 | playwright-core | 1.64.1 | Apache-2.0 | Microsoft Corporation | https://playwright.dev |
 | playwright | 1.64.1 | Apache-2.0 | Microsoft Corporation | https://playwright.dev |
@@ -266,8 +278,10 @@ This inventory is generated from the locked production dependency metadata. Bund
 | remark-parse | 11.0.0 | MIT | Titus Wormer | https://remark.js.org |
 | remark-rehype | 11.1.2 | MIT | Titus Wormer | https://github.com/remarkjs/remark-rehype#readme |
 | remark-stringify | 11.0.0 | MIT | Titus Wormer | https://remark.js.org |
+| rimraf | 6.1.5 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/rimraf#readme |
 | scheduler | 0.28.0 | MIT | — | https://react.dev/ |
 | space-separated-tokens | 2.0.2 | MIT | Titus Wormer | https://github.com/wooorm/space-separated-tokens#readme |
+| speech-rule-engine | 5.0.0-rc.4 | Apache-2.0 | — | https://github.com/zorkow/speech-rule-engine |
 | stringify-entities | 4.0.4 | MIT | Titus Wormer | https://github.com/wooorm/stringify-entities#readme |
 | style-mod | 4.1.4 | MIT | Marijn Haverbeke | https://code.haverbeke.berlin/marijn/style-mod |
 | style-to-js | 1.1.21 | MIT | Mark | https://github.com/remarkablemark/style-to-js#readme |
@@ -294,6 +308,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | vfile | 6.0.3 | MIT | Titus Wormer | https://github.com/vfile/vfile#readme |
 | w3c-keyname | 2.2.8 | MIT | Marijn Haverbeke | https://github.com/marijnh/w3c-keyname#readme |
 | web-namespaces | 2.0.1 | MIT | Titus Wormer | https://github.com/wooorm/web-namespaces#readme |
+| wicked-good-xpath | 1.3.0 | MIT | Google Inc. | https://github.com/google/wicked-good-xpath |
 | zwitch | 2.0.4 | MIT | Titus Wormer | https://github.com/wooorm/zwitch#readme |
 
 ## Rust dependencies

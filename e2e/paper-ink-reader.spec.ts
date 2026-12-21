@@ -382,3 +382,76 @@ test("paper ink selection menu keeps the quote, writes notes, copies citations a
   await page.locator(".cloud-reader").evaluate(node => { node.scrollTop = 0; });
   await expect(menu).toBeHidden();
 });
+
+test("AI assistant folds toward the bottom without losing the draft or question scope", async ({ page, request }) => {
+  const title = "AI 助手折叠测试";
+  await seed(request, title, "# 第一节\n\n## 第二节");
+  await page.goto("/");
+  await open(page, title);
+  const sidebar = page.getByRole("complementary", { name: "右侧功能区" });
+  const assistant = sidebar.getByRole("region", { name: "文章 AI 助手" });
+  const collapse = assistant.getByRole("button", { name: "收起 AI 助手" });
+  const expand = assistant.getByRole("button", { name: "展开 AI 助手" });
+  const history = assistant.getByRole("button", { name: "查看生成记录" });
+  const question = assistant.getByRole("textbox", { name: "就这篇文章提问" });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  expect((await collapse.boundingBox())!.x).toBeLessThan((await history.boundingBox())!.x);
+  await question.fill("保留这条未发送的问题");
+  await assistant.getByRole("button", { name: "当前文章", exact: true }).click();
+  await assistant.getByRole("button", { name: "所有文章", exact: true }).click();
+  const expanded = (await assistant.boundingBox())!;
+  const sidebarContent = sidebar.locator(".reader-sidebar-content");
+  const oldContentHeight = (await sidebarContent.boundingBox())!.height;
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  await expect(expand).toBeFocused();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(question).toBeHidden();
+  await expect(history).toBeVisible();
+  const folded = (await assistant.boundingBox())!;
+  expect(folded.height).toBeLessThan(expanded.height);
+  expect(folded.y).toBeGreaterThan(expanded.y);
+  expect(Math.abs(folded.y + folded.height - expanded.y - expanded.height)).toBeLessThan(2);
+  expect((await sidebarContent.boundingBox())!.height).toBeGreaterThan(oldContentHeight);
+  await history.click();
+  const dialog = page.getByRole("dialog", { name: "生成记录" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expand.click();
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(question).toHaveValue("保留这条未发送的问题");
+  await expect(assistant.getByRole("button", { name: "所有文章", exact: true })).toBeVisible();
+});
+
+test("floating edit follows the back-to-top button and opens the current article editor", async ({ page, request }) => {
+  const title = "阅读页浮动编辑测试";
+  const source = ["# 第一节", ...Array.from({ length: 45 }, (_, index) => `第 ${index + 1} 段正文。`)].join("\n\n");
+  await seed(request, title, source);
+  await page.goto("/");
+  await open(page, title);
+  const reader = page.locator(".cloud-reader");
+  const back = page.getByRole("button", { name: "回到顶部", exact: true });
+  const edit = page.getByRole("button", { name: "编辑文章", exact: true });
+  await expect(back).toBeHidden();
+  await expect(edit).toBeHidden();
+
+  const scrollDown = () => reader.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await scrollDown();
+  await expect(back).toBeVisible();
+  await expect(edit).toBeVisible();
+  const backBounds = (await back.boundingBox())!;
+  const editBounds = (await edit.boundingBox())!;
+  expect(editBounds.x).toBeCloseTo(backBounds.x);
+  expect(editBounds.width).toBeCloseTo(backBounds.width);
+  expect(editBounds.y + editBounds.height).toBeLessThan(backBounds.y);
+
+  await back.click();
+  await expect(back).toBeHidden();
+  await expect(edit).toBeHidden();
+
+  await scrollDown();
+  await edit.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Markdown 编辑器" })).toContainText("# 第一节");
+  await expect(edit).toBeHidden();
+});

@@ -136,6 +136,9 @@ const rust = cargo.packages
   .sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`, "en"));
 
 const donor = {
+  // The font package declares Apache-2.0 but npm omits its license file.
+  // The application imports only the MathJax TeX parser, not these fonts.
+  "@mathjax/mathjax-newcm-font@4.1.3": ["@mathjax/src@4.1.3"],
   "@napi-rs/canvas-linux-x64-gnu@1.0.13": ["@napi-rs/canvas@1.0.13"],
   "@napi-rs/canvas-darwin-arm64@1.0.13": ["@napi-rs/canvas@1.0.13"],
   "alloc-stdlib@0.3.0": ["alloc-no-stdlib@3.0.0"],

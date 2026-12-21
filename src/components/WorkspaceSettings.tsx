@@ -103,6 +103,13 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
             <InterfaceThemeSelect />
             <Checkbox label="渲染 Mermaid 图表" checked={renderMermaid} onChange={(event) => setStorageFailed(!onRenderMermaidChange(event.target.checked))} />
             <Checkbox label="渲染 LaTeX 公式" checked={latex.enabled} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, enabled: event.target.checked }))} />
+            <div className="reading-control">
+              <label htmlFor="latex-engine">LaTeX 渲染引擎</label>
+              <Select id="latex-engine" disabled={!latex.enabled} value={latex.engine} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, engine: event.target.value === "mathjax" ? "mathjax" : "katex" }))}>
+                <option value="katex">KaTeX</option>
+                <option value="mathjax">MathJax</option>
+              </Select>
+            </div>
             <Checkbox label="打开资料时恢复阅读位置" checked={restoreReadingPosition} onChange={(event) => changeRestorePosition(event.target.checked)} />
             <div className="reading-control"><span>页面风格</span><MarkdownStyleSelect density="regular" value={readingText} onChange={changeText} /><p className="reading-style-description">{READING_STYLES[readingText.style].description}。<br />切换会调整字体和行距，其他设置保留。</p></div>
             <div className="reading-control"><label htmlFor="reading-margin">两侧留白</label><div className="reading-number"><Input type="number" aria-label="两侧留白百分比" min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /><span>%</span></div><Range id="reading-margin"  min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /></div>

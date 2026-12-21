@@ -24,6 +24,7 @@ import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { remarkCjkBold } from "./markdown-cjk-bold";
 import { remarkHighlight } from "./markdown-highlight";
 import { invoke } from "@tauri-apps/api/core";
 import type {
@@ -483,7 +484,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= markdown.length) onNavigateSource(offset);
   } : undefined}>
-    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkHighlight]} components={components}>{markdown}</ReactMarkdown>
+    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight]} components={components}>{markdown}</ReactMarkdown>
   </article></PreviewAssets.Provider>;
 });
 
@@ -4667,7 +4668,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             }
             else markdownEditorRef.current?.jumpTo(offset);
           }} />} />}</div>
-          {showBackToTitle && <Button type="button" className="back-to-title" aria-label="回到顶部" onClick={() => documentHeadRef.current?.scrollIntoView({ block: "start" })}><Icon size={20}><path d="m6 10 6-6 6 6M12 4v16" /></Icon></Button>}
+          {showBackToTitle && <div className="reader-floating-actions">
+            {(inkRead || (webArticleMode && !cloudEditing && !trashPreview && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt)) &&
+              <Button type="button" aria-label="编辑文章" title="编辑文章" className="reader-floating-action" disabled={editorLocked || saveState === "saving"} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="edit" size={18} /></Button>}
+            <Button type="button" aria-label="回到顶部" title="回到顶部" className="reader-floating-action" onClick={() => documentHeadRef.current?.scrollIntoView({ block: "start" })}><Icon size={20}><path d="m6 10 6-6 6 6M12 4v16" /></Icon></Button>
+          </div>}
         </section>
       </main>
       </>}
