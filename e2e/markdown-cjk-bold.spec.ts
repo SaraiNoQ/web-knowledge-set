@@ -1,0 +1,30 @@
+import { expect, test } from "@playwright/test";
+
+test("Chinese punctuation stays bold in split preview and the saved reader", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const title = "中文标点加粗";
+  const created = await request.post("/api/documents", { headers, data: { title } });
+  expect(created.ok()).toBe(true);
+  const markdown = "前文**abc。**紧接**「另一句！」**后文。\n\n`**普通代码。**下文`";
+  const openDocument = () => page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+  await page.goto("/");
+  await openDocument();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByRole("button", { name: "边写边看", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill(markdown);
+  const preview = page.locator(".preview-pane .markdown-preview");
+  await expect(preview.locator("strong")).toHaveText(["abc。", "「另一句！」"]);
+  await expect(preview.locator("strong").first()).toHaveCSS("font-weight", "700");
+  await expect(preview.locator("strong").first()).toHaveAttribute("data-source-offset", String(markdown.indexOf("**")));
+  await expect(preview.locator("code")).toHaveText("**普通代码。**下文");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.locator(".save-indicator > span[aria-live]")).toHaveText("已保存");
+  await page.reload();
+  await openDocument();
+  await expect(page.locator(".markdown-preview strong")).toHaveText(["abc。", "「另一句！」"]);
+});

@@ -752,11 +752,15 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
 }
 .reader-panel:focus { outline: 2px solid var(--vermilion); outline-offset: -2px; }
 
-.back-to-title {
+.reader-floating-actions {
   position: fixed;
   z-index: 5;
   right: 24px;
   bottom: 24px;
+  display: grid;
+  gap: 6px;
+}
+.reader-floating-action {
   display: grid;
   place-items: center;
   width: 42px;
@@ -767,7 +771,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
   border: 1px solid var(--line-strong);
   box-shadow: var(--panel-shadow);
 }
-.back-to-title:hover { color: var(--vermilion); border-color: var(--vermilion); }
+.reader-floating-action:hover:not(:disabled) { color: var(--vermilion); border-color: var(--vermilion); }
 
 .reader-panel > .state-panel { min-height: 520px; }
 
@@ -1534,7 +1538,7 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
   .workspace.has-selection .library-panel { display: none; }
   .workspace:not(.has-selection) .reader-panel { display: none; }
   .reader-panel { min-height: 560px; }
-  .back-to-title { right: 16px; bottom: 16px; }
+  .reader-floating-actions { right: 16px; bottom: 16px; }
   .mobile-back {
     display: inline-flex;
     align-items: center;

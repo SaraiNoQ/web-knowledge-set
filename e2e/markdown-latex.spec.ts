@@ -1,12 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-test("LaTeX uses KaTeX, renders in split view, and can be disabled", async ({ page, request }) => {
+test("LaTeX switches engines, renders in split view, and can be disabled", async ({ page, request }) => {
   await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
   await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
-  await page.addInitScript(() => {
-    localStorage.setItem("zhiye.interfaceTheme", "paper-ink");
-    if (!localStorage.getItem("zhiye:latex-rendering")) localStorage.setItem("zhiye:latex-rendering", JSON.stringify({ enabled: true, engine: "mathjax" }));
-  });
+  await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
   const listing = await request.get("/api/documents");
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
   const { document } = await (await request.post("/api/documents", { headers, data: { title: "LaTeX 渲染回归" } })).json();
@@ -16,6 +13,7 @@ test("LaTeX uses KaTeX, renders in split view, and can be disabled", async ({ pa
   const open = () => page.locator(".library-directory").getByRole("button", { name: "LaTeX 渲染回归", exact: true }).click();
   const settings = () => page.getByRole("button", { name: "设置", exact: true }).click();
   const back = () => page.getByRole("button", { name: "返回列表" }).click();
+  const engine = page.getByLabel("LaTeX 渲染引擎");
   const enabled = page.getByRole("checkbox", { name: "渲染 LaTeX 公式" });
   await page.goto("/");
   await open();
@@ -23,18 +21,21 @@ test("LaTeX uses KaTeX, renders in split view, and can be disabled", async ({ pa
   await expect(page.locator('.markdown-preview .latex-block[data-latex-engine="katex"] mfrac')).toHaveCount(1);
   await settings();
   await expect(enabled).toBeChecked();
+  await engine.selectOption("mathjax");
   await back();
   await open();
-  await expect(page.locator('.markdown-preview .latex-block[data-latex-engine="katex"] mfrac')).toBeVisible();
+  await expect(page.locator('.markdown-preview .latex-block[data-latex-engine="mathjax"] mfrac')).toBeVisible();
   await expect(page.locator(".markdown-preview .latex-source").filter({ hasText: "notARealCommand" })).toBeVisible();
   await page.getByRole("button", { name: "编辑", exact: true }).click();
   await page.getByRole("button", { name: "边写边看", exact: true }).click();
-  await expect(page.locator('.preview-pane [data-latex-engine="katex"] msup')).toHaveCount(1);
+  await expect(page.locator('.preview-pane [data-latex-engine="mathjax"] msup')).toHaveCount(1);
   await page.reload();
   await open();
-  await expect(page.locator('.markdown-preview [data-latex-engine="katex"] msup')).toHaveCount(1);
+  await expect(page.locator('.markdown-preview [data-latex-engine="mathjax"] msup')).toHaveCount(1);
   await settings();
+  await expect(engine).toHaveValue("mathjax");
   await enabled.uncheck();
+  await expect(engine).toBeDisabled();
   await back();
   await open();
   await expect(page.locator(".markdown-preview math")).toHaveCount(0);
