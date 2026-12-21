@@ -1,3 +1,4 @@
+import { cloudHistoryPage, cloudHistoryVersion, restoreCloudHistory } from "./document-history";
 import { uploadEditorImage } from "./editor-image";
 import { handleHome } from "./home";
 import {
@@ -256,6 +257,22 @@ async function api(request: Request, env: CloudEnv, url: URL) {
     const body = await jsonObject(request, 4_096);
     const db = epochGuardedDatabase(env.DB, epoch);
     return json(request.method === "PATCH" ? await updateFolder(db, id, body) : await deleteFolder(db, id, body), 200, epoch);
+  }
+  const documentHistory = /^\/api\/documents\/([^/]+)\/revisions(?:\/(\d+)(\/restore)?)?$/u.exec(url.pathname);
+  if (documentHistory) {
+    let id: string;
+    try { id = decodeURIComponent(documentHistory[1]); }
+    catch { throw new CloudHttpError(400, "INVALID_PATH", "Invalid document identifier"); }
+    const revision = documentHistory[2] ? Number(documentHistory[2]) : null;
+    if (revision !== null && (!Number.isSafeInteger(revision) || revision < 1)) throw new CloudHttpError(400, "INVALID_REVISION", "Invalid history revision");
+    if (request.method === "GET" && !documentHistory[3]) {
+      return json(revision === null ? await cloudHistoryPage(env.DB, id, url.searchParams) : await cloudHistoryVersion(env.DB, id, revision), 200, epoch);
+    }
+    if (request.method === "POST" && revision !== null && documentHistory[3]) {
+      if (request.headers.get(DATA_EPOCH_HEADER) !== epoch) throw new CloudHttpError(409, "STALE_DATA_EPOCH", "Cloud data changed; reload before writing");
+      return json(await restoreCloudHistory(epochGuardedDatabase(env.DB, epoch), id, revision, await jsonObject(request, 4096)), 200, epoch);
+    }
+    throw new CloudHttpError(405, "METHOD_NOT_ALLOWED", "Unsupported document history operation");
   }
   const documentPath = url.pathname.match(/^\/api\/documents\/([^/]+)(?:\/(draft|assets|duplicate|captures))?$/u);
   if (documentPath?.[2] === "assets" && request.method === "POST") {

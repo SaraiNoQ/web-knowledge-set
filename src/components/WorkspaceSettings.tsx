@@ -1,5 +1,8 @@
+import { SidebarSettings } from "../reader-tools/SidebarSettings";
+import type { SidebarPreferences } from "../reader-tools/sidebar-preferences";
 import { useEffect, useRef, useState } from "react";
 import type { ImageCompressionMode } from "../../shared/editor-image";
+import { DEFAULT_LATEX_PREFERENCE, type LatexPreference } from "../math-preference";
 import { loadImageCompression, saveImageCompression } from "../image-compression-preferences";
 import { useInterfaceTheme } from "../themes/registry";
 import { PaperCoverSettings } from "../themes/paper-ink/PaperCoverSettings";
@@ -42,10 +45,12 @@ function EditorUploadSettings() {
   </section>;
 }
 
-export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, renderMermaid, onRenderMermaidChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
+export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, renderMermaid, onRenderMermaidChange, latex, onLatexChange, restoreReadingPosition, onRestoreReadingPositionChange, sidebar, onSidebarChange }: {
+  sidebar: SidebarPreferences; onSidebarChange: (value: SidebarPreferences) => boolean;
   cloud: boolean; semanticRefresh: number; onClose: () => void;
   readingMargin: number; onReadingMarginChange: (value: number) => void;
   readingText: ReadingTextSettings; onReadingTextChange: (value: ReadingTextSettings) => void;
+  latex: LatexPreference; onLatexChange: (value: LatexPreference) => boolean;
   renderMermaid: boolean; onRenderMermaidChange: (value: boolean) => boolean;
   restoreReadingPosition: boolean; onRestoreReadingPositionChange: (value: boolean) => void;
 }) {
@@ -88,6 +93,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
         {paperInk && <Button type="button" aria-current={section === "covers" ? "page" : undefined} onClick={() => setSection("covers")}>书封设计</Button>}
         <Button type="button" aria-current={section === "ai" ? "page" : undefined} onClick={() => setSection("ai")}>智能设置</Button>
         <Button type="button" aria-current={section === "tools" ? "page" : undefined} onClick={() => setSection("tools")}>阅读工具</Button>
+        <Button type="button" aria-current={section === "sidebar" ? "page" : undefined} onClick={() => setSection("sidebar")}>右侧边栏</Button>
         <Button type="button" aria-current={section === "editor-upload" ? "page" : undefined} onClick={() => setSection("editor-upload")}>编辑与上传</Button>
       </nav>
       <div className="settings-content">
@@ -96,6 +102,14 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
           <div ref={readingSettingsRef} className="reading-setting">
             <InterfaceThemeSelect />
             <Checkbox label="渲染 Mermaid 图表" checked={renderMermaid} onChange={(event) => setStorageFailed(!onRenderMermaidChange(event.target.checked))} />
+            <Checkbox label="渲染 LaTeX 公式" checked={latex.enabled} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, enabled: event.target.checked }))} />
+            <div className="reading-control">
+              <label htmlFor="latex-engine">LaTeX 渲染引擎</label>
+              <Select id="latex-engine" disabled={!latex.enabled} value={latex.engine} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, engine: event.target.value === "mathjax" ? "mathjax" : "katex" }))}>
+                <option value="katex">KaTeX</option>
+                <option value="mathjax">MathJax</option>
+              </Select>
+            </div>
             <Checkbox label="打开资料时恢复阅读位置" checked={restoreReadingPosition} onChange={(event) => changeRestorePosition(event.target.checked)} />
             <div className="reading-control"><span>页面风格</span><MarkdownStyleSelect density="regular" value={readingText} onChange={changeText} /><p className="reading-style-description">{READING_STYLES[readingText.style].description}。<br />切换会调整字体和行距，其他设置保留。</p></div>
             <div className="reading-control"><label htmlFor="reading-margin">两侧留白</label><div className="reading-number"><Input type="number" aria-label="两侧留白百分比" min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /><span>%</span></div><Range id="reading-margin"  min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /></div>
@@ -105,11 +119,12 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
               <article className="reading-text-preview markdown-preview" style={{ paddingInline: `${readingMargin / 2}%` }} aria-label="效果预览"><h2>留一段安静的阅读时间</h2><p>文字的大小、间距与宽度，共同决定阅读的节奏。调整到舒适的状态，让每一行内容都有呼吸的空间。</p><blockquote><p>把值得留下的想法，写成自己的知识。</p></blockquote><p>支持 <strong>重点</strong>、列表、表格与 <code>Markdown</code>。</p></article>
             </div>
             {storageFailed && <p role="status">设置已生效，但未保存。刷新后会恢复默认值。</p>}
-            <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); setStorageFailed(!onRenderMermaidChange(false)); }}>恢复默认</Button></div>
+            <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); const mermaidSaved = onRenderMermaidChange(false); const latexSaved = onLatexChange(DEFAULT_LATEX_PREFERENCE); setStorageFailed(!mermaidSaved || !latexSaved); }}>恢复默认</Button></div>
           </div>
         </section>
         {paperInk && section === "covers" && <PaperCoverSettings />}
         {section === "editor-upload" && <EditorUploadSettings />}
+        {section === "sidebar" && <SidebarSettings value={sidebar} onChange={onSidebarChange} cloud={cloud} />}
         <div hidden={section !== "ai"}><AiSettings embedded cloud={cloud} semanticRefresh={semanticRefresh} onClose={onClose} /></div>
         <div hidden={section !== "tools"}><ReaderToolSettings />{cloud && <TweetVideoSettings />}</div>
       </div>

@@ -1,3 +1,4 @@
+import { DOCUMENT_HISTORY_PAGE_SIZE, historyPage, type HistoryEntry } from "../shared/document-history.js";
 import { parseHomeSnapshot, homeRestoreStatements } from "../shared/home.js";
 import { HOME_SCHEMA, HOME_SKIN_MIGRATION } from "../shared/home.js";
 import type { ImportPayload, PreparedImportItem } from "../shared/types.js";
@@ -4040,7 +4041,7 @@ export class KnowledgeDatabase {
     });
   }
 
-  updateDocument(id: string, revision: number, patch: DocumentPatch) {
+  updateDocument(id: string, revision: number, patch: DocumentPatch, recordHistory = true) {
     return transaction(this.sql, () => {
       const current = this.getDocument(id);
       if (!current) return { kind: "missing" as const };
@@ -4108,7 +4109,8 @@ export class KnowledgeDatabase {
       }
       const document = this.getDocument(id)!;
       if (patch.title !== undefined || patch.markdown !== undefined) this.invalidateSemanticIndex(id);
-      if (patch.title !== undefined || patch.markdown !== undefined || patch.tags !== undefined) {
+      if (recordHistory && (document.title !== current.title || document.markdown !== current.markdown ||
+        JSON.stringify(document.tags) !== JSON.stringify(current.tags))) {
         this.recordRevision(document);
       }
       return { kind: "updated" as const, document };
@@ -4148,11 +4150,11 @@ export class KnowledgeDatabase {
     for (const collectionId of collectionIds) insert.run(documentId, collectionId);
   }
 
-  private recordRevision(document: KnowledgeDocument) {
+  private recordRevision(document: KnowledgeDocument, ifMissing = false) {
     this.sql
       .prepare(
         `INSERT INTO document_revisions(document_id, revision, title, markdown, tags_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?) ${ifMissing ? "ON CONFLICT(document_id, revision) DO NOTHING" : ""}`,
       )
       .run(
         document.id,
@@ -4162,6 +4164,24 @@ export class KnowledgeDatabase {
         JSON.stringify(document.tags),
         document.updatedAt,
       );
+  }
+
+  listDocumentHistory(id: string, before: number | null) {
+    if (!this.sql.prepare("SELECT 1 FROM documents WHERE id = ? AND deleted_at IS NULL AND kind = 'article'").get(id)) return null;
+    const rows = this.sql.prepare(`SELECT revision, title, substr(markdown, 1, 360) AS preview, created_at AS createdAt
+      FROM document_revisions WHERE document_id = ? ${before === null ? "" : "AND revision < ?"}
+      ORDER BY revision DESC LIMIT ?`).all(id, ...(before === null ? [] : [before]), DOCUMENT_HISTORY_PAGE_SIZE + 1) as unknown as HistoryEntry[];
+    return historyPage(rows);
+  }
+
+  getDocumentRevision(id: string, revision: number): DocumentRevision | null {
+    const row = this.sql.prepare(`SELECT r.revision, r.title, r.markdown, r.tags_json, r.created_at AS createdAt
+      FROM document_revisions r JOIN documents d ON d.id = r.document_id
+      WHERE r.document_id = ? AND r.revision = ? AND d.deleted_at IS NULL AND d.kind = 'article'`)
+      .get(id, revision) as (Omit<DocumentRevision, "tags"> & { tags_json: string }) | undefined;
+    if (!row) return null;
+    const { tags_json, ...version } = row;
+    return { ...version, tags: JSON.parse(tags_json) };
   }
 
   listDocumentRevisions(id: string): DocumentRevision[] | null {
@@ -4212,6 +4232,7 @@ export class KnowledgeDatabase {
       this.invalidateSemanticIndex(id);
       this.replaceTags(id, JSON.parse(target.tags_json) as string[]);
       const document = this.getDocument(id)!;
+      this.recordRevision(current, true);
       this.recordRevision(document);
       return { kind: "restored" as const, document };
     });

@@ -1,3 +1,4 @@
+import { CLOUD_DOCUMENT_HISTORY_LIMIT } from "../shared/document-history";
 import { SEMANTIC_FORMAT_VERSION } from "../shared/semantic";
 import { escapeLike, paperPageTextSql, paperTextMatch, searchExcerptSql, searchMatches, searchTerms } from "../shared/search";
 
@@ -733,14 +734,15 @@ export async function permanentlyDeleteDocument(db: D1Database, id: string, body
   throw new CloudHttpError(409, "NOT_IN_TRASH", "Document must be in the trash before permanent deletion", current);
 }
 
-export async function updateDocument(db: D1Database, id: string, body: Record<string, unknown>) {
+export async function updateDocument(db: D1Database, id: string, body: Record<string, unknown>, preservePrevious = false) {
   const keys = Object.keys(body);
   const hasTitle = Object.hasOwn(body, "title");
   const hasMarkdown = Object.hasOwn(body, "markdown");
   const hasFolder = Object.hasOwn(body, "folderId");
   const hasFavorite = Object.hasOwn(body, "favorite");
-  if (keys.some((key) => !["title", "markdown", "folderId", "favorite", "revision"].includes(key)) ||
+  if (keys.some((key) => !["title", "markdown", "folderId", "favorite", "revision", "recordHistory"].includes(key)) ||
     typeof body.revision !== "number" || !Number.isSafeInteger(body.revision) || body.revision < 1 ||
+    (Object.hasOwn(body, "recordHistory") && typeof body.recordHistory !== "boolean") ||
     (!hasTitle && !hasMarkdown && !hasFolder && !hasFavorite) ||
     (hasFavorite && typeof body.favorite !== "boolean") ||
     (hasTitle && (typeof body.title !== "string" || !body.title.trim() || body.title.length > 1_000 || unsafeControl.test(body.title))) ||
@@ -774,12 +776,29 @@ export async function updateDocument(db: D1Database, id: string, body: Record<st
   let result: D1Result;
   if (hasTitle || hasMarkdown) {
     if (!db.batch) throw new CloudHttpError(503, "CLOUD_BATCH_UNAVAILABLE", "D1 batch support is required");
-    [result] = await db.batch([
+    // Both snapshots share the revision guard and the same transaction as the content edit.
+    const previous = body.recordHistory === true ? await getDocument(db, id) : null;
+    const track = previous?.kind === "article" && previous.status === "ready" && !previous.deletedAt && previous.revision === body.revision &&
+      ((hasTitle && (body.title as string).trim() !== previous.title) || (hasMarkdown && body.markdown !== previous.markdown));
+    const snapshot = (revision: number, timestamp?: string) => db.prepare(`INSERT INTO cloud_document_revisions(document_id, revision, title, markdown, created_at)
+      SELECT id, revision, title, markdown, updated_at FROM cloud_documents WHERE id = ? AND revision = ? AND deleted_at IS NULL
+      ${timestamp ? "AND changes() = 1 AND updated_at = ?" : ""} ${folderId ? "AND EXISTS (SELECT 1 FROM cloud_folders WHERE id = ?)" : ""}
+      ON CONFLICT(document_id, revision) DO NOTHING`)
+      .bind(id, revision, ...(timestamp ? [timestamp] : []), ...(folderId ? [folderId] : []));
+    const revision = Number(body.revision);
+    const initial = track && (revision === 1 || preservePrevious);
+    const results = await db.batch([
+      ...(initial ? [snapshot(revision)] : []),
       update,
+      ...(track ? [snapshot(revision + 1, now)] : []),
       db.prepare("DELETE FROM cloud_semantic_indexes WHERE document_id = ? AND EXISTS (" +
         "SELECT 1 FROM cloud_documents WHERE id = ? AND revision = ? AND updated_at = ? AND deleted_at IS NULL)")
-        .bind(id, id, Number(body.revision) + 1, now),
+        .bind(id, id, revision + 1, now),
+      ...(track ? [db.prepare(`DELETE FROM cloud_document_revisions WHERE document_id = ?
+        AND revision < (SELECT revision FROM cloud_document_revisions WHERE document_id = ? ORDER BY revision DESC LIMIT 1 OFFSET ?)`)
+        .bind(id, id, CLOUD_DOCUMENT_HISTORY_LIMIT - 1)] : []),
     ]);
+    result = results[initial ? 1 : 0]!;
   } else result = await update.run();
   if (changes(result) !== 1) {
     const current = await getDocument(db, id);
