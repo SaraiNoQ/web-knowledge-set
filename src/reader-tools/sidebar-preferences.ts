@@ -29,6 +29,15 @@ export function saveSidebarPreferences(value: SidebarPreferences) {
   catch { return false; }
 }
 
-export function sidebarLabel(id: SidebarId, ink: boolean) {
-  return ({ outline: "大纲", notes: ink ? "摘录" : "管理", links: "关联", history: "历史", translation: "翻译" })[id];
+export function sidebarLabel(id: string, ink: boolean) {
+  return ({ outline: "大纲", notes: ink ? "摘录" : "管理", links: "关联", history: "历史", translation: "翻译" })[id as SidebarId];
+}
+
+
+export function sidebarTabIds(preferences: SidebarPreferences, registeredIds: string[], ink: boolean, hasHistory: boolean): string[] {
+  return [
+    ...preferences.order.filter(id => !preferences.hidden.includes(id) && (id !== "history" || hasHistory)
+      && (id !== "links" || ink) && (id !== "translation" || registeredIds.includes(id))),
+    ...registeredIds.filter(id => !DEFAULT_SIDEBAR_ORDER.some(builtin => builtin === id)),
+  ];
 }

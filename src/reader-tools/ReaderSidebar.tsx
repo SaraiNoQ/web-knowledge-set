@@ -13,7 +13,7 @@ import { ReaderRecommendations, ConnectionEvidenceEditor } from "./ReaderRecomme
 import { studyApi } from "../study/api";
 import { WorkspaceIcon } from "../components/ui/WorkspaceIcon";
 import { PluginSettings } from "./PluginSettings";
-import { sidebarLabel, type SidebarId, type SidebarPreferences } from "./sidebar-preferences";
+import { sidebarLabel, sidebarTabIds, type SidebarPreferences } from "./sidebar-preferences";
 
 export function ReaderToolSettings() {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
@@ -187,16 +187,15 @@ export function ReaderSidebar({ outline, outlineOnly, onClose, dockRef, preferen
   preferences: SidebarPreferences; history?: ReactNode;
 }) {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
-  const [selectedTab, setTab] = useState<SidebarId | null>(null);
+  const [selectedTab, setTab] = useState<string | null>(null);
   const ink = Boolean(dockRef);
-  const visible = preferences.order.filter(id => !preferences.hidden.includes(id) &&
-    (id !== "history" || Boolean(history)) && (id !== "links" || ink) && (id !== "translation" || Boolean(state.tools.translation)));
+  const visible = sidebarTabIds(preferences, Object.keys(state.tools), ink, Boolean(history));
   const tab = outlineOnly ? "outline" : selectedTab && visible.includes(selectedTab) ? selectedTab : visible[0];
   const tool = tab ? state.tools[tab] : undefined;
   return <aside id="document-tools" className="document-tools reader-sidebar" aria-label="右侧功能区">
     <header>
       {outlineOnly ? <h2>大纲</h2> : <nav className="reader-sidebar-tabs" aria-label="阅读功能">
-        {visible.map(id => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{sidebarLabel(id, ink)}</Button>)}
+        {visible.map(id => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{state.tools[id]?.module.manifest.name ?? sidebarLabel(id, ink) ?? id}</Button>)}
       </nav>}
       {(!ink || outlineOnly) && <IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton>}
     </header>
