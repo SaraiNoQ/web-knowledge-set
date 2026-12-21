@@ -64,6 +64,9 @@ importers:
       mermaid:
         specifier: 13.0.0
         version: 13.0.0
+      micromark-core-commonmark:
+        specifier: 2.0.4
+        version: 2.0.4
       motion:
         specifier: 14.0.0
         version: 14.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -128,6 +131,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.1.2
         version: 6.1.2(vite@8.3.7(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      micromark-util-types:
+        specifier: 2.0.3
+        version: 2.0.3
       tsx:
         specifier: ^4.23.15
         version: 4.23.15

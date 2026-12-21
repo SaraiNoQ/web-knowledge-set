@@ -24,6 +24,7 @@ import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { remarkCjkBold } from "./markdown-cjk-bold";
 import { remarkHighlight } from "./markdown-highlight";
 import { invoke } from "@tauri-apps/api/core";
 import type {
@@ -483,7 +484,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= markdown.length) onNavigateSource(offset);
   } : undefined}>
-    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkHighlight]} components={components}>{markdown}</ReactMarkdown>
+    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight]} components={components}>{markdown}</ReactMarkdown>
   </article></PreviewAssets.Provider>;
 });
 
