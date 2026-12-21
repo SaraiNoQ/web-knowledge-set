@@ -2767,6 +2767,35 @@ export class KnowledgeDatabase {
     return rows.map((row) => this.toDocumentAsset(row));
   }
 
+  editorImageBudget(documentId: string, hash: string) {
+    return this.sql.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(a.bytes), 0) AS bytes,
+      COALESCE(MAX(da.asset_hash = ?), 0) AS duplicate
+      FROM document_assets da JOIN assets a ON a.hash = da.asset_hash
+      WHERE da.document_id = ? AND da.source_url = 'zhiye://asset/' || da.asset_hash AND da.status = 'ready'`)
+      .get(hash, documentId) as { count: number; bytes: number; duplicate: number };
+  }
+
+  attachEditorImage(documentId: string, hash: string, bytes: number) {
+    return transaction(this.sql, () => {
+      const available = this.sql.prepare(
+        "SELECT 1 FROM documents WHERE id = ? AND status = 'ready' AND deleted_at IS NULL",
+      ).get(documentId);
+      if (!available) return false;
+      const timestamp = now();
+      this.sql.prepare(
+        "INSERT INTO assets(hash, mime, bytes, created_at) VALUES (?, 'image/png', ?, ?) ON CONFLICT(hash) DO NOTHING",
+      ).run(hash, bytes, timestamp);
+      const existing = this.getAsset(hash);
+      if (existing?.mimeType !== "image/png" || existing.byteSize !== bytes) {
+        throw new Error("Stored asset metadata does not match its content hash");
+      }
+      this.sql.prepare(`INSERT INTO document_assets(document_id, source_url, status, asset_hash, created_at, updated_at)
+        VALUES (?, ?, 'ready', ?, ?, ?) ON CONFLICT(document_id, source_url) DO NOTHING`)
+        .run(documentId, `zhiye://asset/${hash}`, hash, timestamp, timestamp);
+      return true;
+    });
+  }
+
   markAssetFetching(documentId: string, sourceUrl: string) {
     return (
       this.sql

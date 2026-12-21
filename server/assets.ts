@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, fsyncSync, lstatSync, openSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -120,6 +120,29 @@ async function storeAssetFile(db: KnowledgeDatabase, hash: string, body: Buffer)
     await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
     });
+  }
+}
+
+// Keep the final content-addressed install and metadata link in the same
+// uninterrupted server turn as the data-epoch and document checks.
+export function storeEditorImageFile(db: KnowledgeDatabase, hash: string, body: Buffer) {
+  const destination = db.assetFilePath(hash);
+  try {
+    const existing = lstatSync(destination);
+    if (!existing.isFile() || existing.size !== body.length) throw new Error("Invalid existing asset file");
+    return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const temporary = join(db.assetsDir, `.asset-${randomUUID()}.tmp`);
+  writeFileSync(temporary, body, { mode: 0o600, flag: "wx", flush: true });
+  try {
+    renameSync(temporary, destination);
+    const descriptor = openSync(db.assetsDir, "r");
+    try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+  } finally {
+    try { unlinkSync(temporary); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   }
 }
 
