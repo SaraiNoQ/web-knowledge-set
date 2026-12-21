@@ -9,7 +9,9 @@ const root = '/srv/zhiye-delivery/tweet-video-worker';
 const endpoint = 'https://clip.sarainoq.cn/api/browser-extension/video-worker';
 const workerOutcomes = new Set(['ready', 'skipped', 'failed']);
 const workerErrorCodes = new Set(['VIDEO_TOO_LARGE', 'NO_PUBLIC_VIDEO', 'VIDEO_FORMAT_UNSUPPORTED',
-  'VIDEO_STORAGE_FULL', 'VIDEO_DOWNLOAD_FAILED', 'VIDEO_COMPLETION_FAILED', 'INVALID_VIDEO_JOB']);
+  'VIDEO_STORAGE_FULL', 'VIDEO_DOWNLOAD_FAILED', 'VIDEO_COMPLETION_FAILED', 'INVALID_VIDEO_JOB',
+  'VIDEO_METADATA_ACCESS_DENIED', 'VIDEO_METADATA_RATE_LIMITED', 'VIDEO_SOURCE_UNAVAILABLE', 'VIDEO_SOURCE_INVALID',
+  'VIDEO_METADATA_TOO_LARGE', 'VIDEO_DOWNLOAD_INCOMPLETE', 'VIDEO_UPLOAD_FAILED']);
 
 class ActivationFailure extends Error {
   constructor(phase, diagnostic = {}) {
@@ -19,10 +21,16 @@ class ActivationFailure extends Error {
   }
 }
 
-function workerOutcome(result) {
+export function workerOutcome(result) {
   const status = workerOutcomes.has(result?.status) ? result.status : undefined;
   const code = workerErrorCodes.has(result?.errorCode) ? result.errorCode : undefined;
-  return { ...(status && { workerStatus: status }), ...(code && { workerCode: code }) };
+  const { stage, httpStatus, metadataProvider } = result?.diagnostic ?? {};
+  return {
+    ...(status && { workerStatus: status }), ...(code && { workerCode: code }),
+    ...(['metadata', 'download', 'upload'].includes(stage) && { workerStage: stage }),
+    ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 && { upstreamStatus: httpStatus }),
+    ...(['x-api-v2', 'x-embed'].includes(metadataProvider) && { metadataProvider }),
+  };
 }
 
 async function activationPhase(phase, operation) {

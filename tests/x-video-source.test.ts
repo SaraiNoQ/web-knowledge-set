@@ -57,3 +57,29 @@ test("public metadata fetching is bounded even without a trustworthy Content-Len
   await assert.rejects(fetchTweetVideos(source, { fetch: get, signal: controller.signal }));
   assert.equal(called, 1);
 });
+
+test("official X v2 metadata uses only this post's expanded attachments, in post order", () => {
+  const v2 = { data: { id, attachments: { media_keys: ["13_1", "3_2", "7_3"] } }, includes: { media: [
+    { media_key: "7_3", type: "video", variants: [{ url: video("second").url, content_type: "video/mp4", bit_rate: 256_000 }] },
+    { media_key: "13_9", type: "video", variants: [{ url: video("quoted").url, content_type: "video/mp4", bit_rate: 9_000_000 }] },
+    { media_key: "3_2", type: "photo" },
+    { media_key: "13_1", type: "animated_gif", variants: [{ url: video("wrong").url, content_type: "application/x-mpegURL" }, { url: video("first").url, content_type: "video/mp4", bit_rate: 128_000 }] },
+  ] } };
+  assert.deepEqual(parseTweetVideos(v2, id), [{ url: video("first").url, bitrate: 128_000 }, { url: video("second").url, bitrate: 256_000 }]);
+  assert.throws(() => parseTweetVideos(v2, "1"), isCode("VIDEO_SOURCE_UNAVAILABLE"));
+  assert.throws(() => parseTweetVideos({ ...v2, includes: undefined }, id), isCode("VIDEO_SOURCE_INVALID"));
+  assert.deepEqual(parseTweetVideos({ data: { id } }, id), []);
+});
+
+test("metadata authentication failures and rate limits retain only safe diagnostics", async () => {
+  for (const [status, code] of [[403, "VIDEO_METADATA_ACCESS_DENIED"], [401, "VIDEO_METADATA_ACCESS_DENIED"], [429, "VIDEO_METADATA_RATE_LIMITED"]] as const) {
+    await assert.rejects(fetchTweetVideos(source, { fetch: async () => new Response("private upstream body", { status, headers: { "X-Video-Metadata-Provider": "x-api-v2" } }) }), error => {
+      assert.ok(error instanceof XVideoSourceError);
+      assert.equal(error.code, code);
+      assert.equal(error.httpStatus, status);
+      assert.equal(error.metadataProvider, "x-api-v2");
+      assert.doesNotMatch(String(error), /private upstream body/u);
+      return true;
+    });
+  }
+});
