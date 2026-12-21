@@ -382,3 +382,35 @@ test("paper ink selection menu keeps the quote, writes notes, copies citations a
   await page.locator(".cloud-reader").evaluate(node => { node.scrollTop = 0; });
   await expect(menu).toBeHidden();
 });
+
+test("floating edit follows the back-to-top button and opens the current article editor", async ({ page, request }) => {
+  const title = "阅读页浮动编辑测试";
+  const source = ["# 第一节", ...Array.from({ length: 45 }, (_, index) => `第 ${index + 1} 段正文。`)].join("\n\n");
+  await seed(request, title, source);
+  await page.goto("/");
+  await open(page, title);
+  const reader = page.locator(".cloud-reader");
+  const back = page.getByRole("button", { name: "回到顶部", exact: true });
+  const edit = page.getByRole("button", { name: "编辑文章", exact: true });
+  await expect(back).toBeHidden();
+  await expect(edit).toBeHidden();
+
+  const scrollDown = () => reader.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await scrollDown();
+  await expect(back).toBeVisible();
+  await expect(edit).toBeVisible();
+  const backBounds = (await back.boundingBox())!;
+  const editBounds = (await edit.boundingBox())!;
+  expect(editBounds.x).toBeCloseTo(backBounds.x);
+  expect(editBounds.width).toBeCloseTo(backBounds.width);
+  expect(editBounds.y + editBounds.height).toBeLessThan(backBounds.y);
+
+  await back.click();
+  await expect(back).toBeHidden();
+  await expect(edit).toBeHidden();
+
+  await scrollDown();
+  await edit.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Markdown 编辑器" })).toContainText("# 第一节");
+  await expect(edit).toBeHidden();
+});

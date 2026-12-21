@@ -4667,7 +4667,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             }
             else markdownEditorRef.current?.jumpTo(offset);
           }} />} />}</div>
-          {showBackToTitle && <Button type="button" className="back-to-title" aria-label="回到顶部" onClick={() => documentHeadRef.current?.scrollIntoView({ block: "start" })}><Icon size={20}><path d="m6 10 6-6 6 6M12 4v16" /></Icon></Button>}
+          {showBackToTitle && <div className="reader-floating-actions">
+            {(inkRead || (webArticleMode && !cloudEditing && !trashPreview && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt)) &&
+              <Button type="button" aria-label="编辑文章" title="编辑文章" className="reader-floating-action" disabled={editorLocked || saveState === "saving"} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="edit" size={18} /></Button>}
+            <Button type="button" aria-label="回到顶部" title="回到顶部" className="reader-floating-action" onClick={() => documentHeadRef.current?.scrollIntoView({ block: "start" })}><Icon size={20}><path d="m6 10 6-6 6 6M12 4v16" /></Icon></Button>
+          </div>}
         </section>
       </main>
       </>}
