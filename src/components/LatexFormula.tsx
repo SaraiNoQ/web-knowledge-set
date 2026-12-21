@@ -3,7 +3,6 @@ import type { LatexEngine } from "../math-preference";
 
 const loadRenderer = {
   katex: () => import("./latex-katex"),
-  mathjax: () => import("./latex-mathjax"),
 };
 
 type RenderedFormula = {

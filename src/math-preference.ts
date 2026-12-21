@@ -1,4 +1,4 @@
-export const LATEX_ENGINES = ["katex", "mathjax"] as const;
+export const LATEX_ENGINES = ["katex"] as const;
 export type LatexEngine = (typeof LATEX_ENGINES)[number];
 export type LatexPreference = { enabled: boolean; engine: LatexEngine };
 
@@ -10,7 +10,7 @@ export function loadLatexPreference(): LatexPreference {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     return {
       enabled: typeof saved?.enabled === "boolean" ? saved.enabled : DEFAULT_LATEX_PREFERENCE.enabled,
-      engine: saved?.engine === "mathjax" ? "mathjax" : "katex",
+      engine: "katex",
     };
   } catch {
     return DEFAULT_LATEX_PREFERENCE;
