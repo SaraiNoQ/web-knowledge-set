@@ -1,4 +1,6 @@
-export function prepareEditorImage(file: File, signal: AbortSignal): Promise<Blob> {
+import { loadImageCompression } from "./image-compression-preferences";
+
+export function prepareEditorImage(file: File, signal: AbortSignal, preset: "article" | "cover" = "article"): Promise<Blob> {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     let worker: Worker;
@@ -27,6 +29,6 @@ export function prepareEditorImage(file: File, signal: AbortSignal): Promise<Blo
     };
     worker.onerror = () => fail(new Error("后台图片检查失败，请刷新页面后重试。"));
     worker.onmessageerror = () => fail(new Error("无法读取图片检查结果。"));
-    try { worker.postMessage(file); } catch (error) { fail(error); }
+    try { worker.postMessage({ file, preset, compression: loadImageCompression() }); } catch (error) { fail(error); }
   });
 }

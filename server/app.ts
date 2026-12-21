@@ -2817,7 +2817,7 @@ export function createApp(options: AppOptions) {
           else if (pathname === "/api/home" && request.method === "PUT") sendJson(response,200,await localHome(database,()=>assertDataEpoch(enteringEpoch)).save(await mutationBody(request)));
           else if (pathname === "/api/home/covers" && request.method === "POST") {
             const body = await mutationBody(request); assertDataEpoch(enteringEpoch);
-            sendJson(response,200,uploadHomeCover(database,body));
+            sendJson(response,200,await uploadHomeCover(database,body,()=>{assertDataEpoch(enteringEpoch);requireDatabase();}));
           } else if (request.method === "GET" && /^\/api\/home\/covers\/[a-f0-9]{64}$/.test(pathname)) {
             const bytes=localHomeCover(database,pathname.split("/").at(-1)!);
             response.writeHead(200,{"Content-Type":"image/png","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"});response.end(bytes);

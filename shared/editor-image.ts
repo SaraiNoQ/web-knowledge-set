@@ -10,3 +10,13 @@ export function assertEditorImageDimensions(width: number, height: number) {
     throw new Error("图片尺寸过大或无效（最长边 4096 像素，最多约 419 万像素）。");
   }
 }
+
+export type ImageCompressionMode = "auto" | "quality" | "performance";
+export const IMAGE_AUTO_SMALL_BYTES = 512 * 1024;
+export const IMAGE_AUTO_LARGE_BYTES = 2 * 1024 * 1024;
+
+export function resolveImageCompression(mode: ImageCompressionMode, sourceBytes: number): "none" | "quality" | "performance" {
+  if (mode === "quality" || mode === "performance") return mode;
+  if (sourceBytes < IMAGE_AUTO_SMALL_BYTES) return "none";
+  return sourceBytes <= IMAGE_AUTO_LARGE_BYTES ? "quality" : "performance";
+}

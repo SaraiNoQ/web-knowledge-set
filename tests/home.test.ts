@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { sanitizeUploadedCover } from "../shared/home.js";
 
 import { openDatabase } from "../server/db.js";
 import { localHome, localHomeCover, uploadHomeCover } from "../server/home.js";
@@ -89,20 +90,20 @@ test("home list never attaches a newer revision to stale presentation rows", asy
   } finally { f.close(); }
 });
 
-test("cover uploads validate PNG content, stay document-independent, and are retrievable by hash", () => {
+test("cover uploads validate PNG content, stay document-independent, and are retrievable by hash", async () => {
   const f = fixture();
   try {
     const article = f.db.createArticle("封面测试"), before = f.db.getDocument(article.id);
-    const saved = uploadHomeCover(f.db, { image: png.toString("base64") });
+    const saved = await uploadHomeCover(f.db, { image: png.toString("base64") });
     assert.match(saved.hash, /^[a-f0-9]{64}$/);
-    assert.deepEqual(localHomeCover(f.db, saved.hash), png);
-    assert.deepEqual(uploadHomeCover(f.db, { image: png.toString("base64") }), saved);
+    assert.deepEqual(localHomeCover(f.db, saved.hash), Buffer.from(await sanitizeUploadedCover(png)));
+    assert.deepEqual(await uploadHomeCover(f.db, { image: png.toString("base64") }), saved);
     assert.equal(f.db.sql.prepare("SELECT COUNT(*) AS count FROM home_covers").get()?.count, 1);
     assert.deepEqual(f.db.getDocument(article.id), before);
     assert.throws(() => localHomeCover(f.db, "../secrets"));
     assert.throws(() => localHomeCover(f.db, "0".repeat(64)));
-    assert.throws(() => uploadHomeCover(f.db, { image: "<svg onload='evil()'>" }));
-    assert.throws(() => uploadHomeCover(f.db, { image: png.toString("base64"), unknown: true }));
+    await assert.rejects(() => uploadHomeCover(f.db, { image: "<svg onload='evil()'>" }));
+    await assert.rejects(() => uploadHomeCover(f.db, { image: png.toString("base64"), unknown: true }));
     assert.throws(() => validateCover(new Uint8Array(HOME_MAX_IMAGE_BYTES + 1)));
     const large = Buffer.from(png); large.writeUInt32BE(1601, 16);
     assert.throws(() => validateCover(large));
@@ -178,7 +179,7 @@ test("cloud home maps validation errors, stores uploaded covers and atomically g
     assert.equal(page.revision, 2);
     const response = await f.call(`/api/home/covers/${cover.hash}`) as Response;
     assert.equal(response.headers.get("Content-Type"), "image/png");
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(await sanitizeUploadedCover(png)));
     await assert.rejects(f.call("/api/home", "PUT", { revision: 1, changes: [presentation("article", 5)] }));
     await assert.rejects(f.call("/api/home", "PUT", { revision: 2, changes: [presentation("article", 5), presentation("missing")] }));
     assert.equal((await f.call("/api/home") as HomePage).items[0]!.position, 0);

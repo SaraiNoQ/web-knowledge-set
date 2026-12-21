@@ -9,7 +9,7 @@ import { storeEditorImageFile } from "../server/assets.js";
 import { openDatabase } from "../server/db.js";
 import { createPortableBundle } from "../server/portable.js";
 import { sanitizeEditorPng } from "../shared/editor-image-png.js";
-import { assertEditorImageDimensions } from "../shared/editor-image.js";
+import { assertEditorImageDimensions, resolveImageCompression } from "../shared/editor-image.js";
 import { editorImageFixture } from "./editor-image-fixture.js";
 
 test("editor PNG preserves pixels but strips authoring metadata", async () => {
@@ -50,4 +50,14 @@ test("desktop editor images deduplicate and travel with portable document export
     db.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("automatic editor compression keeps the inclusivity of both size boundaries", () => {
+  const kib = 1024;
+  assert.equal(resolveImageCompression("auto", 512 * kib - 1), "none");
+  assert.equal(resolveImageCompression("auto", 512 * kib), "quality");
+  assert.equal(resolveImageCompression("auto", 2 * 1024 * kib), "quality");
+  assert.equal(resolveImageCompression("auto", 2 * 1024 * kib + 1), "performance");
+  assert.equal(resolveImageCompression("quality", 8 * 1024 * kib), "quality");
+  assert.equal(resolveImageCompression("performance", 128), "performance");
 });
