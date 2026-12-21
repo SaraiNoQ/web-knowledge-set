@@ -89,11 +89,11 @@ class SqliteD1Database implements D1Database {
 function migratedCloudDatabase() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
-  for (let version = 1; version <= 18; version += 1) {
+  for (let version = 1; version <= 19; version += 1) {
     sqlite.exec(readFileSync(new URL(`../cloud/migrations/${String(version).padStart(4, "0")}_${[
       "cloud_core", "browser_extension", "cloud_ai", "cloud_backups", "cloud_capture", "cloud_folders", "cloud_trash", "cloud_favorites",
       "cloud_papers", "cloud_paper_content_mode",
-      "semantic_indexes", "cloud_imports", "reading_data", "study_workflows", "semantic_ann", "tweet_videos", "home_bookshelf", "home_cover_skin",
+      "semantic_indexes", "cloud_imports", "reading_data", "study_workflows", "semantic_ann", "tweet_videos", "home_bookshelf", "home_cover_skin", "document_history",
     ][version - 1]}.sql`, import.meta.url), "utf8"));
   }
   return new SqliteD1Database(sqlite);
@@ -3143,5 +3143,75 @@ test("cloud v9 home backup restores cover-only assets and old backups clear pres
     assert.equal(db.sqlite.prepare("SELECT revision FROM home_settings WHERE id=1").get()?.revision,2);
     const legacy=await post(`/api/data-safety/backups/${oldId}/restore`);assert.equal(legacy.status,200,await legacy.clone().text());assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM home_presentations").get()?.n,0);
     assert.equal(db.sqlite.prepare("SELECT revision FROM home_settings WHERE id=1").get()?.revision,3);
+  } finally { db.sqlite.close(); }
+});
+
+test("cloud article history is opt-in, atomic, paginated, and removed with the article", async () => {
+  const { env, db } = sqliteEnvironment();
+  try {
+    const epoch = String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value);
+    const path = "/api/documents";
+    const call = (resource: string, method = "GET", data?: unknown) => handleRequest(new Request("https://app.example.com" + resource, {
+      method, headers: { "Content-Type": "application/json", "X-Zhiye-Data-Epoch": epoch },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    }), env);
+    const created = await call(path, "POST", { title: "History fixture" });
+    assert.equal(created.status, 201);
+    const id = (await created.json() as { document: { id: string } }).document.id;
+    const article = `${path}/${id}`, history = `${article}/revisions`;
+    const patch = (revision: number, markdown: string, recordHistory: boolean) => call(article, "PATCH", { revision, markdown, recordHistory });
+    assert.equal((await patch(1, "Untracked old text", false)).status, 200);
+    assert.deepEqual(await (await call(history)).json(), { entries: [], nextBefore: null });
+    db.failBatchOn = /INSERT INTO cloud_document_revisions/u;
+    assert.equal((await patch(2, "Do not store", true)).status, 500);
+    db.failBatchOn = undefined;
+    assert.equal((await (await call(article)).json() as { revision: number }).revision, 2);
+    for (let rev = 2; rev <= 54; rev += 1) assert.equal((await patch(rev, `Body ${rev}`, true)).status, 200);
+    assert.equal((await patch(55, "Body 54", true)).status, 200); // no-op text has no history entry
+    assert.equal((await patch(55, "Conflict", true)).status, 409);
+    const first = await (await call(history)).json() as import("../shared/document-history.js").HistoryPage;
+    assert.equal(first.entries.length, 12);
+    assert.deepEqual(first.entries.slice(0, 2).map(x => x.revision), [55, 54]);
+    assert.equal(first.entries[0].preview, "Body 54");
+    assert.equal(first.nextBefore, 44);
+    assert.equal(Object.hasOwn(first.entries[0], "markdown"), false);
+    const next = await (await call(`${history}?before=${first.nextBefore}`)).json() as import("../shared/document-history.js").HistoryPage;
+    assert.equal(next.entries[0].revision, 43);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM cloud_document_revisions WHERE document_id = ?").get(id)?.count, 50);
+    assert.equal((await call(`${history}?before=0`)).status, 400);
+    assert.equal((await call(`${history}/2`)).status, 404);
+    const version = await (await call(`${history}/54`)).json() as { markdown: string };
+    assert.equal(version.markdown, "Body 53");
+    assert.equal((await call(`${history}/54/restore`, "POST", { revision: 55 })).status, 409);
+    const restored = await call(`${history}/54/restore`, "POST", { revision: 56 });
+    assert.equal(restored.status, 200);
+    assert.equal((await restored.json() as { markdown: string }).markdown, "Body 53");
+    assert.equal((await call(article, "DELETE", { revision: 57 })).status, 200);
+    assert.equal((await call(history)).status, 404);
+    assert.equal((await call(`${article}/permanent`, "DELETE", { revision: 58, draftRevision: null })).status, 204);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM cloud_document_revisions WHERE document_id = ?").get(id)?.count, 0);
+  } finally { db.sqlite.close(); }
+});
+
+test("cloud article is created directly in an existing folder or not created at all", async () => {
+  const { env, db } = sqliteEnvironment();
+  try {
+    const epoch = String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value);
+    const post = (path: string, body: unknown) => handleRequest(new Request(`https://app.example.com/api/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Zhiye-Data-Epoch": epoch },
+      body: JSON.stringify(body),
+    }), env);
+    const folderResponse = await post("folders", { name: "标定" });
+    assert.equal(folderResponse.status, 201);
+    const { id } = await folderResponse.json() as { id: string };
+    assert.equal((await post("documents", { title: "未创建", folderId: "missing" })).status, 404);
+    assert.equal((await post("documents", { title: "非法分组", folderId: [] })).status, 400);
+    const response = await post("documents", { title: "标定记录", folderId: id });
+    assert.equal(response.status, 201);
+    const { document } = await response.json() as { document: { folderId: string } };
+    assert.equal(document.folderId, id);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM cloud_documents").get()?.n, 1);
+    assert.equal(db.sqlite.prepare("SELECT folder_id FROM cloud_documents").get()?.folder_id, id);
   } finally { db.sqlite.close(); }
 });

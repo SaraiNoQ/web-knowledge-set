@@ -4,7 +4,6 @@ import App from "./App";
 import { InteractionMotion } from "./components/ui/InteractionMotion";
 import { UiProvider } from "./components/ui/Feedback";
 import { ReaderToolsHost } from "./reader-tools/ReaderToolsHost";
-import "katex/dist/katex.min.css";
 import "./themes/default/colors.css";
 import "./styles.css";
 import "./paper-reader-wireframe.css";

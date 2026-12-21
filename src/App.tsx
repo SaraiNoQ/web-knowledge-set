@@ -1,3 +1,5 @@
+import { DocumentHistory } from "./reader-tools/DocumentHistory";
+import { loadSidebarPreferences, saveSidebarPreferences } from "./reader-tools/sidebar-preferences";
 import { useReadingHistory } from "./themes/paper-ink/useReadingHistory";
 import { interfaceThemes, useInterfaceTheme } from "./themes/registry";
 import { HomeShelf, type HomeViewState } from "./components/HomeShelf";
@@ -20,9 +22,9 @@ import { SegmentedControl } from "./components/ui/SegmentedControl";
 import { FilePicker } from "./components/ui/Uploads";
 import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
-import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { remarkHighlight } from "./markdown-highlight";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   BatchDocumentAction,
@@ -53,6 +55,8 @@ import type { DocumentPatch, TweetVideoJobState } from "./api";
 import { normalizeTweetUrl } from "../shared/tweet-video";
 import { CachedImage } from "./components/ImageViewer";
 import { WorkspaceSettings } from "./components/WorkspaceSettings";
+import { LatexFormula } from "./components/LatexFormula";
+import { DEFAULT_LATEX_PREFERENCE, loadLatexPreference, saveLatexPreference, type LatexPreference } from "./math-preference";
 import { MermaidDiagram } from "./components/MermaidDiagram";
 import { loadRenderMermaid, saveRenderMermaid } from "./mermaid-preference";
 import { TweetVideoPlayer } from "./components/TweetVideoPlayer";
@@ -268,10 +272,6 @@ function parseTags(value: string) {
   return [...new Set(value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean))];
 }
 
-function revisionPreview(markdown: string) {
-  return markdown.replace(/[#*_`>\[\]()~-]+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 150) || "空白正文";
-}
-
 function Icon({ children, size = 18 }: { children: ReactNode; size?: number }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -413,9 +413,11 @@ function previewSourcePositions() {
 }
 
 const MermaidEnabled = createContext(false);
+const LatexSettings = createContext(DEFAULT_LATEX_PREFERENCE);
 
 const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, assets = EMPTY_DOCUMENT_ASSETS, onNavigateSource }: { markdown: string; sourceUrl: string; assets?: DocumentAsset[]; onNavigateSource?: (offset: number) => void }) {
   const renderMermaid = useContext(MermaidEnabled);
+  const latex = useContext(LatexSettings);
   const assetsBySource = useMemo(() => {
     const result = new Map<string, DocumentAsset>();
     for (const asset of assets) {
@@ -440,10 +442,26 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     pre: ({ node, ...props }) => {
       const fallback = <pre {...props} tabIndex={0} />;
       const child = node?.children.length === 1 ? node.children[0] : undefined;
+      if (child?.type === "element" && child.tagName === "code" &&
+          Array.isArray(child.properties.className) && child.properties.className.includes("math-display")) {
+        const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
+        const position = node?.position;
+        const literal = position ? markdown.slice(position.start.offset, position.end.offset) : "$$\n" + source + "\n$$";
+        return <LatexFormula source={source} literal={literal} display engine={latex.enabled ? latex.engine : null} offset={position?.start.offset} />;
+      }
       if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
           !Array.isArray(child.properties.className) || !child.properties.className.includes("language-mermaid")) return fallback;
       const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
       return source ? <MermaidDiagram source={source} fallback={fallback} /> : fallback;
+    },
+    code: ({ node, ...props }) => {
+      if (Array.isArray(node?.properties.className) && node.properties.className.includes("math-inline")) {
+        const source = node.children.map(part => part.type === "text" ? part.value : "").join("");
+        const position = node.position;
+        const literal = position ? markdown.slice(position.start.offset, position.end.offset) : "$" + source + "$";
+        return <LatexFormula source={source} literal={literal} display={false} engine={latex.enabled ? latex.engine : null} offset={position?.start.offset} />;
+      }
+      return <code {...props} />;
     },
     table: ({ node: _node, ...props }) => <table {...props} tabIndex={0} />,
     a: ({ node, href, children, ...props }) => {
@@ -454,7 +472,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
       return <a {...props} href={safeHref} target={external ? "_blank" : undefined} rel={external ? "noreferrer noopener" : undefined}>{children}</a>;
     },
     img: PreviewImage,
-  }), [sourceUrl, renderMermaid]);
+  }), [sourceUrl, renderMermaid, latex, markdown]);
   return <PreviewAssets.Provider value={context}><article className="markdown-preview" onClick={onNavigateSource ? (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = event.target;
@@ -465,7 +483,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= markdown.length) onNavigateSource(offset);
   } : undefined}>
-    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions, rehypeKatex] : [rehypeKatex]} remarkPlugins={[remarkGfm, remarkMath]} components={components}>{markdown}</ReactMarkdown>
+    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkHighlight]} components={components}>{markdown}</ReactMarkdown>
   </article></PreviewAssets.Provider>;
 });
 
@@ -824,10 +842,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [duplicateError, setDuplicateError] = useState("");
   const [duplicateNotice, setDuplicateNotice] = useState("");
   const [lifecycleAction, setLifecycleAction] = useState<"delete" | "restore" | "permanent" | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState("");
-  const [revisions, setRevisions] = useState<DocumentRevision[]>([]);
+  const [sidebar, setSidebar] = useState(loadSidebarPreferences);
   const [restoringRevision, setRestoringRevision] = useState<number | null>(null);
   const [captureHistoryOpen, setCaptureHistoryOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
@@ -842,6 +857,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [cloudEditing, setCloudEditing] = useState(false);
   const [safetyRecovery, setSafetyRecovery] = useState(false);
   const [renderMermaid, setRenderMermaid] = useState(loadRenderMermaid);
+  const [latex, setLatex] = useState(loadLatexPreference);
+  const changeLatex = (value: LatexPreference) => { setLatex(value); return saveLatexPreference(value); };
   const [readingText, setReadingText] = useState(() => loadReadingText(paperInk));
   const previousTheme = useRef(themeId);
   useEffect(() => {
@@ -889,6 +906,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const organizationConflictRef = useRef<OrganizationConflict | null>(null);
   const discardConfirmationRef = useRef(false);
   const createArticleBusyRef = useRef(false);
+  const folderArticleToEditRef = useRef<string | null>(null);
   const selectionContextRef = useRef<string | null>(null);
   const selectedDocumentRevisionsRef = useRef(new Map<string, number>());
   const listContextRef = useRef("");
@@ -1417,7 +1435,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     }
     setOrganizationSaving(true);
     try {
-      const updated = await trackOrganizationTask(api.updateDocument(target.id, { title, revision: target.revision }));
+      const updated = await trackOrganizationTask(api.updateDocument(target.id, { title, revision: target.revision, recordHistory: sidebar.recordHistory }));
       updateListItem(updated);
       if (updated.kind === "article") setHomeRefresh((value) => value + 1);
       setOpenDocuments((tabs) => tabs.map((tab) => tab.id === updated.id ? { ...tab, title: updated.title } : tab));
@@ -1767,7 +1785,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setAssetError("");
       return;
     }
-    setCloudEditing(false);
+    setCloudEditing(folderArticleToEditRef.current === selectedId && (cloudMode || desktopRuntime || paperInk));
+    folderArticleToEditRef.current = null;
     setEditorComposing(false);
     const controller = new AbortController();
     installCurrentDocument(null);
@@ -1793,12 +1812,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setResolvedDuplicate(null);
     setDuplicateError("");
     setDuplicateNotice("");
-    setHistoryOpen(false);
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
-    setHistoryLoading(false);
-    setHistoryError("");
-    setRevisions([]);
     setRestoringRevision(null);
     Promise.all([
       api.getDocument(selectedId, controller.signal),
@@ -2001,8 +2016,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     try {
       if (!cloudMode) await persistDraft(currentDoc, sent);
       const updated = await api.updateDocument(currentDoc.id, cloudMode
-        ? { title: sent.title, markdown: sent.markdown, revision: currentDoc.revision }
-        : { ...sent, revision: currentDoc.revision });
+        ? { title: sent.title, markdown: sent.markdown, revision: currentDoc.revision, recordHistory: sidebar.recordHistory }
+        : { ...sent, revision: currentDoc.revision, recordHistory: sidebar.recordHistory });
       if (selectedIdRef.current !== currentDoc.id) return;
       installCurrentDocument(updated);
       updateListItem(updated);
@@ -2034,7 +2049,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     } finally {
       saveInFlight.current = false;
     }
-  }, [cloudMode, collectionAction, conflict, currentDoc, dirty, draft, metadataDirty, organizationConflict, persistDraft, remoteDraftConflict, updateListItem]);
+  }, [cloudMode, collectionAction, conflict, currentDoc, dirty, draft, metadataDirty, organizationConflict, persistDraft, remoteDraftConflict, sidebar.recordHistory, updateListItem]);
 
   saveNowRef.current = saveNow;
 
@@ -2246,7 +2261,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     await captureUrl(importUrl);
   };
 
-  const createArticle = async (title?: string, markdown?: string): Promise<boolean> => {
+  const createArticle = async (title?: string, markdown?: string, folder?: Pick<KnowledgeFolder, "id" | "name">): Promise<boolean> => {
     if (importing || createArticleBusyRef.current || closeAttemptRef.current || lifecycleAction || restoringRevision !== null) return false;
     createArticleBusyRef.current = true;
     try {
@@ -2262,11 +2277,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           const item = result.items[0];
           if (item?.status !== "created" || !item.documentId) throw new Error(item?.error || "创建文章失败，请重试。");
           document = await api.getDocument(item.documentId);
-        } else document = (await api.createArticle(title?.trim() || undefined)).document;
+        } else document = (await api.createArticle(title?.trim() || undefined, folder?.id)).document;
         setHomeRefresh((value) => value + 1);
+        if (folder && canApplyNavigation(guard)) folderArticleToEditRef.current = document.id;
         if (!await revealDocument(document, guard)) return false;
         setMode("edit");
-        toast.success("已在未分组新建文章。");
+        if (folder && inkWorkspace) { setInkDirectory(false); setGraphMode(false); }
+        toast.success(folder ? `已在“${folder.name}”新建文章。` : "已在未分组新建文章。");
         return true;
       } catch (error) {
         if (canApplyNavigation(guard)) toast.error((error as Error).message);
@@ -3328,18 +3345,17 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         (rows.find((row) => row.getAttribute("aria-current") === "true") || rows[0])?.focus();
       } else if (event.key === "Escape") {
         if (shortcutHelp) setShortcutHelp(false);
-        else if (collectionsOpen || qualityOpen || captureHistoryOpen || historyOpen || derivedOpen) {
+        else if (collectionsOpen || qualityOpen || captureHistoryOpen || derivedOpen) {
           setCollectionsOpen(false);
           setQualityOpen(false);
           setCaptureHistoryOpen(false);
-          setHistoryOpen(false);
           setDerivedOpen(false);
         } else if (!editing) void closeDocument();
       }
     };
     window.addEventListener("keydown", handleShortcuts);
     return () => window.removeEventListener("keydown", handleShortcuts);
-  }, [bulkImportOpen, captureHistoryOpen, closeDocument, collectionsOpen, derivedOpen, guideOpen, historyOpen, qualityOpen, shortcutHelp, openQuickActions]);
+  }, [bulkImportOpen, captureHistoryOpen, closeDocument, collectionsOpen, derivedOpen, guideOpen, qualityOpen, shortcutHelp, openQuickActions]);
 
   const retryCapture = async () => {
     if (!currentDoc) return;
@@ -3419,7 +3435,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setInTrash(true);
       setPage(1);
       setItems([]);
-      setHistoryOpen(false);
       focusReader();
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 409 && error.document) {
@@ -3591,33 +3606,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     }
   };
 
-  const toggleHistory = async () => {
-    if (closeAttemptRef.current || organizationInFlight.current || hasUnsavedChanges) return;
-    if (!currentDoc || historyOpen) {
-      setHistoryOpen(false);
-      return;
-    }
-    const documentId = currentDoc.id;
-    setCaptureHistoryOpen(false);
-    setQualityOpen(false);
-    setCollectionsOpen(false);
-    setDerivedOpen(false);
-    setHistoryOpen(true);
-    setHistoryLoading(true);
-    setHistoryError("");
-    try {
-      const result = await api.listDocumentRevisions(documentId);
-      if (selectedIdRef.current === documentId) setRevisions(result);
-    } catch (error) {
-      if (selectedIdRef.current === documentId) setHistoryError((error as Error).message);
-    } finally {
-      if (selectedIdRef.current === documentId) setHistoryLoading(false);
-    }
-  };
-
   const toggleCaptureHistory = () => {
     if (closeAttemptRef.current || !currentDoc) return;
-    setHistoryOpen(false);
     setQualityOpen(false);
     setCollectionsOpen(false);
     setDerivedOpen(false);
@@ -3626,7 +3616,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const toggleQuality = () => {
     if (closeAttemptRef.current || !currentDoc) return;
-    setHistoryOpen(false);
     setCaptureHistoryOpen(false);
     setCollectionsOpen(false);
     setDerivedOpen(false);
@@ -3635,7 +3624,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const toggleCollectionManager = () => {
     if (closeAttemptRef.current || !currentDoc) return;
-    setHistoryOpen(false);
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
     setDerivedOpen(false);
@@ -3648,7 +3636,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const toggleDerived = () => {
     if (closeAttemptRef.current || !currentDoc) return;
-    setHistoryOpen(false);
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
     setCollectionsOpen(false);
@@ -3667,7 +3654,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const openTranslation = () => {
     if (closeAttemptRef.current || !currentDoc) return;
-    setHistoryOpen(false);
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
     setCollectionsOpen(false);
@@ -3703,6 +3689,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       }
       const updated = await api.updateDocument(current.id, {
         revision: preview.baseRevision,
+        recordHistory: sidebar.recordHistory,
         ...(applyTitle ? { title: preview.after.title } : {}),
         ...(applyMarkdown ? { markdown: preview.after.markdown } : {}),
       });
@@ -3731,11 +3718,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const restoreRevision = async (revision: DocumentRevision) => {
-    if (closeAttemptRef.current || organizationInFlight.current || importing || !currentDoc || hasUnsavedChanges) return;
+    if (closeAttemptRef.current || organizationInFlight.current || saveInFlight.current || importing || !currentDoc ||
+      currentDocRef.current?.id !== currentDoc.id || selectedIdRef.current !== currentDoc.id || !sidebar.recordHistory ||
+      currentDirtyDraft() || currentDirtySourceMetadata() || conflict || remoteDraftConflict || restoringRevision !== null) return;
     const document = currentDoc;
     const guard = beginNavigation();
     setRestoringRevision(revision.revision);
-    setHistoryError("");
     try {
       const restored = await api.restoreDocumentRevision(document.id, revision.revision, document.revision);
       if (restored.title !== document.title) setHomeRefresh((value) => value + 1);
@@ -3744,20 +3732,20 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setDraft(draftOf(restored));
       setTagText(restored.tags.join(", "));
       updateListItem(restored);
-      setHistoryOpen(false);
       setSaveState("saved");
       focusReader();
     } catch (error) {
       if (!canApplyNavigation(guard)) return;
       if (error instanceof ApiRequestError && error.status === 409 && error.document) {
-        setDraft({ title: revision.title, markdown: revision.markdown, tags: [...revision.tags] });
-        setTagText(revision.tags.join(", "));
+        const tags = cloudMode ? error.document.tags : revision.tags;
+        setDraft({ title: revision.title, markdown: revision.markdown, tags: [...tags] });
+        setTagText(tags.join(", "));
         setConflict(error.document);
         setSaveState("conflict");
-        setHistoryOpen(false);
+        if (cloudMode || desktopRuntime || paperInk) setCloudEditing(true);
         focusReader();
       } else {
-        setHistoryError((error as Error).message);
+        toast.error(userErrorFrom(error, "无法恢复历史版本，请重试。"));
       }
     } finally {
       setRestoringRevision(null);
@@ -3861,7 +3849,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     try {
       const base = wasDeleted ? await api.restoreDocument(conflict.id, conflict.revision) : conflict;
       await persistDraft(base, local);
-      const updated = await api.updateDocument(base.id, { ...local, revision: base.revision });
+      const updated = await api.updateDocument(base.id, cloudMode
+        ? { title: local.title, markdown: local.markdown, revision: base.revision, recordHistory: sidebar.recordHistory }
+        : { ...local, revision: base.revision, recordHistory: sidebar.recordHistory });
       persistedDraftRef.current = null;
       installCurrentDocument(updated);
       setDraft(draftOf(updated));
@@ -3905,7 +3895,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setGraphMode(false);
     setTitleEdit({ id: target.id, revision: target.revision, title: target.title });
   });
-  const directoryCreateArticle = useStableCallback(() => createArticle().then(() => undefined));
+  const directoryCreateArticle = useStableCallback((folder?: KnowledgeFolder) => createArticle(undefined, undefined, folder).then(() => undefined));
   const directoryCreatePaper = useStableCallback(() => { setPaperImportOpen(true); setPaperImportError(""); });
   const directoryKeyDown = useStableCallback(handleListKeyDown);
   const directorySelect = useStableCallback((document: DocumentSummary, checked: boolean) => {
@@ -4110,6 +4100,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
   return (
     <MermaidEnabled.Provider value={renderMermaid}>
+    <LatexSettings.Provider value={latex}>
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
       {!inkWorkspace && <Navigation onClickCapture={guardNavigation}>
@@ -4243,7 +4234,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {studyOpen ? <div className="study-host"><Suspense fallback={<p role="status">正在打开研究工作台…</p>}><StudyWorkspace currentDocumentId={selectedId ?? undefined} onOpenDocument={(id,anchor)=>void openStudyDocument(id,anchor)} onDirtyChange={setStudyDirty} /></Suspense></div> : diagnosticsOpen ? (
         <Diagnostics onClose={() => { setDiagnosticsOpen(false); setSafetyOpen(true); }} />
       ) : aiSettingsOpen ? (
-        <WorkspaceSettings renderMermaid={renderMermaid} onRenderMermaidChange={(enabled) => { setRenderMermaid(enabled); return saveRenderMermaid(enabled); }} restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
+        <WorkspaceSettings sidebar={sidebar} onSidebarChange={value => { setSidebar(value); return saveSidebarPreferences(value); }} latex={latex} onLatexChange={changeLatex} renderMermaid={renderMermaid} onRenderMermaidChange={(enabled) => { setRenderMermaid(enabled); return saveRenderMermaid(enabled); }} restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
       ) : safetyOpen ? (
         <DataSafety
           cloud={cloudMode}
@@ -4651,25 +4642,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                     <div className={`save-indicator save-${saveState}`}><span aria-live="polite">{saveState === "saving" ? <><Spinner />正在保存</> : saveState === "saved" ? "已保存" : saveState === "error" ? "保存失败" : saveState === "conflict" ? "版本有变" : dirty ? "未保存" : "已同步"}</span><span className="editor-stats">{draft.markdown.length.toLocaleString("zh-CN")} 字符</span></div>
                     {saveState === "error" && <Button type="button" className="text-button danger" onClick={() => void saveNow()} disabled={closing}>重试</Button>}
                     <Button type="button" className="text-button save-button" aria-keyshortcuts="Meta+S Control+S" onClick={() => void saveNow()} disabled={closing || !dirty || saveState === "saving" || saveState === "conflict"} title="保存（⌘S）">保存</Button>
-                    <Button type="button" className="history-button" onClick={() => void toggleHistory()} disabled={closing || organizationSaving || hasUnsavedChanges || saveState === "saving"} aria-expanded={historyOpen} aria-controls="revision-history">历史版本</Button>
                     <a className="export-button" href={api.exportUrl(currentDoc.id)} download><Icon size={15}><path d="M12 3v12M7 10l5 5 5-5M5 20h14" /></Icon>导出 .md</a>
                   </div>
 
                   {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
-                  {historyOpen && (
-                    <aside id="revision-history" className="revision-panel" aria-label="历史版本">
-                      <header><div><h3>历史版本</h3></div><Button type="button" onClick={() => setHistoryOpen(false)} aria-label="关闭历史版本">×</Button></header>
-                      {historyLoading ? <StatePanel kind="loading" title="正在查找历史版本" /> : historyError ? <StatePanel kind="error" title="无法读取历史版本">{historyError}</StatePanel> : !revisions.length ? <StatePanel kind="empty" title="还没有修订记录">编辑保存后，这里会保留历史版本。</StatePanel> : (
-                        <ol>
-                          {revisions.map((revision) => {
-                            const isCurrent = revision.revision === currentDoc.revision;
-                            return <li key={revision.revision} className={isCurrent ? "is-current" : undefined}><div className="revision-meta"><strong>版本 {revision.revision}</strong><time dateTime={revision.createdAt}>{formatDateTime(revision.createdAt)}</time></div><h4>{revision.title || "未命名织片"}</h4><p>{revisionPreview(revision.markdown)}</p><div className="revision-foot"><span>{revision.tags.length ? revision.tags.map((value) => `#${value}`).join(" ") : "无标签"}</span><Button type="button" onClick={() => void restoreRevision(revision)} disabled={isCurrent || importing || hasUnsavedChanges || restoringRevision !== null}>{isCurrent ? "当前版本" : restoringRevision === revision.revision ? "恢复中…" : "恢复版本"}</Button></div></li>;
-                          })}
-                        </ol>
-                      )}
-                    </aside>
-                  )}
-
                   <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
                     {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => { if (!closeAttemptRef.current) setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={editorLocked} /></section>}
                     {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} onNavigateSource={mode === "split" && draft.markdown === deferredDraftMarkdown ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文">写下正文，即可查看排版效果。</StatePanel>}</section>}
@@ -4678,7 +4654,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               )}
             </>
           ) : null}
-          </div>{showTools && <ReaderSidebar outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
+          </div>{showTools && <ReaderSidebar preferences={sidebar} history={sidebar.recordHistory && currentDoc?.id === selectedId && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt
+            ? <DocumentHistory key={currentDoc.id} documentId={currentDoc.id} currentRevision={currentDoc.revision}
+              disabled={editorLocked || importing || hasUnsavedChanges || saveState === "saving" || Boolean(conflict || remoteDraftConflict)}
+              restoring={restoringRevision} onRestore={restoreRevision} /> : undefined}
+            outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
             const heading = readerPanelRef.current?.querySelector<HTMLElement>(`[data-heading-offset="${offset}"]`);
             if (heading) {
               const toolbar = readerPanelRef.current?.querySelector<HTMLElement>(".editor-toolbar");
@@ -4692,6 +4672,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       </main>
       </>}
     </div>
+    </LatexSettings.Provider>
     </MermaidEnabled.Provider>
   );
 }

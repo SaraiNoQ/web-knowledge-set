@@ -1,3 +1,5 @@
+import { applyHighlight, editorHighlights } from "../editor-highlight";
+import { HIGHLIGHT_COLORS, isHighlightColor } from "../markdown-highlight";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
@@ -206,6 +208,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           placeholder("开始记录… 支持 Markdown，可选中文字设置格式"),
           formatsVisible,
           selectionFormats,
+          editorHighlights,
           EditorView.domEventHandlers({
             paste: (event, view) => {
               if (!documentId || view.state.readOnly) return false;
@@ -303,6 +306,17 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       <div className="markdown-tool-group">
         {INLINE_FORMATS.map((item) => <IconButton key={item.id} label={item.label} title={`${item.label}（${item.key.replace("Mod-", "⌘ / Ctrl+")}）`} aria-pressed={tools.active.includes(item.id)} disabled={readOnly} onMouseDown={(event) => event.preventDefault()} onClick={() => run(inlineFormat(item.id))}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg></IconButton>)}
       </div>
+      <Select density="compact" aria-label="文字背景色" value="" disabled={readOnly} renderOption={(value, label) => <>
+        {isHighlightColor(value) && <span aria-hidden="true" className={`editor-highlight-swatch editor-highlight--${value}`} />}
+        {label}
+      </>} onChange={(event) => {
+        const color = event.target.value;
+        if (isHighlightColor(color) || color === "clear") runFromMenu(applyHighlight(color));
+      }}>
+        <option value="" disabled>高亮</option>
+        {Object.entries(HIGHLIGHT_COLORS).map(([color, label]) => <option value={color} key={color}>{label}</option>)}
+        <option value="clear">清除高亮</option>
+      </Select>
       <Select density="compact" aria-label="插入 Markdown" value="" disabled={readOnly} onChange={(event) => {
         const id = event.target.value;
         runFromMenu(["quote", "bullet", "ordered", "task"].includes(id) ? blockFormat(id as BlockFormat) : insertFormat(id as InsertFormat));

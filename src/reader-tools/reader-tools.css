@@ -78,3 +78,18 @@
 .plugin-package-details code { display: block; overflow-wrap: anywhere; font-size: var(--font-caption); }
 .external-plugin-text { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--font-ui)/1.8 var(--font-sans); }
 .external-plugin-view label { display: grid; gap: 6px; margin: 12px 0; }
+
+.sidebar-preference-list { list-style: none; padding: 0; margin: 12px 0; }
+.sidebar-preference-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); min-height: 48px; }
+.sidebar-preference-list li > div { display: flex; gap: 4px; }
+.sidebar-preference-list .ui-icon-button { min-width: 44px; min-height: 44px; }
+.document-history h3 { margin: 0 0 12px; }
+.document-history-list { margin: 0; padding: 0 0 0 12px; border-inline-start: 1px solid var(--line); list-style: none; }
+.document-tools .document-history-list li { position: relative; display: block; padding: 10px 0 16px; }
+.document-history-list li::before { content: ""; position: absolute; inset-inline-start: -16px; inset-block-start: 18px; width: 7px; height: 7px; border-radius: 50%; background: var(--vermilion); }
+.document-history-meta { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
+.document-history-meta time { color: var(--ink-soft); font-size: var(--font-small); }
+.document-history-list :is(h4, p) { margin: 3px 0; }
+.document-history-list .ui-button { margin: 4px 4px 0 0; }
+.document-history pre { max-height: 230px; overflow: auto; padding: 8px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.document-history > nav { display: flex; gap: 8px; margin-top: 12px; }

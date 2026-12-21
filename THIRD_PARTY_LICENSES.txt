@@ -780,6 +780,66 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ================================================================================
+SHA-256: 1a9975c75cfc205b54615d0f0daad869a240f5e348eb1a3d431fc7644dd5fd67
+Provided by: @isaacs/nonrecursive-glob-match@1.1.9, path-scurry@4.1.4, rimraf@6.1.5
+--------------------------------------------------------------------------------
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+
+================================================================================
 SHA-256: 1b0258c48739a24ea7c8e4e45fd32862666ea416630cdae24179b2d64ef742e3
 Provided by: tokio-rustls@0.26.6
 --------------------------------------------------------------------------------
@@ -1339,6 +1399,34 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 
 ================================================================================
+SHA-256: 23b57495a1f9bfc39b3641e8731cec7bc0d21ae332d472530e6c427cbaea46ed
+Provided by: balanced-match@4.0.4
+--------------------------------------------------------------------------------
+(MIT)
+
+Original code Copyright Julian Gruber <julian@juliangruber.com>
+
+Port to TypeScript Copyright Isaac Z. Schlueter <i@izs.me>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
 SHA-256: 24e26e8fb783e2db1c502733a49f69865ea6cb6245bc13ae8429796a0f5e0a48
 Provided by: siphasher@1.0.4
 --------------------------------------------------------------------------------
@@ -1648,7 +1736,7 @@ limitations under the License.
 
 ================================================================================
 SHA-256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
-Provided by: embed_plist@1.2.2, encoding_rs@0.8.42, multiversion_no_op@1.0.0, rustls-platform-verifier@0.7.1, serialize-to-javascript-impl@0.1.2, serialize-to-javascript@0.1.2, siphasher@1.0.4, tinyvec@1.13.3, utf8_iter@1.0.4, zeroize@1.9.1
+Provided by: @mathjax/mathjax-newcm-font@4.1.3, @mathjax/src@4.1.3, embed_plist@1.2.2, encoding_rs@0.8.42, mj-context-menu@1.0.0, multiversion_no_op@1.0.0, rustls-platform-verifier@0.7.1, serialize-to-javascript-impl@0.1.2, serialize-to-javascript@0.1.2, siphasher@1.0.4, tinyvec@1.13.3, utf8_iter@1.0.4, zeroize@1.9.1
 --------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -4095,7 +4183,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
-Provided by: @tauri-apps/api@2.12.4, fdeflate@0.3.7, miniz_oxide@0.8.9, miniz_oxide@0.9.1, num-conv@0.2.2, pdfjs-dist@6.4.299, pin-project-lite@0.2.17, raw-window-handle@0.6.2, simdutf8@0.1.5, sync_wrapper@1.0.2, tauri-build@2.7.4, tauri-codegen@2.7.4, tauri-macros@2.7.4, tauri-plugin-deep-link@2.6.2, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-single-instance@2.5.4, tauri-plugin-updater@2.14.0, tauri-plugin@2.7.2, tauri-runtime-wry@2.12.3, tauri-runtime@2.12.2, tauri-utils@2.10.2, tauri@2.12.5, time-core@0.1.9, time-macros@0.2.32, time@0.3.55
+Provided by: @tauri-apps/api@2.12.4, fdeflate@0.3.7, miniz_oxide@0.8.9, miniz_oxide@0.9.1, num-conv@0.2.2, pdfjs-dist@6.4.299, pin-project-lite@0.2.17, raw-window-handle@0.6.2, simdutf8@0.1.5, speech-rule-engine@5.0.0-rc.4, sync_wrapper@1.0.2, tauri-build@2.7.4, tauri-codegen@2.7.4, tauri-macros@2.7.4, tauri-plugin-deep-link@2.6.2, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-single-instance@2.5.4, tauri-plugin-updater@2.14.0, tauri-plugin@2.7.2, tauri-runtime-wry@2.12.3, tauri-runtime@2.12.2, tauri-utils@2.10.2, tauri@2.12.5, time-core@0.1.9, time-macros@0.2.32, time@0.3.55
 --------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -4330,7 +4418,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: 4cc9c2af4eb0056cd4d2297b7404819e3816b4c44b7f8012c42d5fd671d783d3
-Provided by: commander@12.1.0, commander@8.3.0
+Provided by: commander@12.1.0, commander@14.0.3, commander@8.3.0
 --------------------------------------------------------------------------------
 (The MIT License)
 
@@ -6177,7 +6265,7 @@ express Statement of Purpose.
 
 ================================================================================
 SHA-256: 6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a
-Provided by: crc32fast@1.5.3, ctor@1.0.13, dpi@0.1.2, foreign-types-macros@0.2.4, foreign-types-shared@0.3.1, foreign-types@0.5.0, hex@0.4.3, json-patch@4.2.0, tao@0.37.2
+Provided by: crc32fast@1.5.3, ctor@1.0.13, dpi@0.1.2, foreign-types-macros@0.2.4, foreign-types-shared@0.3.1, foreign-types@0.5.0, hex@0.4.3, json-patch@4.2.0, mhchemparser@4.2.1, tao@0.37.2
 --------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -6404,6 +6492,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+SHA-256: 70d29fda5dafb3efd4c1c537f21258dab4057591dd810de9cafcf670a8d4f55f
+Provided by: wicked-good-xpath@1.3.0
+--------------------------------------------------------------------------------
+The MIT License
+
+Copyright (c) 2007 Cybozu Labs, Inc.
+Copyright (c) 2012 Google Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ================================================================================
 SHA-256: 739620ea44ad8f99e96ea272e583b63a7d44a83a71250d7550b2544ea6b49fbf
@@ -9374,6 +9489,66 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+SHA-256: aa4c6585f201d6525bf712407f54c84fd7d607f1c129a25294b0969fbfba6863
+Provided by: minimatch@11.0.19
+--------------------------------------------------------------------------------
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules. The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice. If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+**_As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim._**
 
 ================================================================================
 SHA-256: aa69fda6dd940f9fd2a7dcd6154bfc6f8e17f582794baf366e81004b01cc7f85
@@ -13177,6 +13352,74 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
+SHA-256: e80af3fc41092353787eb36021f0aec4e2a7d2e920c923ed4d4f569ac3df2d43
+Provided by: glob@15.0.9, package-json-from-dist@1.0.1
+--------------------------------------------------------------------------------
+All packages under `src/` are licensed according to the terms in
+their respective `LICENSE` or `LICENSE.md` files.
+
+The remainder of this project is licensed under the Blue Oak
+Model License, as follows:
+
+-----
+
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+
+================================================================================
 SHA-256: e8541ea93f027a6c2cf077362f74492bdf0bb8354f63029962d84f1c130937a4
 Provided by: block-buffer@0.10.4, cpufeatures@0.2.17, crypto-common@0.1.7, digest@0.10.7, sha2@0.10.9
 --------------------------------------------------------------------------------
@@ -13891,6 +14134,34 @@ SHA-256: f25a5b606859d4fa98c044a5a958de63a12f2f3718306df7f1a0d27fc49b7f7a
 Provided by: dirs-sys@0.5.0, dirs@7.0.0
 --------------------------------------------------------------------------------
 Copyright (c) 2018-2019 dirs-rs contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+SHA-256: f36e2da26df2488bf0d0ecf2f54a4ba02e2372cdd27ee07974da85a0975e29c3
+Provided by: brace-expansion@5.1.6
+--------------------------------------------------------------------------------
+MIT License
+
+Copyright Julian Gruber <julian@juliangruber.com>
+
+TypeScript port Copyright Isaac Z. Schlueter <i@izs.me>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

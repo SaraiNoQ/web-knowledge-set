@@ -1,3 +1,4 @@
+import { historyBefore } from "../shared/document-history.js";
 import { validQuestionScope } from "../shared/question-scope.js";
 import { HomeError } from "../shared/home.js";
 import { localHome, uploadHomeCover, localHomeCover } from "./home.js";
@@ -521,6 +522,7 @@ function documentPatch(body: Record<string, unknown>) {
     "archived",
     "collectionIds",
     "folderId",
+    "recordHistory",
   ]);
   if (Object.keys(body).some((key) => !allowed.has(key))) {
     throw new HttpError(400, "INVALID_DOCUMENT_PATCH", "Document patch contains an unknown field");
@@ -574,7 +576,10 @@ function documentPatch(body: Record<string, unknown>) {
   if (!Object.keys(patch).length) {
     throw new HttpError(400, "EMPTY_PATCH", "At least one editable field is required");
   }
-  return { revision, patch };
+  if (Object.hasOwn(body, "recordHistory") && typeof body.recordHistory !== "boolean") {
+    throw new HttpError(400, "INVALID_DOCUMENT_PATCH", "recordHistory must be a boolean");
+  }
+  return { revision, patch, recordHistory: body.recordHistory !== false };
 }
 
 function nullableText(value: unknown, field: string, maxLength: number) {
@@ -2582,10 +2587,12 @@ export function createApp(options: AppOptions) {
       if (pathname === "/api/documents" && request.method === "POST") {
         const body = await mutationBody(request);
         if (Object.hasOwn(body, "title")) {
-          if (Object.keys(body).length !== 1 || typeof body.title !== "string" || !body.title.trim() || body.title.length > 1000) {
+          if (Object.keys(body).some(key => key !== "title" && key !== "folderId") || typeof body.title !== "string" || !body.title.trim() || body.title.length > 1000) {
             throw new HttpError(400, "INVALID_TITLE", "title must be a non-empty string under 1000 characters");
           }
-          const document = requireDatabase().createArticle(body.title.trim());
+          const folderId = Object.hasOwn(body, "folderId") ? folderIdValue(body.folderId, true) : null;
+          const document = requireDatabase().createArticle(body.title.trim(), folderId);
+          if (!document) throw new HttpError(404, "FOLDER_NOT_FOUND", "目标文件夹不存在，未创建文章。");
           sendJson(response, 201, { document, created: true, duplicateKind: null });
           return;
         }
@@ -3198,11 +3205,21 @@ export function createApp(options: AppOptions) {
         return;
       }
 
-      const revisionsMatch = pathname.match(/^\/api\/documents\/([^/]+)\/revisions$/u);
+      const revisionsMatch = pathname.match(/^\/api\/documents\/([^/]+)\/revisions(?:\/(\d+))?$/u);
       if (request.method === "GET" && revisionsMatch) {
-        const revisions = requireDatabase().listDocumentRevisions(decodeId(revisionsMatch[1]));
-        if (!revisions) throw new HttpError(404, "NOT_FOUND", "Document not found");
-        sendJson(response, 200, revisions);
+        const db = requireDatabase(), id = decodeId(revisionsMatch[1]);
+        if (revisionsMatch[2]) {
+          const revision = db.getDocumentRevision(id, pathRevision(revisionsMatch[2]));
+          if (!revision) throw new HttpError(404, "REVISION_NOT_FOUND", "Document version not found");
+          sendJson(response, 200, revision);
+          return;
+        }
+        let before: number | null;
+        try { before = historyBefore(new URL(request.url ?? "/", "http://localhost").searchParams); }
+        catch { throw new HttpError(400, "INVALID_HISTORY_CURSOR", "Invalid history cursor"); }
+        const result = db.listDocumentHistory(id, before);
+        if (!result) throw new HttpError(404, "NOT_FOUND", "Document not found");
+        sendJson(response, 200, result);
         return;
       }
 
@@ -3324,8 +3341,8 @@ export function createApp(options: AppOptions) {
         return;
       }
       if (documentMatch && request.method === "PATCH") {
-        const { revision, patch } = documentPatch(await mutationBody(request));
-        const result = requireDatabase().updateDocument(decodeId(documentMatch[1]), revision, patch);
+        const { revision, patch, recordHistory } = documentPatch(await mutationBody(request));
+        const result = requireDatabase().updateDocument(decodeId(documentMatch[1]), revision, patch, recordHistory);
         if (result.kind === "missing") throw new HttpError(404, "NOT_FOUND", "Document not found");
         if (result.kind === "deleted") {
           sendError(response, 409, "DOCUMENT_DELETED", "Restore the document before changing it", result.document);
