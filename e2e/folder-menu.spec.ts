@@ -38,7 +38,7 @@ test("folder menu creates an article in that folder and persists pin and unpin",
   const children = await (await request.get(`/api/documents?folderId=${calibration.id}`)).json();
   expect(children.items.map(({ title, folderId }: { title: string; folderId: string }) => [title, folderId])).toEqual([["未命名文章", calibration.id]]);
   const unfiled = await (await request.get("/api/documents?unfiled=true")).json();
-  expect(unfiled.items.map(({ title }: { title: string }) => title)).not.toContain("未命名文章");
+  expect(unfiled.items.map(({ id }: { id: string }) => id)).not.toContain(children.items[0].id);
   await page.reload();
   await expect(root.locator(".directory-pin-icon")).toHaveCount(0);
 });
