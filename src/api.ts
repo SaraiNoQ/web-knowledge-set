@@ -1063,7 +1063,7 @@ export const api = {
   },
 
   listDocumentHistory(id: string, before: number | null, signal?: AbortSignal) {
-    return request<HistoryPage>(`/api/documents/${encodeURIComponent(id)}/revisions${before === null ? "" : `?before=${before}`}`, { signal });
+    return request<HistoryPage>(`/api/documents/${encodeURIComponent(id)}/revisions?view=history${before === null ? "" : `&before=${before}`}`, { signal });
   },
 
   getDocumentRevision(id: string, revision: number, signal?: AbortSignal) {

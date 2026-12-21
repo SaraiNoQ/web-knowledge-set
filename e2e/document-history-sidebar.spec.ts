@@ -8,7 +8,7 @@ test("sidebar settings persist and saved article versions can be inspected and r
   const response = await request.post("/api/documents", { headers, data: { title } });
   expect(response.status()).toBe(201);
   const { document } = await response.json();
-  const historyPath = `/api/documents/${document.id}/revisions`;
+  const historyPath = `/api/documents/${document.id}/revisions?view=history`;
   await page.goto("/");
   const article = page.getByRole("button", { name: title, exact: true });
   const openArticle = async () => {

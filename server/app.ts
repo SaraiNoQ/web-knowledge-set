@@ -3214,8 +3214,15 @@ export function createApp(options: AppOptions) {
           sendJson(response, 200, revision);
           return;
         }
+        const search = new URL(request.url ?? "/", "http://localhost").searchParams;
+        if (search.get("view") !== "history") {
+          const revisions = db.listDocumentRevisions(id);
+          if (!revisions) throw new HttpError(404, "NOT_FOUND", "Document not found");
+          sendJson(response, 200, revisions);
+          return;
+        }
         let before: number | null;
-        try { before = historyBefore(new URL(request.url ?? "/", "http://localhost").searchParams); }
+        try { before = historyBefore(search); }
         catch { throw new HttpError(400, "INVALID_HISTORY_CURSOR", "Invalid history cursor"); }
         const result = db.listDocumentHistory(id, before);
         if (!result) throw new HttpError(404, "NOT_FOUND", "Document not found");
