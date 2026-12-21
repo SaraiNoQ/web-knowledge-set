@@ -90,3 +90,8 @@
 @media (forced-colors: active) {
   .markdown-format-toolbar [aria-pressed="true"], .markdown-selection-toolbar [aria-pressed="true"] { outline: 1px solid Highlight; }
 }
+
+/* Diagrams are self-contained images and never widen the Markdown pane. */
+.markdown-preview .mermaid-diagram { margin-block: 1.5em; }
+.markdown-preview .mermaid-diagram img { display: block; max-width: 100%; height: auto; margin-inline: auto; background: #faf9f4; border-radius: 4px; }
+.markdown-preview .mermaid-source > p[role="status"] { margin-block: .5em; color: var(--ink-soft); font-size: var(--font-small); }

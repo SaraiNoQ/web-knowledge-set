@@ -9,10 +9,11 @@ import { Button, Checkbox, Select, Input, Range } from "./ui/Controls";
 import { ReaderToolSettings } from "../reader-tools/ReaderSidebar";
 import { DEFAULT_READING_MARGIN, normalizeReadingMargin, saveReadingMargin, DEFAULT_READING_TEXT, READING_FONTS, READING_STYLES, normalizeReadingText, saveReadingText, saveRestoreReadingPosition, type ReadingTextSettings } from "../reading-preferences";
 
-export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
+export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, renderMermaid, onRenderMermaidChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
   cloud: boolean; semanticRefresh: number; onClose: () => void;
   readingMargin: number; onReadingMarginChange: (value: number) => void;
   readingText: ReadingTextSettings; onReadingTextChange: (value: ReadingTextSettings) => void;
+  renderMermaid: boolean; onRenderMermaidChange: (value: boolean) => boolean;
   restoreReadingPosition: boolean; onRestoreReadingPositionChange: (value: boolean) => void;
 }) {
   const paperInk = useInterfaceTheme() === "paper-ink";
@@ -60,6 +61,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
           <h2 id="reading-settings-title">阅读外观</h2>
           <div ref={readingSettingsRef} className="reading-setting">
             <InterfaceThemeSelect />
+            <Checkbox label="渲染 Mermaid 图表" checked={renderMermaid} onChange={(event) => setStorageFailed(!onRenderMermaidChange(event.target.checked))} />
             <Checkbox label="打开资料时恢复阅读位置" checked={restoreReadingPosition} onChange={(event) => changeRestorePosition(event.target.checked)} />
             <div className="reading-control"><span>页面风格</span><MarkdownStyleSelect density="regular" value={readingText} onChange={changeText} /><p className="reading-style-description">{READING_STYLES[readingText.style].description}。<br />切换会调整字体和行距，其他设置保留。</p></div>
             <div className="reading-control"><label htmlFor="reading-margin">两侧留白</label><div className="reading-number"><Input type="number" aria-label="两侧留白百分比" min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /><span>%</span></div><Range id="reading-margin"  min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /></div>
@@ -69,7 +71,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
               <article className="reading-text-preview markdown-preview" style={{ paddingInline: `${readingMargin / 2}%` }} aria-label="效果预览"><h2>留一段安静的阅读时间</h2><p>文字的大小、间距与宽度，共同决定阅读的节奏。调整到舒适的状态，让每一行内容都有呼吸的空间。</p><blockquote><p>把值得留下的想法，写成自己的知识。</p></blockquote><p>支持 <strong>重点</strong>、列表、表格与 <code>Markdown</code>。</p></article>
             </div>
             {storageFailed && <p role="status">设置已生效，但未保存。刷新后会恢复默认值。</p>}
-            <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); }}>恢复默认</Button></div>
+            <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); setStorageFailed(!onRenderMermaidChange(false)); }}>恢复默认</Button></div>
           </div>
         </section>
         {paperInk && section === "covers" && <PaperCoverSettings />}

@@ -53,6 +53,8 @@ import type { DocumentPatch, TweetVideoJobState } from "./api";
 import { normalizeTweetUrl } from "../shared/tweet-video";
 import { CachedImage } from "./components/ImageViewer";
 import { WorkspaceSettings } from "./components/WorkspaceSettings";
+import { MermaidDiagram } from "./components/MermaidDiagram";
+import { loadRenderMermaid, saveRenderMermaid } from "./mermaid-preference";
 import { TweetVideoPlayer } from "./components/TweetVideoPlayer";
 import { MarkdownUpload } from "./components/MarkdownUpload";
 import { loadReadingText, loadReadingMargin, loadRestoreReadingPosition, saveReadingText, type ReadingTextSettings } from "./reading-preferences";
@@ -410,7 +412,10 @@ function previewSourcePositions() {
   };
 }
 
+const MermaidEnabled = createContext(false);
+
 const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, assets = EMPTY_DOCUMENT_ASSETS, onNavigateSource }: { markdown: string; sourceUrl: string; assets?: DocumentAsset[]; onNavigateSource?: (offset: number) => void }) {
+  const renderMermaid = useContext(MermaidEnabled);
   const assetsBySource = useMemo(() => {
     const result = new Map<string, DocumentAsset>();
     for (const asset of assets) {
@@ -432,7 +437,14 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
   const components = useMemo<Components>(() => ({
     ...headingComponents,
     input: ({ node: _node, type: _type, ...props }) => <Checkbox {...props} aria-label={props.checked ? "已完成任务" : "未完成任务"} />,
-    pre: ({ node: _node, ...props }) => <pre {...props} tabIndex={0} />,
+    pre: ({ node, ...props }) => {
+      const fallback = <pre {...props} tabIndex={0} />;
+      const child = node?.children.length === 1 ? node.children[0] : undefined;
+      if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
+          !Array.isArray(child.properties.className) || !child.properties.className.includes("language-mermaid")) return fallback;
+      const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
+      return source ? <MermaidDiagram source={source} fallback={fallback} /> : fallback;
+    },
     table: ({ node: _node, ...props }) => <table {...props} tabIndex={0} />,
     a: ({ node, href, children, ...props }) => {
       if (node?.children.some((child) => child.type === "element" && child.tagName === "img")) return <span>{children}</span>;
@@ -442,7 +454,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
       return <a {...props} href={safeHref} target={external ? "_blank" : undefined} rel={external ? "noreferrer noopener" : undefined}>{children}</a>;
     },
     img: PreviewImage,
-  }), [sourceUrl]);
+  }), [sourceUrl, renderMermaid]);
   return <PreviewAssets.Provider value={context}><article className="markdown-preview" onClick={onNavigateSource ? (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = event.target;
@@ -829,6 +841,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const runtimeMode = initialRuntime;
   const [cloudEditing, setCloudEditing] = useState(false);
   const [safetyRecovery, setSafetyRecovery] = useState(false);
+  const [renderMermaid, setRenderMermaid] = useState(loadRenderMermaid);
   const [readingText, setReadingText] = useState(() => loadReadingText(paperInk));
   const previousTheme = useRef(themeId);
   useEffect(() => {
@@ -4096,6 +4109,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (await applyLibraryView(view)) setInkDirectory(true);
   };
   return (
+    <MermaidEnabled.Provider value={renderMermaid}>
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
       {!inkWorkspace && <Navigation onClickCapture={guardNavigation}>
@@ -4229,7 +4243,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {studyOpen ? <div className="study-host"><Suspense fallback={<p role="status">正在打开研究工作台…</p>}><StudyWorkspace currentDocumentId={selectedId ?? undefined} onOpenDocument={(id,anchor)=>void openStudyDocument(id,anchor)} onDirtyChange={setStudyDirty} /></Suspense></div> : diagnosticsOpen ? (
         <Diagnostics onClose={() => { setDiagnosticsOpen(false); setSafetyOpen(true); }} />
       ) : aiSettingsOpen ? (
-        <WorkspaceSettings restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
+        <WorkspaceSettings renderMermaid={renderMermaid} onRenderMermaidChange={(enabled) => { setRenderMermaid(enabled); return saveRenderMermaid(enabled); }} restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
       ) : safetyOpen ? (
         <DataSafety
           cloud={cloudMode}
@@ -4678,5 +4692,6 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       </main>
       </>}
     </div>
+    </MermaidEnabled.Provider>
   );
 }
