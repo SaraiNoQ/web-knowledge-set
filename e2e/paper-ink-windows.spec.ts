@@ -33,6 +33,8 @@ for (const scale of [1, 1.25, 1.5]) test.describe(`Windows Web at ${scale}x`, ()
     await page.locator(".library-directory").getByRole("button", { name: title, exact: true }).click();
     const reader = page.locator(".cloud-reader");
     const text = reader.locator(".markdown-preview p").first();
+    const heading = reader.locator(".ink-article-head");
+    await expect(heading).toHaveCSS("background-color", "rgb(244, 242, 235)");
     await expect(text).toHaveCSS("font-family", /^"Noto Sans SC Variable"/);
     await expect.poll(() => fonts.some(url => url.includes("noto-sans-sc"))).toBe(true);
     const checkFont = (family: string, weight: number) => page.evaluate(async ({ family, weight }) => {
@@ -63,6 +65,7 @@ for (const scale of [1, 1.25, 1.5]) test.describe(`Windows Web at ${scale}x`, ()
     await page.locator(".ink-foot").getByRole("button", { name: "深色外观" }).click();
     await expect(root).toHaveAttribute("data-theme", "dark");
     expect((await scrollbar())[1]).toBe("rgb(98, 115, 109)");
+    await expect(heading).toHaveCSS("background-color", "rgb(30, 40, 39)");
     for (const width of [1280, 1024, 900]) {
       await page.setViewportSize({ width, height: 760 });
       for (const selector of [".ink-topbar", ".ink-library-tabs", ".reader-sidebar-content", ".cloud-reader"]) {

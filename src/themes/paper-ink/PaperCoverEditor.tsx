@@ -61,7 +61,7 @@ export function PaperCoverEditor({ card, busy, upload, uploadError, previous, ne
                 <WorkspaceIcon name="shuffle" size={16} />
               </IconButton>
             )}
-            <span title="PNG、JPEG、WebP 或 GIF，最大 10 MB">{upload}</span>
+            <span title="静态 PNG、JPEG 或 WebP，最大 10 MiB">{upload}</span>
           </div>
         </header>
       )}

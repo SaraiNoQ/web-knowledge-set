@@ -471,7 +471,7 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 1529f88b3675095087120854c6fa2cc1113ab2da2f88c4f6aa4ffe52e98ef81b
-Provided by: escape-string-regexp@5.0.0, is-plain-obj@4.1.0
+Provided by: escape-string-regexp@5.0.0, is-plain-obj@4.1.0, supports-color@10.2.2
 --------------------------------------------------------------------------------
 MIT License
 
@@ -654,6 +654,32 @@ Provided by: json-patch@4.2.0
 MIT License
 
 Copyright (c) 2017 Ivan Dubrov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+SHA-256: 1a4fc948a01bed1f494eeab2c8b1d6f317d40e4dc82655b5753c1a80ab0315cf
+Provided by: @mermaid-js/core@13.0.0, @mermaid-js/diagram-agentflow@13.0.0, @mermaid-js/diagram-architecture@13.0.0, @mermaid-js/diagram-block@13.0.0, @mermaid-js/diagram-c4@13.0.0, @mermaid-js/diagram-class@13.0.0, @mermaid-js/diagram-cynefin@13.0.0, @mermaid-js/diagram-er@13.0.0, @mermaid-js/diagram-eventmodeling@13.0.0, @mermaid-js/diagram-flowchart@13.0.0, @mermaid-js/diagram-gantt@13.0.0, @mermaid-js/diagram-gitgraph@13.0.0, @mermaid-js/diagram-info@13.0.0, @mermaid-js/diagram-ishikawa@13.0.0, @mermaid-js/diagram-journey@13.0.0, @mermaid-js/diagram-json@13.0.0, @mermaid-js/diagram-kanban@13.0.0, @mermaid-js/diagram-mindmap@13.0.0, @mermaid-js/diagram-packet@13.0.0, @mermaid-js/diagram-pie@13.0.0, @mermaid-js/diagram-quadrant@13.0.0, @mermaid-js/diagram-radar@13.0.0, @mermaid-js/diagram-railroad@13.0.0, @mermaid-js/diagram-requirement@13.0.0, @mermaid-js/diagram-sankey@13.0.0, @mermaid-js/diagram-sequence@13.0.0, @mermaid-js/diagram-state@13.0.0, @mermaid-js/diagram-timeline@13.0.0, @mermaid-js/diagram-treemap@13.0.0, @mermaid-js/diagram-treeview@13.0.0, @mermaid-js/diagram-usecase@13.0.0, @mermaid-js/diagram-venn@13.0.0, @mermaid-js/diagram-wardley@13.0.0, @mermaid-js/diagram-xychart@13.0.0, @mermaid-js/diagram-zenuml@13.0.0, @mermaid-js/mermaid-base@13.0.0, @mermaid-js/shared@13.0.0, mermaid@13.0.0
+--------------------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) 2014 - 2026 Knut Sveidqvist
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -1045,7 +1071,7 @@ limitations under the License.
 
 ================================================================================
 SHA-256: 1ddb39b2b497012f9d13586caf7248ee26db26835258fd40291c491ce698c7ea
-Provided by: schemars_derive@0.8.22, schemars@0.8.22, schemars@0.9.0, schemars@1.2.3
+Provided by: schemars@0.8.22, schemars@0.9.0, schemars@1.2.3, schemars_derive@0.8.22
 --------------------------------------------------------------------------------
 MIT License
 
@@ -2226,7 +2252,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: 30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652
-Provided by: adler2@2.0.1, anyhow@1.0.104, atomic-waker@1.1.2, camino@1.2.6, cargo_metadata@0.19.2, cargo-platform@0.1.9, displaydoc@0.2.7, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, fastrand@2.5.0, itoa@1.0.18, once_cell@1.21.4, pin-project-lite@0.2.17, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustix@1.1.5, rustversion@1.0.23, semver@1.0.28, serde_core@1.0.229, serde_derive_internals@0.29.1, serde_derive@1.0.229, serde_json@1.0.154, serde_repr@0.1.21, serde-untagged@0.1.9, serde@1.0.229, servo_arc@0.4.3, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27, zmij@1.0.23
+Provided by: adler2@2.0.1, anyhow@1.0.104, atomic-waker@1.1.2, camino@1.2.6, cargo-platform@0.1.9, cargo_metadata@0.19.2, displaydoc@0.2.7, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, fastrand@2.5.0, itoa@1.0.18, once_cell@1.21.4, pin-project-lite@0.2.17, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustix@1.1.5, rustversion@1.0.23, semver@1.0.28, serde-untagged@0.1.9, serde@1.0.229, serde_core@1.0.229, serde_derive@1.0.229, serde_derive_internals@0.29.1, serde_json@1.0.154, serde_repr@0.1.21, servo_arc@0.4.3, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27, zmij@1.0.23
 --------------------------------------------------------------------------------
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2622,7 +2648,7 @@ third-party/chromium/LICENSE.
 
 ================================================================================
 SHA-256: 3bfacc197ff245b6217891d481f11cf9be791a06baa086ba1f80c80a2273e947
-Provided by: core-foundation-sys@0.8.7, core-foundation@0.10.1, core-foundation@0.9.4, core-graphics-types@0.2.0, core-graphics@0.25.0, string_cache_codegen@0.6.1, string_cache@0.9.0
+Provided by: core-foundation-sys@0.8.7, core-foundation@0.10.1, core-foundation@0.9.4, core-graphics-types@0.2.0, core-graphics@0.25.0, string_cache@0.9.0, string_cache_codegen@0.6.1
 --------------------------------------------------------------------------------
 Copyright (c) 2012-2013 Mozilla Foundation
 
@@ -3030,7 +3056,7 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 4498464c2864825d7bb4c83e2ac4e9dbb533d49964fbf218c24f8d44ee4e87a9
-Provided by: serde_spanned@1.1.2, toml_datetime@1.1.2+spec-1.1.0, toml_parser@1.1.5+spec-1.1.0, toml_writer@1.1.3+spec-1.1.0, toml@1.1.8+spec-1.1.0
+Provided by: serde_spanned@1.1.2, toml@1.1.8+spec-1.1.0, toml_datetime@1.1.2+spec-1.1.0, toml_parser@1.1.5+spec-1.1.0, toml_writer@1.1.3+spec-1.1.0
 --------------------------------------------------------------------------------
 Copyright (c) Individual contributors
 
@@ -7588,7 +7614,7 @@ SOFTWARE.
 
 ================================================================================
 SHA-256: 85ad950cce8752f716dbf49be95b2639172cb49f291336d57f1fdc9989e38179
-Provided by: anyhow@1.0.104, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, itoa@1.0.18, libc@0.2.191, osakit@0.3.1, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustversion@1.0.23, semver@1.0.28, serde_core@1.0.229, serde_derive_internals@0.29.1, serde_derive@1.0.229, serde_json@1.0.154, serde_repr@0.1.21, serde-untagged@0.1.9, serde@1.0.229, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27
+Provided by: anyhow@1.0.104, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, itoa@1.0.18, libc@0.2.191, osakit@0.3.1, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustversion@1.0.23, semver@1.0.28, serde-untagged@0.1.9, serde@1.0.229, serde_core@1.0.229, serde_derive@1.0.229, serde_derive_internals@0.29.1, serde_json@1.0.154, serde_repr@0.1.21, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27
 --------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004
@@ -8208,7 +8234,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 8d1f81ea4e87111d557b185d58d996e7bcb974c19c364197fffd4e814fd9b6fa
-Provided by: lock_api@0.4.14, parking_lot_core@0.9.12, parking_lot@0.12.5, rustc_version@0.4.1
+Provided by: lock_api@0.4.14, parking_lot@0.12.5, parking_lot_core@0.9.12, rustc_version@0.4.1
 --------------------------------------------------------------------------------
 Copyright (c) 2016 The Rust Project Developers
 
@@ -8313,7 +8339,7 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 954f335b8baf5e1a5748b3a1bf6eeb2ec0b28ae19813f02063d64be005765a76
-Provided by: atomic-waker@1.1.2, autocfg@1.5.1, base64@0.21.7, base64@0.22.1, base64@0.23.1, bitflags@1.3.2, bitflags@2.13.2, bs58@0.5.1, camino@1.2.6, cc@1.10.0, cfg-if@1.0.5, core-foundation-sys@0.8.7, core-foundation@0.10.1, core-foundation@0.9.4, core-graphics-types@0.2.0, core-graphics@0.25.0, crossbeam-channel@0.5.17, crossbeam-utils@0.8.23, displaydoc@0.2.7, equivalent@1.0.3, errno@0.3.14, fastrand@2.5.0, filetime@0.2.29, find-msvc-tools@0.1.15, flate2@1.1.10, fnv@1.0.7, form_urlencoded@1.2.2, glob@0.3.4, hashbrown@0.12.3, hashbrown@0.17.1, heck@0.5.0, html5ever@0.39.0, httparse@1.10.1, hyper-rustls@0.27.10, idna_adapter@1.2.2, idna@1.1.0, indexmap@1.9.3, indexmap@2.14.2, keyboard-types@0.8.3, lock_api@0.4.14, log@0.4.34, markup5ever@0.39.0, mime@0.3.17, muda@0.20.0, num-traits@0.2.19, once_cell@1.21.4, parking_lot_core@0.9.12, parking_lot@0.12.5, percent-encoding@2.3.2, png@0.18.1, regex-automata@0.4.18, regex-syntax@0.8.11, regex@1.13.1, rustc_version@0.4.1, rustix@1.1.5, rustls@0.23.46, scopeguard@1.2.0, security-framework-sys@2.17.0, security-framework@3.7.0, serde_with_macros@3.24.0, serde_with@3.24.0, servo_arc@0.4.3, smallvec@1.16.4, socket2@0.6.5, stable_deref_trait@1.2.1, string_cache_codegen@0.6.1, string_cache@0.9.0, system-configuration-sys@0.6.0, system-configuration@0.7.0, tar@0.4.46, tempfile@3.27.0, tendril@0.5.1, tray-icon@0.25.1, url@2.5.8, uuid@1.29.0, version_check@0.9.5, web_atoms@0.2.6, window-vibrancy@0.8.1, wry@0.57.1, xattr@1.6.1
+Provided by: atomic-waker@1.1.2, autocfg@1.5.1, base64@0.21.7, base64@0.22.1, base64@0.23.1, bitflags@1.3.2, bitflags@2.13.2, bs58@0.5.1, camino@1.2.6, cc@1.10.0, cfg-if@1.0.5, core-foundation-sys@0.8.7, core-foundation@0.10.1, core-foundation@0.9.4, core-graphics-types@0.2.0, core-graphics@0.25.0, crossbeam-channel@0.5.17, crossbeam-utils@0.8.23, displaydoc@0.2.7, equivalent@1.0.3, errno@0.3.14, fastrand@2.5.0, filetime@0.2.29, find-msvc-tools@0.1.15, flate2@1.1.10, fnv@1.0.7, form_urlencoded@1.2.2, glob@0.3.4, hashbrown@0.12.3, hashbrown@0.17.1, heck@0.5.0, html5ever@0.39.0, httparse@1.10.1, hyper-rustls@0.27.10, idna@1.1.0, idna_adapter@1.2.2, indexmap@1.9.3, indexmap@2.14.2, keyboard-types@0.8.3, lock_api@0.4.14, log@0.4.34, markup5ever@0.39.0, mime@0.3.17, muda@0.20.0, num-traits@0.2.19, once_cell@1.21.4, parking_lot@0.12.5, parking_lot_core@0.9.12, percent-encoding@2.3.2, png@0.18.1, regex-automata@0.4.18, regex-syntax@0.8.11, regex@1.13.1, rustc_version@0.4.1, rustix@1.1.5, rustls@0.23.46, scopeguard@1.2.0, security-framework-sys@2.17.0, security-framework@3.7.0, serde_with@3.24.0, serde_with_macros@3.24.0, servo_arc@0.4.3, smallvec@1.16.4, socket2@0.6.5, stable_deref_trait@1.2.1, string_cache@0.9.0, string_cache_codegen@0.6.1, system-configuration-sys@0.6.0, system-configuration@0.7.0, tar@0.4.46, tempfile@3.27.0, tendril@0.5.1, tray-icon@0.25.1, url@2.5.8, uuid@1.29.0, version_check@0.9.5, web_atoms@0.2.6, window-vibrancy@0.8.1, wry@0.57.1, xattr@1.6.1
 --------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004
@@ -8601,7 +8627,7 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 9b689eac99cd74074238eacc6355aa7f26971ad99fcef4a2fa0fdb1c80407a3a
-Provided by: serde_spanned@1.1.2, toml_datetime@1.1.2+spec-1.1.0, toml_parser@1.1.5+spec-1.1.0, toml_writer@1.1.3+spec-1.1.0, toml@1.1.8+spec-1.1.0
+Provided by: serde_spanned@1.1.2, toml@1.1.8+spec-1.1.0, toml_datetime@1.1.2+spec-1.1.0, toml_parser@1.1.5+spec-1.1.0, toml_writer@1.1.3+spec-1.1.0
 --------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -11616,7 +11642,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: cc8f3c8ab396de7fa549e3907319281cf13d0a4a456a2b0695c5b61d877dba68
-Provided by: darling_core@0.24.1, darling_macro@0.24.1, darling@0.24.1
+Provided by: darling@0.24.1, darling_core@0.24.1, darling_macro@0.24.1
 --------------------------------------------------------------------------------
 MIT License
 
@@ -11642,7 +11668,7 @@ SOFTWARE.
 
 ================================================================================
 SHA-256: cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
-Provided by: icu_collections@2.4.0, icu_locale_core@2.4.0, icu_normalizer_data@2.4.0, icu_normalizer@2.4.0, icu_properties_data@2.4.0, icu_properties@2.4.0, icu_provider@2.4.0, litemap@0.8.3, potential_utf@0.1.6, tinystr@0.8.5, writeable@0.6.4, yoke-derive@0.8.4, yoke@0.8.4, zerofrom-derive@0.1.8, zerofrom@0.1.8, zerotrie@0.2.5, zerovec-derive@0.11.7, zerovec@0.11.9
+Provided by: icu_collections@2.4.0, icu_locale_core@2.4.0, icu_normalizer@2.4.0, icu_normalizer_data@2.4.0, icu_properties@2.4.0, icu_properties_data@2.4.0, icu_provider@2.4.0, litemap@0.8.3, potential_utf@0.1.6, tinystr@0.8.5, writeable@0.6.4, yoke-derive@0.8.4, yoke@0.8.4, zerofrom-derive@0.1.8, zerofrom@0.1.8, zerotrie@0.2.5, zerovec-derive@0.11.7, zerovec@0.11.9
 --------------------------------------------------------------------------------
 UNICODE LICENSE V3
 
@@ -13687,7 +13713,7 @@ Creator: Person: Daniel Thompson-Yvetot
 
 ================================================================================
 SHA-256: ec5d7c32366268f1c8c110c2db8dc745dadc8f35a99a44c6ec3c7ed31b61413a
-Provided by: phf_codegen@0.13.1, phf_generator@0.13.1, phf_macros@0.13.1, phf_shared@0.13.1, phf@0.13.1
+Provided by: phf@0.13.1, phf_codegen@0.13.1, phf_generator@0.13.1, phf_macros@0.13.1, phf_shared@0.13.1
 --------------------------------------------------------------------------------
 The MIT License (MIT)
 
@@ -14673,7 +14699,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ================================================================================
 SHA-256: fdd1c2117bcf8157d1d013d0953c0a7e6e5fab73df9e36773cd77634428568eb
-Provided by: serde_with_macros@3.24.0, serde_with@3.24.0
+Provided by: serde_with@3.24.0, serde_with_macros@3.24.0
 --------------------------------------------------------------------------------
 Copyright (c) 2015
 

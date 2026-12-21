@@ -118,6 +118,8 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   UNSAFE_BACKUP_ROOT: "备份位置不安全，已停止操作。",
   UNSAFE_BACKUP_RECORD: "备份记录未通过检查，已停止操作。",
 
+  EDITOR_IMAGE_INVALID: "图片未通过服务端安全检查，请换一张图片。",
+  EDITOR_IMAGE_LIMIT: "该文档已达到本地图片存储上限。",
   ASSET_CACHE_FAILED: "图片未存到本机，预览不访问原站。",
   ASSET_INVALID: "本机图片无效，已停止读取。",
   ASSET_MAPPING_CHANGED: "图片记录已变化，请刷新后重试。",

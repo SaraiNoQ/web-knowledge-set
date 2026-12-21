@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type KeyboardEvent } from "react";
-import { HOME_SKINS, HOME_COLORS, HOME_MAX_IMAGE_BYTES, type HomeCard, type HomePage, type HomePresentation } from "../../shared/home";
+import { HOME_SKINS, HOME_COLORS, type HomeCard, type HomePage, type HomePresentation } from "../../shared/home";
+import { prepareEditorImage } from "../editor-image";
 import { api, currentDataEpoch } from "../api";
 import type { HomeShelfCache } from "../home-cache";
 import { interfaceThemes, useInterfaceTheme } from "../themes/registry";
@@ -17,26 +18,13 @@ export interface HomeViewState { folder: string; page: number; scroll: number }
 const presentation = ({ documentId, featured, position, coverHash, color, skin, shortTitle, fit }: HomeCard): HomePresentation => ({ documentId, featured, position, coverHash, color, skin, shortTitle, fit });
 
 async function imageForCover(file: File) {
-  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error("请选择不超过 10 MB 的 PNG、JPEG、WebP 或 GIF 图片。");
-  let bitmap: ImageBitmap;
-  try { bitmap = await createImageBitmap(file); } catch { throw new Error("这张图片无法读取，请换一张图片。"); }
-  try {
-    if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 16_000_000) throw new Error("图片像素过大，请选择不超过 1600 万像素的图片。");
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("浏览器暂时无法处理图片，请重试。");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("图片转换失败，请重试。")), "image/png"));
-    if (blob.size > HOME_MAX_IMAGE_BYTES) throw new Error("转换后的封面超过 2 MB，请使用尺寸更小或内容更简单的图片。");
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(",", 2)[1]!);
-      reader.onerror = () => reject(new Error("图片读取失败，请重试。"));
-      reader.readAsDataURL(blob);
-    });
-  } finally { bitmap.close(); }
+  const blob = await prepareEditorImage(file, AbortSignal.timeout(20_000), "cover");
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1]!);
+    reader.onerror = () => reject(new Error("图片读取失败，请重试。"));
+    reader.readAsDataURL(blob);
+  });
 }
 
 function Pagination({ page, total, busy, onChange }: { page: number; total: number; busy: boolean; onChange: (page: number) => void }) {
@@ -295,7 +283,7 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
   const uploadButton = editingCard && <FileSelectButton
     label={uploading ? "正在上传…" : editingCard.coverHash ? "更换封面" : "上传封面"}
     icon={paperInk && <WorkspaceIcon name="imagePlus" size={16} />}
-    inputLabel="上传文章封面" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy}
+    inputLabel="上传文章封面" accept="image/png,image/jpeg,image/webp" disabled={busy}
     onChange={event => {
       const file = event.currentTarget.files?.[0];
       if (file) void upload(file);

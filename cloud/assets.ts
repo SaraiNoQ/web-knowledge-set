@@ -325,7 +325,8 @@ export async function handleAssetRequest(
   const metadata = wholeRequest ? whole : await images.head(hash);
   if (!metadata) return new Response(null, { status: 404 });
   const headers = new Headers({
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "Cross-Origin-Resource-Policy": "same-origin",
     "Content-Type": metadata.httpMetadata?.contentType ?? "application/octet-stream",
     "Accept-Ranges": "bytes",
     "Content-Length": String(metadata.size),

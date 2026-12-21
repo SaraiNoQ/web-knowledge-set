@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { sanitizeUploadedCover } from "../shared/home.js";
 import { unzipSync, zipSync, strToU8 } from "fflate";
 import { CURRENT_SCHEMA_VERSION, openDatabase, type KnowledgeDatabase } from "../server/db.js";
 import { uploadHomeCover, localHome } from "../server/home.js";
@@ -14,7 +15,7 @@ import { createPortableBundle, stagePortableBundle, promotePortableAssets } from
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==","base64");
 async function configure(db:KnowledgeDatabase) {
   const document=db.createArticle("封面文章");
-  const {hash}=uploadHomeCover(db,{image:png.toString("base64")});
+  const {hash}=await uploadHomeCover(db,{image:png.toString("base64")});
   const presentation={documentId:document.id,featured:true,position:3,coverHash:hash,color:"sage" as const,skin:"binding" as const,shortTitle:"封面",fit:"contain" as const};
   await localHome(db,()=>{}).save({revision:1,changes:[presentation]});
   return {document,hash,presentation};
@@ -37,7 +38,7 @@ test("local backup restores cover-only resources and presentation without changi
     db=openDatabase(data);
     assert.equal(db.sql.prepare("SELECT skin FROM home_presentations WHERE document_id=?").get(document.id)?.skin,"binding");
     assert.equal(db.sql.prepare("SELECT cover_hash FROM home_presentations WHERE document_id=?").get(document.id)?.cover_hash,hash);
-    assert.deepEqual(readFileSync(db.assetFilePath(hash)),png);
+    assert.deepEqual(readFileSync(db.assetFilePath(hash)),Buffer.from(await sanitizeUploadedCover(png)));
     db.cleanupUnreferencedAssets();
     assert.ok(existsSync(db.assetFilePath(hash)));
     rmSync(db.assetFilePath(hash));
@@ -66,7 +67,7 @@ test("portable covers round-trip, copy rebinds IDs, skip preserves settings and 
     await apply("update");assert.equal(target.sql.prepare("SELECT short_title FROM home_presentations WHERE document_id=?").get(id)?.short_title,"封面");
     const copied=await apply("copy");assert.notEqual(copied.items[0]!.documentId,id);
     assert.equal(target.sql.prepare("SELECT COUNT(*) AS n FROM home_presentations").get()?.n,2);
-    target.cleanupUnreferencedAssets();assert.deepEqual(readFileSync(target.assetFilePath(hash)),png);
+    target.cleanupUnreferencedAssets();assert.deepEqual(readFileSync(target.assetFilePath(hash)),Buffer.from(await sanitizeUploadedCover(png)));
     const invalid={...files,[`covers/${hash}.png`]:strToU8("not an image")};
     await assert.rejects(stagePortableBundle(target,zipSync(invalid)),/校验|checksum/);
     assert.equal(target.sql.prepare("SELECT COUNT(*) AS n FROM home_presentations").get()?.n,2);
@@ -100,7 +101,7 @@ test("portable copies preserve the illustrated cover after assigning a new docum
 test("shared cover assets and pending uploads survive document deletion and queued cleanup",async()=>{
   const root=mkdtempSync(join(tmpdir(),"zhiye-home-cleanup-")),db=openDatabase(root);
   try {
-    const {hash}=uploadHomeCover(db,{image:png.toString("base64")});
+    const {hash}=await uploadHomeCover(db,{image:png.toString("base64")});
     assert.equal(hash,createHash("sha256").update(png).digest("hex"));
     db.cleanupUnreferencedAssets();assert.ok(existsSync(db.assetFilePath(hash)));
     db.sql.prepare("INSERT INTO file_deletions(path,created_at,updated_at) VALUES(?,?,?)").run(`assets/${hash}`,new Date().toISOString(),new Date().toISOString());

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import type { ImageCompressionMode } from "../../shared/editor-image";
+import { loadImageCompression, saveImageCompression } from "../image-compression-preferences";
 import { useInterfaceTheme } from "../themes/registry";
 import { PaperCoverSettings } from "../themes/paper-ink/PaperCoverSettings";
 import { InterfaceThemeSelect } from "./ThemeToggle";
@@ -9,10 +11,42 @@ import { Button, Checkbox, Select, Input, Range } from "./ui/Controls";
 import { ReaderToolSettings } from "../reader-tools/ReaderSidebar";
 import { DEFAULT_READING_MARGIN, normalizeReadingMargin, saveReadingMargin, DEFAULT_READING_TEXT, READING_FONTS, READING_STYLES, normalizeReadingText, saveReadingText, saveRestoreReadingPosition, type ReadingTextSettings } from "../reading-preferences";
 
-export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
+const IMAGE_COMPRESSION_OPTIONS = [
+  { value: "quality", label: "质量", description: "优先保留清晰度，适合截图、图表和文字较多的图片。" },
+  { value: "performance", label: "性能", description: "优先减小文件，适合批量插图或网络较慢时使用。" },
+  { value: "auto", label: "自动", description: "小于 512 KB 不额外压缩；512 KB 至 2 MB（含）使用质量模式；大于 2 MB 使用性能模式。" },
+] as const satisfies ReadonlyArray<{ value: ImageCompressionMode; label: string; description: string }>;
+
+function EditorUploadSettings() {
+  const [mode, setMode] = useState(loadImageCompression);
+  const [storageFailed, setStorageFailed] = useState(false);
+  return <section aria-labelledby="editor-upload-settings-title">
+    <h2 id="editor-upload-settings-title">编辑与上传</h2>
+    <div className="reading-setting">
+      <div className="reading-control">
+        <span id="image-compression-label">图片压缩</span>
+        <Select aria-labelledby="image-compression-label" aria-describedby="image-compression-description" value={mode}
+          onChange={(event) => {
+            const next = IMAGE_COMPRESSION_OPTIONS.find(option => option.value === event.target.value)?.value;
+            if (!next) return;
+            const saved = saveImageCompression(next);
+            if (saved) setMode(next);
+            setStorageFailed(!saved);
+          }}>
+          {IMAGE_COMPRESSION_OPTIONS.map(option => <option value={option.value} key={option.value}>{option.label}</option>)}
+        </Select>
+        <p id="image-compression-description">{IMAGE_COMPRESSION_OPTIONS.find(option => option.value === mode)?.description}<br />仅影响在此设备上新插入的文章图片和新上传的封面，不改变已有图片。</p>
+      </div>
+      {storageFailed && <p role="status">未能保存图片压缩设置，仍使用上一次的选项。</p>}
+    </div>
+  </section>;
+}
+
+export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, renderMermaid, onRenderMermaidChange, restoreReadingPosition, onRestoreReadingPositionChange }: {
   cloud: boolean; semanticRefresh: number; onClose: () => void;
   readingMargin: number; onReadingMarginChange: (value: number) => void;
   readingText: ReadingTextSettings; onReadingTextChange: (value: ReadingTextSettings) => void;
+  renderMermaid: boolean; onRenderMermaidChange: (value: boolean) => boolean;
   restoreReadingPosition: boolean; onRestoreReadingPositionChange: (value: boolean) => void;
 }) {
   const paperInk = useInterfaceTheme() === "paper-ink";
@@ -54,12 +88,14 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
         {paperInk && <Button type="button" aria-current={section === "covers" ? "page" : undefined} onClick={() => setSection("covers")}>书封设计</Button>}
         <Button type="button" aria-current={section === "ai" ? "page" : undefined} onClick={() => setSection("ai")}>智能设置</Button>
         <Button type="button" aria-current={section === "tools" ? "page" : undefined} onClick={() => setSection("tools")}>阅读工具</Button>
+        <Button type="button" aria-current={section === "editor-upload" ? "page" : undefined} onClick={() => setSection("editor-upload")}>编辑与上传</Button>
       </nav>
       <div className="settings-content">
         <section hidden={section !== "reading"} aria-labelledby="reading-settings-title">
           <h2 id="reading-settings-title">阅读外观</h2>
           <div ref={readingSettingsRef} className="reading-setting">
             <InterfaceThemeSelect />
+            <Checkbox label="渲染 Mermaid 图表" checked={renderMermaid} onChange={(event) => setStorageFailed(!onRenderMermaidChange(event.target.checked))} />
             <Checkbox label="打开资料时恢复阅读位置" checked={restoreReadingPosition} onChange={(event) => changeRestorePosition(event.target.checked)} />
             <div className="reading-control"><span>页面风格</span><MarkdownStyleSelect density="regular" value={readingText} onChange={changeText} /><p className="reading-style-description">{READING_STYLES[readingText.style].description}。<br />切换会调整字体和行距，其他设置保留。</p></div>
             <div className="reading-control"><label htmlFor="reading-margin">两侧留白</label><div className="reading-number"><Input type="number" aria-label="两侧留白百分比" min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /><span>%</span></div><Range id="reading-margin"  min={0} max={50} step={1} value={readingMargin} onChange={(event) => changeMargin(event.currentTarget.valueAsNumber)} /></div>
@@ -69,10 +105,11 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
               <article className="reading-text-preview markdown-preview" style={{ paddingInline: `${readingMargin / 2}%` }} aria-label="效果预览"><h2>留一段安静的阅读时间</h2><p>文字的大小、间距与宽度，共同决定阅读的节奏。调整到舒适的状态，让每一行内容都有呼吸的空间。</p><blockquote><p>把值得留下的想法，写成自己的知识。</p></blockquote><p>支持 <strong>重点</strong>、列表、表格与 <code>Markdown</code>。</p></article>
             </div>
             {storageFailed && <p role="status">设置已生效，但未保存。刷新后会恢复默认值。</p>}
-            <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); }}>恢复默认</Button></div>
+            <div><Button onClick={() => { changeMargin(DEFAULT_READING_MARGIN); changeText(DEFAULT_READING_TEXT); changeRestorePosition(true); setStorageFailed(!onRenderMermaidChange(false)); }}>恢复默认</Button></div>
           </div>
         </section>
         {paperInk && section === "covers" && <PaperCoverSettings />}
+        {section === "editor-upload" && <EditorUploadSettings />}
         <div hidden={section !== "ai"}><AiSettings embedded cloud={cloud} semanticRefresh={semanticRefresh} onClose={onClose} /></div>
         <div hidden={section !== "tools"}><ReaderToolSettings />{cloud && <TweetVideoSettings />}</div>
       </div>

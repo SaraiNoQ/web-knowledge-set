@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { storeEditorImageFile } from "./assets.js";
 import type { KnowledgeDatabase } from "./db.js";
-import { createHomeRepository, HomeError, validateCover, HOME_MAX_IMAGE_BYTES } from "../shared/home.js";
+import { createHomeRepository, HomeError, sanitizeUploadedCover, HOME_MAX_IMAGE_BYTES } from "../shared/home.js";
 
 export function localHome(database: KnowledgeDatabase, assertCurrent:()=>void) {
   return createHomeRepository({documents:"documents",folders:"folders",
@@ -14,12 +14,12 @@ export function localHome(database: KnowledgeDatabase, assertCurrent:()=>void) {
     }
   });
 }
-export function uploadHomeCover(database:KnowledgeDatabase,body:Record<string,unknown>) {
+export async function uploadHomeCover(database: KnowledgeDatabase, body: Record<string, unknown>, assertCurrent = () => {}) {
   if(Object.keys(body).some(k=>k!=="image") || typeof body.image!=="string" || body.image.length%4!==0 || body.image.length>Math.ceil(HOME_MAX_IMAGE_BYTES/3)*4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.image))throw new HomeError(400,"封面数据无效。");
-  const bytes=Buffer.from(body.image,"base64");validateCover(bytes);
-  const hash=createHash("sha256").update(bytes).digest("hex"),temporary=join(database.assetsDir,`.asset-${randomUUID()}.tmp`);
-  try {writeFileSync(temporary,bytes,{mode:0o600,flag:"wx",flush:true});renameSync(temporary,database.assetFilePath(hash));}
-  finally{rmSync(temporary,{force:true});}
+  const bytes = Buffer.from(await sanitizeUploadedCover(Buffer.from(body.image, "base64")));
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  assertCurrent();
+  storeEditorImageFile(database, hash, bytes);
   database.sql.prepare("INSERT OR IGNORE INTO home_covers(hash,mime,bytes) VALUES(?,'image/png',?)").run(hash,bytes.length);
   return {hash};
 }

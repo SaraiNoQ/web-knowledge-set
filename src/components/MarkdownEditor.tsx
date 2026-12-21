@@ -18,6 +18,9 @@ import { IconButton, Select } from "./ui/Controls";
 import { sourceAnchorRange, type SourceAnchor } from "../../shared/reader-tools";
 import { publishEditorSelection, clearEditorSelection } from "../reader-tools/selection";
 
+import { api } from "../api";
+import { prepareEditorImage } from "../editor-image";
+
 const showFormats = StateEffect.define<boolean>();
 const formatsVisible = StateField.define<boolean>({
   create: () => false,
@@ -64,6 +67,7 @@ const selectionFormats = showTooltip.computeN([formatsVisible, "selection", Edit
 });
 
 interface MarkdownEditorProps {
+  documentId?: string;
   value: string;
   onChange: (value: string) => void;
   readOnly?: boolean;
@@ -107,9 +111,64 @@ const paperTheme = EditorView.theme({
 
 export interface MarkdownEditorHandle { jumpTo: (offset: number) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
 
-export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost }, ref) {
+export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost, documentId }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<{ controller: AbortController; position: number } | null>(null);
+  const [imageStatus, setImageStatus] = useState<{ message: string; error?: boolean }>();
+  const [imageBusy, setImageBusy] = useState(false);
+  const uploadImageRef = useRef<(file: File) => void>(() => undefined);
+
+  useLayoutEffect(() => {
+    uploadImageRef.current = async (file) => {
+      const view = viewRef.current;
+      if (!documentId || readOnly || !view || view.state.readOnly) return;
+      if (uploadRef.current) {
+        setImageStatus({ message: "上一张图片还在处理，本次未粘贴。请稍后重试。" });
+        return;
+      }
+      const controller = new AbortController();
+      const upload = { controller, position: view.state.selection.main.to };
+      uploadRef.current = upload;
+      setImageBusy(true);
+      setImageStatus({ message: "正在检查并上传图片…" });
+      const timeout = setTimeout(() => controller.abort(new Error("图片上传超时，请重试。")), 60_000);
+      try {
+        const clean = await prepareEditorImage(file, controller.signal);
+        const { hash } = await api.uploadDocumentImage(documentId, clean, controller.signal);
+        if (viewRef.current !== view || uploadRef.current !== upload) return;
+        if (view.state.readOnly) throw new Error("编辑器暂时不可用，未插入图片。请重试。");
+        if (!/^[a-f0-9]{64}$/u.test(hash)) throw new Error("无效的图片上传结果。");
+        const position = upload.position;
+        const before = position === 0 || view.state.doc.sliceString(Math.max(0, position - 2), position) === "\n\n" ? "" : "\n\n";
+        const after = position === view.state.doc.length || view.state.doc.sliceString(position, position + 2) === "\n\n" ? "" : "\n\n";
+        const insert = `${before}![图片](zhiye://asset/${hash})${after}`;
+        // Never replace selected text or move a cursor the user moved during upload.
+        const keepCursor = !view.hasFocus || !view.state.selection.main.empty || view.state.selection.main.head !== position;
+        view.dispatch({
+          changes: { from: position, insert },
+          ...(keepCursor ? {} : { selection: { anchor: position + insert.length }, scrollIntoView: true }),
+          userEvent: "input",
+        });
+        setImageStatus({ message: "图片已插入，保存文档后保留。" });
+      } catch (error) {
+        if (viewRef.current === view && uploadRef.current === upload) {
+          setImageStatus({
+            message: controller.signal.aborted ? "图片上传超时，请重试。" :
+              error instanceof Error ? error.message : "图片上传失败。",
+            error: true,
+          });
+        }
+      } finally {
+        clearTimeout(timeout);
+        if (uploadRef.current === upload) {
+          uploadRef.current = null;
+          setImageBusy(false);
+        }
+      }
+    };
+  }, [documentId, readOnly]);
   useImperativeHandle(ref, () => ({ jumpTo(offset) {
     const view = viewRef.current;
     if (!view) return;
@@ -148,6 +207,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           formatsVisible,
           selectionFormats,
           EditorView.domEventHandlers({
+            paste: (event, view) => {
+              if (!documentId || view.state.readOnly) return false;
+              const file = Array.from(event.clipboardData?.items ?? []).find(item => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile()
+                ?? Array.from(event.clipboardData?.files ?? []).find(item => item.type.startsWith("image/"));
+              if (!file) return false;
+              event.preventDefault();
+              uploadImageRef.current(file);
+              return true;
+            },
             focus: (_event, view) => { view.dispatch({ effects: showFormats.of(true) }); },
             blur: (event, view) => {
               if (!(event.relatedTarget instanceof Node) || !view.dom.contains(event.relatedTarget)) view.dispatch({ effects: showFormats.of(false) });
@@ -168,7 +236,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             ...defaultKeymap, ...historyKeymap, indentWithTab,
           ]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged) {
+              const upload = uploadRef.current;
+              if (upload) upload.position = update.changes.mapPos(upload.position, 1);
+              onChangeRef.current(update.state.doc.toString());
+            }
             if (update.docChanged || update.selectionSet) {
               const selection = update.state.selection.main;
               if (selection.empty) clearEditorSelection();
@@ -187,6 +259,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     });
     viewRef.current = view;
     return () => {
+      const upload = uploadRef.current;
+      uploadRef.current = null;
+      upload?.controller.abort();
       view.destroy();
       viewRef.current = null;
     };
@@ -203,6 +278,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view || view.state.doc.toString() === value) return;
+    const upload = uploadRef.current;
+    if (upload) {
+      uploadRef.current = null;
+      upload.controller.abort();
+      setImageBusy(false);
+      setImageStatus({ message: "文档已重新载入，已取消插入图片。请重试。", error: true });
+    }
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: value },
     });
@@ -225,6 +307,20 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         const id = event.target.value;
         runFromMenu(["quote", "bullet", "ordered", "task"].includes(id) ? blockFormat(id as BlockFormat) : insertFormat(id as InsertFormat));
       }}><option value="" disabled>插入</option><option value="quote">引用</option><option value="bullet">项目列表</option><option value="ordered">编号列表</option><option value="task">待办清单</option><option value="codeblock">代码段落</option><option value="table">表格</option><option value="math">公式</option><option value="divider">分隔线</option></Select>
+      {documentId && <>
+        <input type="file" ref={picker} hidden accept="image/png,image/jpeg,image/webp"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) uploadImageRef.current(file);
+          }} />
+        <IconButton label="插入图片" title="插入图片，也可粘贴截图" disabled={readOnly || imageBusy}
+          onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="1" /><path d="m21 16-5-5L5 21" />
+          </svg>
+        </IconButton>
+      </>}
       <div className="markdown-tool-group markdown-history-tools">
         <IconButton label="撤销" title="撤销（⌘ / Ctrl+Z）" disabled={readOnly || !tools.undo} onMouseDown={(event) => event.preventDefault()} onClick={() => run(undo)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12" /></svg></IconButton>
         <IconButton label="重做" title="重做（⌘ / Ctrl+Shift+Z）" disabled={readOnly || !tools.redo} onMouseDown={(event) => event.preventDefault()} onClick={() => run(redo)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12" /></svg></IconButton>
@@ -232,6 +328,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     </div>;
   return <div className="markdown-editor">
     {toolbarHost ? createPortal(toolbar, toolbarHost) : toolbar}
+    <div className="editor-image-status" role="status" aria-atomic="true" data-error={imageStatus?.error || undefined}>{imageStatus?.message}</div>
     <div className="markdown-editor-host" ref={hostRef} />
   </div>;
 });
