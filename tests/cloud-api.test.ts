@@ -1,3 +1,4 @@
+import { editorImageFixture } from "./editor-image-fixture.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -275,6 +276,38 @@ function sqliteEnvironment(db = migratedCloudDatabase(), bucket = memoryBucket()
   };
   return { env, db, bucket, imagesBucket };
 }
+
+test("cloud editor images validate before R2 writes and remain available by content hash", async () => {
+  const { env, db, imagesBucket } = sqliteEnvironment();
+  try {
+    const stamp = "2026-12-20T00:00:00.000Z";
+    db.sqlite.prepare(`INSERT INTO cloud_documents(id,source_url,title,markdown,status,source_note,revision,created_at,updated_at)
+      VALUES ('image-doc','zhiye://article/image-doc','note','','ready','',1,?,?)`).run(stamp, stamp);
+    const epoch = String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value);
+    const send = (body: Uint8Array<ArrayBuffer>, headers = {}, id = "image-doc") =>
+      handleRequest(new Request(`https://app.example.com/api/documents/${id}/assets`, { method: "POST", body,
+        headers: { Origin: "https://app.example.com", "Content-Type": "image/png", "X-Zhiye-Data-Epoch": epoch, ...headers } }), env);
+    const valid = Uint8Array.from(editorImageFixture());
+    assert.equal((await send(valid, { Origin: "https://other.example" })).status, 403);
+    assert.equal((await send(valid, { "X-Zhiye-Data-Epoch": "old" })).status, 409);
+    assert.equal((await send(valid, {}, "missing")).status, 404);
+    assert.equal((await send(Uint8Array.of(0, 1))).status, 422);
+    assert.equal(imagesBucket.objects.size, 0);
+    const result = await send(valid);
+    assert.equal(result.status, 201, await result.clone().text());
+    const { hash } = await result.json() as { hash: string };
+    assert.equal((await send(valid)).status, 201);
+    assert.equal(imagesBucket.objects.size, 1);
+    const image = await handleRequest(new Request(`https://app.example.com/api/assets/${hash}`), env);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get("Content-Type"), "image/png");
+    assert.equal(image.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.match(image.headers.get("Cache-Control") ?? "", /^private/);
+    const bytes = Buffer.from(await image.arrayBuffer());
+    assert.equal(bytes.includes(Buffer.from("Author")), false);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), hash);
+  } finally { db.sqlite.close(); }
+});
 
 test("cloud core serves the existing empty-library startup contract", async () => {
   const health = await handleRequest(new Request("https://app.example.com/health"), environment());

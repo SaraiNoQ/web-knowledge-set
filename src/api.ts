@@ -928,6 +928,12 @@ export const api = {
     });
   },
 
+  uploadDocumentImage(id: string, image: Blob, signal: AbortSignal) {
+    return request<{ hash: string }>(`/api/documents/${encodeURIComponent(id)}/assets`, {
+      method: "POST", headers: { "Content-Type": "image/png" }, body: image, signal,
+    });
+  },
+
   listDocumentAssets(id: string, signal?: AbortSignal) {
     return request<DocumentAsset[]>(`/api/documents/${encodeURIComponent(id)}/assets`, { signal });
   },

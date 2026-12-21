@@ -24,7 +24,11 @@
 }
 
 :root[data-interface-theme="paper-ink"] .ink-workbench {
-  & .ink-article-head { position:relative; isolation:isolate; padding:clamp(30px,4.8vw,66px) var(--ink-inset) 0; }
+  & .ink-article-head {
+    position:relative; isolation:isolate; padding:clamp(30px,4.8vw,66px) var(--ink-inset) 0;
+    /* Blend the engraving against the same paper as the reader, not a transparent group. */
+    background:var(--paper);
+  }
   & .ink-engraving {
     position:absolute; z-index:-1; pointer-events:none; inset:0 0 0 7%; overflow:hidden;
     opacity:.7; mix-blend-mode:multiply;

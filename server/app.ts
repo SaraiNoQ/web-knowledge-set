@@ -34,7 +34,9 @@ import type {
 } from "../shared/types.js";
 import { TRANSLATION_LANGUAGES } from "../shared/types.js";
 import { PAPER_MAX_PAGES, PAPER_PAGE_IMAGE_MAX_BYTES, PAPER_PAGE_IMAGE_TYPE, paperUploadFileName } from "../shared/paper.js";
-import { cacheDocumentAssets, type AssetFetchFunction } from "./assets.js";
+import { EDITOR_IMAGE_MAX_BYTES, EDITOR_IMAGE_MIME } from "../shared/editor-image.js";
+import { sanitizeEditorPng } from "../shared/editor-image-png.js";
+import { cacheDocumentAssets, storeEditorImageFile, type AssetFetchFunction } from "./assets.js";
 import { createAuth } from "./auth.js";
 import { pluginWorkerDocument } from "../shared/plugin-worker.js";
 import { parseSelectionTranslation, ReaderInputError } from "../shared/reader-tools.js";
@@ -1384,6 +1386,9 @@ export function createApp(options: AppOptions) {
       if (!sameOrigin(request)) throw new HttpError(403, "ORIGIN_REJECTED", "Cross-origin mutations are not allowed");
       const contentType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
       if (contentType !== PAPER_PAGE_IMAGE_TYPE) throw new HttpError(415, "PAPER_PAGE_IMAGE_INVALID", "Content-Type must be image/jpeg");
+    } else if (request.method === "POST" && /^\/api\/documents\/[^/]+\/assets$/u.test(pathname)) {
+      if (!sameOrigin(request)) throw new HttpError(403, "ORIGIN_REJECTED", "Cross-origin mutations are not allowed");
+      if (request.headers["content-type"] !== EDITOR_IMAGE_MIME) throw new HttpError(415, "EDITOR_IMAGE_INVALID", "Expected a PNG image");
     } else guardMutation(request);
     const enteringEpoch = request.headers[DATA_EPOCH_HEADER.toLowerCase()];
     assertDataEpoch(enteringEpoch);
@@ -2812,7 +2817,7 @@ export function createApp(options: AppOptions) {
           else if (pathname === "/api/home" && request.method === "PUT") sendJson(response,200,await localHome(database,()=>assertDataEpoch(enteringEpoch)).save(await mutationBody(request)));
           else if (pathname === "/api/home/covers" && request.method === "POST") {
             const body = await mutationBody(request); assertDataEpoch(enteringEpoch);
-            sendJson(response,200,uploadHomeCover(database,body));
+            sendJson(response,200,await uploadHomeCover(database,body,()=>{assertDataEpoch(enteringEpoch);requireDatabase();}));
           } else if (request.method === "GET" && /^\/api\/home\/covers\/[a-f0-9]{64}$/.test(pathname)) {
             const bytes=localHomeCover(database,pathname.split("/").at(-1)!);
             response.writeHead(200,{"Content-Type":"image/png","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"});response.end(bytes);
@@ -2940,6 +2945,38 @@ export function createApp(options: AppOptions) {
       }
 
       const documentAssetsMatch = pathname.match(/^\/api\/documents\/([^/]+)\/assets$/u);
+      if (documentAssetsMatch && request.method === "POST") {
+        const id = decodeId(documentAssetsMatch[1]);
+        const editable = () => {
+          assertDataEpoch(enteringDataEpoch);
+          const database = requireDatabase();
+          const document = database.getDocument(id);
+          if (!document || document.deletedAt || document.status !== "ready" || document.kind === "paper") {
+            throw new HttpError(404, "DOCUMENT_NOT_FOUND", "Editable document not found");
+          }
+          return database;
+        };
+        const database = editable();
+        let bytes: Buffer;
+        const input = await readBinary(request, EDITOR_IMAGE_MAX_BYTES).catch((error) => {
+          if (error instanceof HttpError && error.code === "EMPTY_ZIP") throw new HttpError(422, "EDITOR_IMAGE_INVALID", "Image is empty");
+          throw error;
+        });
+        try { bytes = Buffer.from(await sanitizeEditorPng(input)); }
+        catch { throw new HttpError(422, "EDITOR_IMAGE_INVALID", "Image is invalid or exceeds size limits"); }
+        const hash = createHash("sha256").update(bytes).digest("hex");
+        editable();
+        const budget = database.editorImageBudget(id, hash);
+        if (!budget.duplicate && (budget.count >= 64 || budget.bytes + bytes.length > 64 * 1024 * 1024)) {
+          throw new HttpError(413, "EDITOR_IMAGE_LIMIT", "Document image budget exceeded");
+        }
+        storeEditorImageFile(database, hash, bytes);
+        if (!database.attachEditorImage(id, hash, bytes.length)) {
+          throw new HttpError(404, "DOCUMENT_NOT_FOUND", "Editable document not found");
+        }
+        sendJson(response, 201, { hash });
+        return;
+      }
       if (documentAssetsMatch && request.method === "GET") {
         const assets = requireDatabase().listDocumentAssets(decodeId(documentAssetsMatch[1]));
         if (!assets) throw new HttpError(404, "NOT_FOUND", "Document not found");

@@ -127,7 +127,7 @@ test("handleAssetRequest serves a cached asset with immutable caching and a cont
   const ok = await handleAssetRequest(images as never, new URL(`https://app.example.com/api/assets/${hash}`));
   assert.ok(ok);
   assert.equal(ok.status, 200);
-  assert.equal(ok.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(ok.headers.get("Cache-Control"), "private, max-age=31536000, immutable");
   assert.equal(ok.headers.get("Content-Type"), "image/png");
   assert.ok(ok.headers.get("ETag"));
   assert.equal((await ok.arrayBuffer()).byteLength, png().byteLength);

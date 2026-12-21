@@ -1,3 +1,4 @@
+import { uploadEditorImage } from "./editor-image";
 import { handleHome } from "./home";
 import {
   CloudHttpError,
@@ -257,6 +258,23 @@ async function api(request: Request, env: CloudEnv, url: URL) {
     return json(request.method === "PATCH" ? await updateFolder(db, id, body) : await deleteFolder(db, id, body), 200, epoch);
   }
   const documentPath = url.pathname.match(/^\/api\/documents\/([^/]+)(?:\/(draft|assets|duplicate|captures))?$/u);
+  if (documentPath?.[2] === "assets" && request.method === "POST") {
+    let id: string;
+    try { id = decodeURIComponent(documentPath[1]); }
+    catch { throw new CloudHttpError(400, "INVALID_PATH", "Invalid document identifier"); }
+    const assertWritable = async () => {
+      if (request.headers.get(DATA_EPOCH_HEADER) !== epoch || await dataEpoch(env) !== epoch) {
+        throw new CloudHttpError(409, "STALE_DATA_EPOCH", "Cloud data changed; reload before writing");
+      }
+      const target = await env.DB.prepare(
+        "SELECT 1 FROM cloud_documents WHERE id = ? AND deleted_at IS NULL AND status = 'ready' AND kind <> 'paper'",
+      ).bind(id).first();
+      if (!target) {
+        throw new CloudHttpError(404, "DOCUMENT_NOT_FOUND", "Editable document not found");
+      }
+    };
+    return json(await uploadEditorImage(request, env.IMAGES, assertWritable), 201, epoch);
+  }
   if (documentPath && request.method === "PATCH" && !documentPath[2]) {
     if (request.headers.get(DATA_EPOCH_HEADER) !== epoch) {
       return json({ error: { code: "STALE_DATA_EPOCH", message: "Cloud data changed; reload before writing" } }, 409, epoch);

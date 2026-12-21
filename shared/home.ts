@@ -1,3 +1,4 @@
+import { sanitizeEditorPng } from "./editor-image-png.js";
 export const HOME_SCHEMA = `
 CREATE TABLE home_settings (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE home_covers (hash TEXT PRIMARY KEY CHECK(length(hash)=64), mime TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>0));
@@ -134,6 +135,18 @@ export function validateCover(bytes: Uint8Array) {
   }
   if (!ended || offset !== bytes.length) invalid();
 }
+/** For new uploads only; keep historical backup validation compatible. */
+export async function sanitizeUploadedCover(input: Uint8Array) {
+  validateCover(input);
+  try {
+    const output = await sanitizeEditorPng(input);
+    if (output.length > HOME_MAX_IMAGE_BYTES) throw new Error("Cover size");
+    return output;
+  } catch {
+    throw new HomeError(400, "封面文件未通过安全检查，请重新选择图片。");
+  }
+}
+
 export interface HomeAdapter {
   documents: "documents"|"cloud_documents";
   folders: "folders"|"cloud_folders";

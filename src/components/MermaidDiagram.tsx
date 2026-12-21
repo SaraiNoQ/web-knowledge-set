@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+const MAX_SOURCE = 10_000;
+const MAX_SVG = 1_000_000;
+let serial = 0;
+let renderer: Promise<typeof import("mermaid").default> | undefined;
+
+function loadRenderer() {
+  return renderer ??= import("mermaid").then(({ default: mermaid }) => {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "neutral",
+      deterministic: true,
+      linkSchemes: [],
+      limits: { maxSourceLength: MAX_SOURCE, maxEdges: 150, maxNodes: 120, maxDepth: 12, maxOutputLength: MAX_SVG, maxLayoutWork: 150_000 },
+    });
+    return mermaid;
+  }).catch(error => {
+    renderer = undefined;
+    throw error;
+  });
+}
+
+export function MermaidDiagram({ source, fallback }: { source: string; fallback: ReactNode }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [result, setResult] = useState<{ source: string; image?: string }>();
+  const allowed = source.length <= MAX_SOURCE && !/^\s*---\s*$/mu.test(source.trimStart().split("\n")[0] ?? "") &&
+    !/%%\s*\{/u.test(source);
+
+  useEffect(() => {
+    if (near || !allowed) return;
+    if (!host.current || typeof IntersectionObserver !== "function") { setNear(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setNear(true);
+      }
+    }, { rootMargin: "160px" });
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, [near, allowed]);
+
+  useEffect(() => {
+    if (!near || !allowed) return;
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      void loadRenderer().then(async mermaid => {
+        if (cancelled) return;
+        const { svg } = await mermaid.render(`zhiye-diagram-${++serial}`, source);
+        if (svg.length > MAX_SVG) throw new Error("Diagram output limit");
+        if (!cancelled) {
+          // SVG is an inert image, not a DOM fragment. Don't insert raw SVG,
+          // call bindFunctions, loosen CSP, or allow source-level config.
+          setResult({ source, image: "data:image/svg+xml," + encodeURIComponent(svg) });
+        }
+      }).catch(() => { if (!cancelled) setResult({ source }); });
+    }, 220);
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [source, allowed, near]);
+
+  if (allowed && result?.source === source && result.image) {
+    return <div ref={host} className="mermaid-diagram"><img src={result.image} alt="Mermaid 图表" onError={() => setResult({ source })} /></div>;
+  }
+  const failed = !allowed || (result?.source === source && !result.image);
+  return <div ref={host} className="mermaid-source">
+    {failed && <p role="status">{allowed ? "Mermaid 图表无法渲染，已保留源码。" : "Mermaid 图表过长或含有配置指令，已保留源码。"}</p>}
+    {fallback}
+  </div>;
+}

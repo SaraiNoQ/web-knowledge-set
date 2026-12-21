@@ -35,6 +35,43 @@ This inventory is generated from the locked production dependency metadata. Bund
 | @lezer/lr | 1.4.11 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/lr |
 | @lezer/markdown | 1.8.1 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@lezer/markdown |
 | @marijn/find-cluster-break | 1.0.4 | MIT | Marijn Haverbeke | https://code.haverbeke.berlin/marijn/find-cluster-break |
+| @mermaid-js/core | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-agentflow | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-architecture | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-block | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-c4 | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-class | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-cynefin | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-er | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-eventmodeling | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-flowchart | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-gantt | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-gitgraph | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-info | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-ishikawa | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-journey | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-json | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-kanban | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-mindmap | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-packet | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-pie | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-quadrant | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-radar | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-railroad | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-requirement | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-sankey | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-sequence | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-state | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-timeline | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-treemap | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-treeview | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-usecase | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-venn | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-wardley | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-xychart | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/diagram-zenuml | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/mermaid-base | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
+| @mermaid-js/shared | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
 | @mixmark-io/domino | 2.2.0 | BSD-2-Clause | Felix Gnass | https://github.com/mixmark-io/domino#readme |
 | @napi-rs/canvas-android-arm64 | 1.0.13 | MIT | — | https://www.npmjs.com/package/@napi-rs/canvas-android-arm64 |
 | @napi-rs/canvas-darwin-arm64 | 1.0.13 | MIT | — | https://www.npmjs.com/package/@napi-rs/canvas-darwin-arm64 |
@@ -172,6 +209,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | mdast-util-to-hast | 13.2.1 | MIT | Titus Wormer | https://github.com/syntax-tree/mdast-util-to-hast#readme |
 | mdast-util-to-markdown | 2.2.0 | MIT | Titus Wormer | https://github.com/syntax-tree/mdast-util-to-markdown#readme |
 | mdast-util-to-string | 4.0.0 | MIT | Titus Wormer | https://github.com/syntax-tree/mdast-util-to-string#readme |
+| mermaid | 13.0.0 | MIT | — | https://github.com/mermaid-js/mermaid#readme |
 | micromark-core-commonmark | 2.0.4 | MIT | Titus Wormer | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-extension-gfm-autolink-literal | 2.1.0 | MIT | Titus Wormer | https://github.com/micromark/micromark-extension-gfm-autolink-literal#readme |
 | micromark-extension-gfm-footnote | 2.1.0 | MIT | Titus Wormer | https://github.com/micromark/micromark-extension-gfm-footnote#readme |
@@ -234,6 +272,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | style-mod | 4.1.4 | MIT | Marijn Haverbeke | https://code.haverbeke.berlin/marijn/style-mod |
 | style-to-js | 1.1.21 | MIT | Mark | https://github.com/remarkablemark/style-to-js#readme |
 | style-to-object | 1.0.14 | MIT | Mark | https://github.com/remarkablemark/style-to-object#readme |
+| supports-color | 10.2.2 | MIT | Sindre Sorhus | https://github.com/chalk/supports-color#readme |
 | temml | 0.13.5 | MIT | — | https://temml.org |
 | three | 0.186.1 | MIT | mrdoob | https://threejs.org/ |
 | tinycolor2 | 1.6.0 | MIT | Brian Grinstead | https://github.com/bgrins/TinyColor#readme |
