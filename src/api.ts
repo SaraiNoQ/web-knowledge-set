@@ -807,10 +807,10 @@ export const api = {
     });
   },
 
-  createArticle(title = "未命名文章") {
+  createArticle(title = "未命名文章", folderId?: string) {
     return request<CreateDocumentResponse>("/api/documents", {
       method: "POST",
-      body: JSON.stringify({ title }),
+      body: JSON.stringify(folderId === undefined ? { title } : { title, folderId }),
     });
   },
 

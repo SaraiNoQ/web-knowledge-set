@@ -3145,3 +3145,26 @@ test("cloud v9 home backup restores cover-only assets and old backups clear pres
     assert.equal(db.sqlite.prepare("SELECT revision FROM home_settings WHERE id=1").get()?.revision,3);
   } finally { db.sqlite.close(); }
 });
+
+test("cloud article is created directly in an existing folder or not created at all", async () => {
+  const { env, db } = sqliteEnvironment();
+  try {
+    const epoch = String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value);
+    const post = (path: string, body: unknown) => handleRequest(new Request(`https://app.example.com/api/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Zhiye-Data-Epoch": epoch },
+      body: JSON.stringify(body),
+    }), env);
+    const folderResponse = await post("folders", { name: "标定" });
+    assert.equal(folderResponse.status, 201);
+    const { id } = await folderResponse.json() as { id: string };
+    assert.equal((await post("documents", { title: "未创建", folderId: "missing" })).status, 404);
+    assert.equal((await post("documents", { title: "非法分组", folderId: [] })).status, 400);
+    const response = await post("documents", { title: "标定记录", folderId: id });
+    assert.equal(response.status, 201);
+    const { document } = await response.json() as { document: { folderId: string } };
+    assert.equal(document.folderId, id);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM cloud_documents").get()?.n, 1);
+    assert.equal(db.sqlite.prepare("SELECT folder_id FROM cloud_documents").get()?.folder_id, id);
+  } finally { db.sqlite.close(); }
+});

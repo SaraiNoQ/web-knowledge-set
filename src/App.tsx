@@ -889,6 +889,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const organizationConflictRef = useRef<OrganizationConflict | null>(null);
   const discardConfirmationRef = useRef(false);
   const createArticleBusyRef = useRef(false);
+  const folderArticleToEditRef = useRef<string | null>(null);
   const selectionContextRef = useRef<string | null>(null);
   const selectedDocumentRevisionsRef = useRef(new Map<string, number>());
   const listContextRef = useRef("");
@@ -1767,7 +1768,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setAssetError("");
       return;
     }
-    setCloudEditing(false);
+    setCloudEditing(folderArticleToEditRef.current === selectedId && (cloudMode || desktopRuntime || paperInk));
+    folderArticleToEditRef.current = null;
     setEditorComposing(false);
     const controller = new AbortController();
     installCurrentDocument(null);
@@ -2246,7 +2248,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     await captureUrl(importUrl);
   };
 
-  const createArticle = async (title?: string, markdown?: string): Promise<boolean> => {
+  const createArticle = async (title?: string, markdown?: string, folder?: Pick<KnowledgeFolder, "id" | "name">): Promise<boolean> => {
     if (importing || createArticleBusyRef.current || closeAttemptRef.current || lifecycleAction || restoringRevision !== null) return false;
     createArticleBusyRef.current = true;
     try {
@@ -2262,11 +2264,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           const item = result.items[0];
           if (item?.status !== "created" || !item.documentId) throw new Error(item?.error || "创建文章失败，请重试。");
           document = await api.getDocument(item.documentId);
-        } else document = (await api.createArticle(title?.trim() || undefined)).document;
+        } else document = (await api.createArticle(title?.trim() || undefined, folder?.id)).document;
         setHomeRefresh((value) => value + 1);
+        if (folder && canApplyNavigation(guard)) folderArticleToEditRef.current = document.id;
         if (!await revealDocument(document, guard)) return false;
         setMode("edit");
-        toast.success("已在未分组新建文章。");
+        if (folder && inkWorkspace) { setInkDirectory(false); setGraphMode(false); }
+        toast.success(folder ? `已在“${folder.name}”新建文章。` : "已在未分组新建文章。");
         return true;
       } catch (error) {
         if (canApplyNavigation(guard)) toast.error((error as Error).message);
@@ -3905,7 +3909,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setGraphMode(false);
     setTitleEdit({ id: target.id, revision: target.revision, title: target.title });
   });
-  const directoryCreateArticle = useStableCallback(() => createArticle().then(() => undefined));
+  const directoryCreateArticle = useStableCallback((folder?: KnowledgeFolder) => createArticle(undefined, undefined, folder).then(() => undefined));
   const directoryCreatePaper = useStableCallback(() => { setPaperImportOpen(true); setPaperImportError(""); });
   const directoryKeyDown = useStableCallback(handleListKeyDown);
   const directorySelect = useStableCallback((document: DocumentSummary, checked: boolean) => {

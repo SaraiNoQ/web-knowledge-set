@@ -11,6 +11,7 @@ import {
   createPairingCode,
   deleteFolder,
   epochGuardedDatabase,
+  folderIdValue,
   getDocument,
   jsonObject,
   listDocuments as listCloudDocuments,
@@ -332,10 +333,10 @@ async function api(request: Request, env: CloudEnv, url: URL) {
     }
     const body = await jsonObject(request, 8_192);
     if (Object.hasOwn(body, "title")) {
-      if (Object.keys(body).length !== 1 || typeof body.title !== "string" || !body.title.trim() || body.title.length > 1000) {
+      if (Object.keys(body).some(key => key !== "title" && key !== "folderId") || typeof body.title !== "string" || !body.title.trim() || body.title.length > 1000) {
         throw new CloudHttpError(400, "INVALID_TITLE", "title must be a non-empty string under 1000 characters");
       }
-      const document = await createArticle(epochGuardedDatabase(env.DB, epoch), body.title.trim());
+      const document = await createArticle(epochGuardedDatabase(env.DB, epoch), body.title.trim(), Object.hasOwn(body, "folderId") ? folderIdValue(body.folderId) : null);
       return json({ document, created: true, duplicateKind: null }, 201, epoch);
     }
     return json(await createCapture(body, { ...env, DB: epochGuardedDatabase(env.DB, epoch) }, epoch), 201, epoch);

@@ -670,14 +670,16 @@ export async function getDocument(db: D1Database, id: string) {
   return row ? { ...documentSummary(row), publishedAt: row.publishedAt, markdown: row.markdown, captureMode: null, sourceNote: row.sourceNote } : null;
 }
 
-export async function createArticle(db: D1Database, title: string) {
+export async function createArticle(db: D1Database, title: string, folderId: string | null = null) {
   const id = crypto.randomUUID();
   const timestamp = new Date().toISOString();
-  await db.prepare(`INSERT INTO cloud_documents(
-    id, source_url, title, markdown, status, source_note, revision, created_at, updated_at
-  ) VALUES (?, ?, ?, '', 'ready', '织页新建文章', 1, ?, ?)`).bind(
-    id, `zhiye://article/${id}`, title, timestamp, timestamp,
+  const result = await db.prepare(`INSERT INTO cloud_documents(
+    id, source_url, title, markdown, status, source_note, revision, created_at, updated_at, folder_id
+  ) SELECT ?, ?, ?, '', 'ready', '织页新建文章', 1, ?, ?, ?
+    WHERE ? IS NULL OR EXISTS (SELECT 1 FROM cloud_folders WHERE id = ?)`).bind(
+    id, `zhiye://article/${id}`, title, timestamp, timestamp, folderId, folderId, folderId,
   ).run();
+  if (changes(result) !== 1) throw new CloudHttpError(404, "FOLDER_NOT_FOUND", "目标文件夹不存在，未创建文章。");
   return await getDocument(db, id);
 }
 

@@ -3035,15 +3035,18 @@ export class KnowledgeDatabase {
     });
   }
 
-  createArticle(title: string) {
+  createArticle(title: string): KnowledgeDocument;
+  createArticle(title: string, folderId: string | null): KnowledgeDocument | null;
+  createArticle(title: string, folderId: string | null = null) {
     return transaction(this.sql, () => {
+      if (folderId !== null && !this.getFolder(folderId)) return null;
       const id = randomUUID();
       const timestamp = now();
       this.sql.prepare(
         `INSERT INTO documents(
-           id, source_url, title, markdown, status, title_edited, markdown_edited, source_note, created_at, updated_at
-         ) VALUES (?, ?, ?, '', 'ready', 1, 1, '织页新建文章', ?, ?)`,
-      ).run(id, `zhiye://article/${id}`, title, timestamp, timestamp);
+           id, source_url, title, markdown, status, title_edited, markdown_edited, source_note, created_at, updated_at, folder_id
+         ) VALUES (?, ?, ?, '', 'ready', 1, 1, '织页新建文章', ?, ?, ?)`,
+      ).run(id, `zhiye://article/${id}`, title, timestamp, timestamp, folderId);
       const document = this.getDocument(id)!;
       this.recordRevision(document);
       return document;

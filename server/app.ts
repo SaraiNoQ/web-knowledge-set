@@ -2582,10 +2582,12 @@ export function createApp(options: AppOptions) {
       if (pathname === "/api/documents" && request.method === "POST") {
         const body = await mutationBody(request);
         if (Object.hasOwn(body, "title")) {
-          if (Object.keys(body).length !== 1 || typeof body.title !== "string" || !body.title.trim() || body.title.length > 1000) {
+          if (Object.keys(body).some(key => key !== "title" && key !== "folderId") || typeof body.title !== "string" || !body.title.trim() || body.title.length > 1000) {
             throw new HttpError(400, "INVALID_TITLE", "title must be a non-empty string under 1000 characters");
           }
-          const document = requireDatabase().createArticle(body.title.trim());
+          const folderId = Object.hasOwn(body, "folderId") ? folderIdValue(body.folderId, true) : null;
+          const document = requireDatabase().createArticle(body.title.trim(), folderId);
+          if (!document) throw new HttpError(404, "FOLDER_NOT_FOUND", "目标文件夹不存在，未创建文章。");
           sendJson(response, 201, { document, created: true, duplicateKind: null });
           return;
         }
