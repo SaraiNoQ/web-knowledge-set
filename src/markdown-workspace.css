@@ -97,3 +97,24 @@
 .markdown-preview .mermaid-diagram { margin-block: 1.5em; }
 .markdown-preview .mermaid-diagram img { display: block; max-width: 100%; height: auto; margin-inline: auto; background: #faf9f4; border-radius: 4px; }
 .markdown-preview .mermaid-source > p[role="status"] { margin-block: .5em; color: var(--ink-soft); font-size: var(--font-small); }
+
+/* Shared editor and rendered-Markdown palette. Use an explicit dark foreground
+   so the highlighter remains readable on both light and dark paper. */
+.editor-highlight, .editor-highlight-swatch { background-color: var(--editor-highlight-color); color: #252218; }
+.editor-highlight--yellow { --editor-highlight-color: #fff18a; }
+.editor-highlight--orange { --editor-highlight-color: #ffd29b; }
+.editor-highlight--green { --editor-highlight-color: #c7eeb0; }
+.editor-highlight--blue { --editor-highlight-color: #bfe4fa; }
+.editor-highlight--pink { --editor-highlight-color: #fbcde3; }
+.editor-highlight a, .editor-highlight code { color: inherit; }
+.editor-highlight-swatch { display: inline-block; width: 12px; height: 12px; margin-inline-end: 6px; border: 1px solid #252218; border-radius: 2px; }
+
+/* Oversized equations scroll within the reader, not the whole page. */
+.markdown-preview .latex-block {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  padding-block: .25em;
+}
+.markdown-preview .latex-formula math {
+  font-size: 1em;
+}

@@ -1,3 +1,4 @@
+import type { HistoryPage } from "../shared/document-history";
 import type { HomePage, HomePresentation } from "../shared/home";
 import { CLOUD_BACKUP_ZIP_MIME, CLOUD_REFERENCE_BACKUP_EXTENSION, CLOUD_REFERENCE_BACKUP_MIME } from "../shared/cloud-backup-format";
 import type { TweetVideoSettings as TweetVideoSettingsState, TweetVideoState as TweetVideoJobState } from "../shared/tweet-video";
@@ -181,6 +182,7 @@ export async function request<T>(path: string, init: RequestInit = {}, replaceDa
 }
 
 export interface DocumentPatch {
+  recordHistory?: boolean;
   title?: string;
   markdown?: string;
   tags?: string[];
@@ -807,10 +809,10 @@ export const api = {
     });
   },
 
-  createArticle(title = "未命名文章") {
+  createArticle(title = "未命名文章", folderId?: string) {
     return request<CreateDocumentResponse>("/api/documents", {
       method: "POST",
-      body: JSON.stringify({ title }),
+      body: JSON.stringify(folderId === undefined ? { title } : { title, folderId }),
     });
   },
 
@@ -1060,8 +1062,12 @@ export const api = {
     });
   },
 
-  listDocumentRevisions(id: string) {
-    return request<DocumentRevision[]>(`/api/documents/${encodeURIComponent(id)}/revisions`);
+  listDocumentHistory(id: string, before: number | null, signal?: AbortSignal) {
+    return request<HistoryPage>(`/api/documents/${encodeURIComponent(id)}/revisions?view=history${before === null ? "" : `&before=${before}`}`, { signal });
+  },
+
+  getDocumentRevision(id: string, revision: number, signal?: AbortSignal) {
+    return request<DocumentRevision>(`/api/documents/${encodeURIComponent(id)}/revisions/${revision}`, { signal });
   },
 
   restoreDocumentRevision(id: string, revision: number, currentRevision: number) {

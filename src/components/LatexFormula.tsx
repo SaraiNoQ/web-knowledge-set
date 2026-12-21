@@ -1,0 +1,45 @@
+import { memo, useEffect, useState } from "react";
+import type { LatexEngine } from "../math-preference";
+
+const loadRenderer = {
+  katex: () => import("./latex-katex"),
+  mathjax: () => import("./latex-mathjax"),
+};
+
+type RenderedFormula = {
+  source: string;
+  display: boolean;
+  engine: LatexEngine;
+  markup: string | null;
+};
+
+const MAX_SOURCE_LENGTH = 8192;
+const MAX_MARKUP_LENGTH = 256_000;
+
+export const LatexFormula = memo(function LatexFormula({ source, literal, display, engine, offset }: {
+  source: string; literal: string; display: boolean; engine: LatexEngine | null; offset?: number;
+}) {
+  const [result, setResult] = useState<RenderedFormula | null>(null);
+  const withinLimit = Boolean(source.trim()) && source.length <= MAX_SOURCE_LENGTH;
+  useEffect(() => {
+    if (!engine || !withinLimit) return;
+    let active = true;
+    loadRenderer[engine]().then(({ renderLatex }) => {
+      if (!active) return;
+      const markup = renderLatex(source, display);
+      setResult({ source, display, engine, markup: markup.length <= MAX_MARKUP_LENGTH ? markup : null });
+    }).catch(() => {
+      if (active) setResult({ source, display, engine, markup: null });
+    });
+    return () => { active = false; };
+  }, [source, display, engine, withinLimit]);
+
+  const rendered = result?.source === source && result.display === display && result.engine === engine ? result : null;
+  const Formula = display ? "div" : "span";
+  if (rendered?.markup) return <Formula className={display ? "latex-formula latex-block" : "latex-formula"}
+    tabIndex={display ? 0 : undefined} data-latex-engine={engine ?? undefined} data-source-offset={offset}
+    dangerouslySetInnerHTML={{ __html: rendered.markup }} />;
+
+  if (display) return <pre className="latex-source" data-source-offset={offset} tabIndex={0}><code>{literal}</code></pre>;
+  return <code className="latex-source" data-source-offset={offset}>{literal}</code>;
+});

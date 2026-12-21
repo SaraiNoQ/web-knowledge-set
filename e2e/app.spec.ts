@@ -1044,6 +1044,7 @@ test("deletes a complete backup after confirmation", async ({ page }) => {
 });
 
 test("imports, restores history, trashes, restores, searches, exports, and blocks raw scripts", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("zhiye:reader-sidebar:v1", JSON.stringify({ recordHistory: true })));
   test.setTimeout(60_000);
   const remoteImageRequests: string[] = [];
   await page.route("https://assets.example.test/**", async (route) => {
@@ -1364,7 +1365,9 @@ test("imports, restores history, trashes, restores, searches, exports, and block
   await editor.fill("# 第二版\n\n这段文字会被历史恢复替换。");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(currentStoredMarkdown).toContain("这段文字会被历史恢复替换。");
-  await page.getByRole("button", { name: "历史版本" }).click();
+  const sidebar = page.getByRole("complementary", { name: "右侧功能区" });
+  if (!await sidebar.isVisible()) await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
+  await sidebar.getByRole("button", { name: "历史", exact: true }).click();
   await expect(page.getByRole("heading", { name: "历史版本" })).toBeVisible();
   const firstRevision = page.getByRole("listitem").filter({ hasText: "第一版正文" });
   await expect(firstRevision).toBeVisible();
@@ -1394,7 +1397,9 @@ test("imports, restores history, trashes, restores, searches, exports, and block
     await revisionRestoreGate;
     await route.continue();
   });
+  await firstRevision.getByRole("button", { name: "查看内容" }).click();
   await firstRevision.getByRole("button", { name: "恢复版本" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "恢复", exact: true }).click();
   await expect.poll(() => revisionRestoreStarted).toBe(true);
   await expect(page.getByLabel("网页链接")).toBeDisabled();
   releaseRevisionRestore();

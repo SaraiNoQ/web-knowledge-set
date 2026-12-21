@@ -13,6 +13,7 @@ import { ReaderRecommendations, ConnectionEvidenceEditor } from "./ReaderRecomme
 import { studyApi } from "../study/api";
 import { WorkspaceIcon } from "../components/ui/WorkspaceIcon";
 import { PluginSettings } from "./PluginSettings";
+import { sidebarLabel, sidebarTabIds, type SidebarPreferences } from "./sidebar-preferences";
 
 export function ReaderToolSettings() {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
@@ -181,29 +182,30 @@ function NoteAction({ ink, label, icon, disabled, onClick }: {
     : <Button disabled={disabled} onClick={onClick}>{label}</Button>;
 }
 
-export function ReaderSidebar({ outline, outlineOnly, onClose, dockRef }: { outline: ReactNode; outlineOnly?: boolean; onClose: () => void; dockRef?: (node: HTMLDivElement | null) => void }) {
+export function ReaderSidebar({ outline, outlineOnly, onClose, dockRef, preferences, history }: {
+  outline: ReactNode; outlineOnly?: boolean; onClose: () => void; dockRef?: (node: HTMLDivElement | null) => void;
+  preferences: SidebarPreferences; history?: ReactNode;
+}) {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
-  const [selectedTab, setTab] = useState("outline");
-  const tab = outlineOnly ? "outline" : selectedTab;
-  const tool = state.tools[tab];
+  const [selectedTab, setTab] = useState<string | null>(null);
   const ink = Boolean(dockRef);
-  const section = (id: string, label: string) => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>;
+  const visible = sidebarTabIds(preferences, Object.keys(state.tools), ink, Boolean(history));
+  const tab = outlineOnly ? "outline" : selectedTab && visible.includes(selectedTab) ? selectedTab : visible[0];
+  const tool = tab ? state.tools[tab] : undefined;
   return <aside id="document-tools" className="document-tools reader-sidebar" aria-label="右侧功能区">
     <header>
       {outlineOnly ? <h2>大纲</h2> : <nav className="reader-sidebar-tabs" aria-label="阅读功能">
-        {section("outline", "大纲")}
-        {section("notes", ink ? "摘录" : "管理")}
-        {ink && section("links", "关联")}
-        {Object.entries(state.tools).map(([id, entry]) => section(id, entry.module.manifest.name))}
+        {visible.map(id => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{state.tools[id]?.module.manifest.name ?? sidebarLabel(id, ink) ?? id}</Button>)}
       </nav>}
       {(!ink || outlineOnly) && <IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton>}
     </header>
     <div className="reader-sidebar-content" key={tab}>
-      {tab === "outline" ? <>{outline}{ink && state.context &&
+      {tab === "outline" ? <>{outline}{ink && state.context && visible.includes("links") &&
         <ReaderRecommendations key={state.context.id} documentId={state.context.id} revision={state.context.revision} compact onShowAll={() => setTab("links")} />}</>
         : tab === "notes" || tab === "links" ? <ReadingDataPanel key={state.context?.id ?? "empty"} view={ink ? tab : "all"} />
-        : tool ? <ReaderToolBoundary key={tab} onClose={() => setTab("outline")}><tool.module.Panel api={tool.api} selection={state.selection} active={!state.overlay} /></ReaderToolBoundary>
-        : <ReaderToolSettings />}
+        : tab === "history" ? history
+        : tool ? <ReaderToolBoundary key={tab} onClose={() => setTab(null)}><tool.module.Panel api={tool.api} selection={state.selection} active={!state.overlay} /></ReaderToolBoundary>
+        : <p>没有可显示的功能，可在设置中调整右侧边栏。</p>}
     </div>
     {dockRef && <div className="ink-dock" ref={dockRef} />}
   </aside>;

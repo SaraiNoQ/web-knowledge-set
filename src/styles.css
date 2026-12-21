@@ -2231,6 +2231,8 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
 .folder-node { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; min-height: 35px; border: 1px solid transparent; }
 .folder-node:has(button:focus-visible), .folder-node:hover { background: rgba(235,229,215,.52); border-color: var(--line); }
 .folder-node > button:first-child { display: grid; grid-template-columns: 12px 18px minmax(0,1fr) auto; align-items: center; gap: 5px; min-height: 34px; padding: 0 7px; color: var(--ink-soft); text-align: left; background: transparent; border: 0; }
+.folder-node > button:first-child:has(.directory-pin-icon) { grid-template-columns: 12px 18px minmax(0,1fr) auto auto; }
+.directory-pin-icon { display: inline-flex; color: var(--ink-soft); }
 .folder-node strong { overflow: hidden; font: 600 var(--font-ui)/1.2 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
 .folder-node b { color: var(--ink-faint); font-weight: 400; }
 .folder-node em { color: var(--ink-faint); font: normal var(--font-caption)/1 var(--font-mono); }

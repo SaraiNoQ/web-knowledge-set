@@ -16,6 +16,15 @@ export interface MoveDocumentTarget {
   revision: number;
 }
 
+const PINNED_FOLDERS_KEY = "zhiye:directory-pinned-folders:v1";
+
+function loadPinnedFolders(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PINNED_FOLDERS_KEY) ?? "[]");
+    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200))] : [];
+  } catch { return []; }
+}
+
 const DRAG_TYPE = "application/x-zhiye-document";
 const STATUS: Record<DocumentSummary["status"], string> = {
   queued: "等待收取", fetching: "正在读取", extracting: "正在整理", ready: "可以阅读", failed: "收取失败",
@@ -167,8 +176,11 @@ function mergeDocuments(previous: DocumentSummary[], incoming: DocumentSummary[]
   return [...items.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }
 
-function FolderActions({ folder, onRename, onDelete }: {
+function FolderActions({ folder, pinned, onTogglePin, onCreateArticle, onRename, onDelete }: {
   folder: KnowledgeFolder;
+  pinned: boolean;
+  onTogglePin: (id: string) => void;
+  onCreateArticle: (folder: KnowledgeFolder) => Promise<void>;
   onRename: (folder: KnowledgeFolder) => Promise<void>;
   onDelete: (folder: KnowledgeFolder) => Promise<void>;
 }) {
@@ -195,7 +207,12 @@ function FolderActions({ folder, onRename, onDelete }: {
         window.removeEventListener("scroll", close, true);
         if (event.currentTarget.contains(document.activeElement)) trigger.current?.focus();
       }
-    }}><Button onClick={() => { close(); void onRename(folder); }}>修改名称</Button><Button className="danger" onClick={() => { close(); void onDelete(folder); }}>删除分组</Button></div>
+    }}>
+      <Button onClick={() => { close(); void onRename(folder); }}>修改名称</Button>
+      <Button onClick={() => { close(); void onCreateArticle(folder); }}>新建文章</Button>
+      <Button onClick={() => { close(); onTogglePin(folder.id); }}>{pinned ? "取消置顶" : "置顶显示"}</Button>
+      <Button className="danger" onClick={() => { close(); void onDelete(folder); }}>删除分组</Button>
+    </div>
   </>;
 }
 
@@ -230,7 +247,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   onMove: (document: MoveDocumentTarget, folderId: string | null) => Promise<void>;
   onTrash: (document: DocumentSummary) => Promise<void>;
   onRename: (document: DocumentSummary) => Promise<void>;
-  onCreateArticle: () => Promise<void>;
+  onCreateArticle: (folder?: KnowledgeFolder) => Promise<void>;
   onCreatePaper: () => void;
   selectedId?: string | null;
   selectedIds?: ReadonlySet<string>;
@@ -242,6 +259,14 @@ export const LibraryDirectory = memo(function LibraryDirectory({
 }) {
   const dialogs = useDialogs();
   const toast = useToast();
+  const [pinnedFolders, setPinnedFolders] = useState(loadPinnedFolders);
+  const pinnedSet = useMemo(() => new Set(pinnedFolders), [pinnedFolders]);
+  const persistPins = (next: string[]) => {
+    setPinnedFolders(next);
+    try { localStorage.setItem(PINNED_FOLDERS_KEY, JSON.stringify(next)); }
+    catch { toast.error("置顶已生效，但刷新后可能不会保留。"); }
+  };
+  const togglePin = (id: string) => persistPins(pinnedSet.has(id) ? pinnedFolders.filter(key => key !== id) : [...pinnedFolders, id]);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [branches, setBranches] = useState<Record<string, Branch>>({});
   const controllers = useRef(new Map<string, AbortController>());
@@ -437,6 +462,9 @@ export const LibraryDirectory = memo(function LibraryDirectory({
     if (!await dialogs.confirm(`删除“${folder.name}”？其中 ${folder.documentCount} 张织片会保留并移到“未分组”。`, { title: "删除分组", confirmLabel: "删除分组", tone: "danger" })) return;
     try {
       await api.deleteFolder(folder.id);
+      const savedPins = loadPinnedFolders();
+      if (savedPins.includes(folder.id)) persistPins(savedPins.filter(key => key !== folder.id));
+      else setPinnedFolders(current => current.filter(key => key !== folder.id));
       cancelBranch(folder.id);
       setBranches((values) => { const next = { ...values }; delete next[folder.id]; return next; });
       setExpanded((current) => current.filter((key) => key !== folder.id));
@@ -466,9 +494,9 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   />;
   const root = branches.unfiled;
   const entries = useMemo(() => [
-    ...(root?.context === filterKey ? root.items : []).map((document) => ({ document, folder: null, updatedAt: document.updatedAt, id: `document:${document.id}` })),
-    ...folders.map((folder) => ({ folder, document: null, updatedAt: folder.updatedAt, id: `folder:${folder.id}` })),
-  ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)), [root?.items, root?.context, filterKey, folders]);
+    ...(root?.context === filterKey ? root.items : []).map((document) => ({ document, folder: null, pinned: false, updatedAt: document.updatedAt, id: `document:${document.id}` })),
+    ...folders.map((folder) => ({ folder, document: null, pinned: pinnedSet.has(folder.id), updatedAt: folder.updatedAt, id: `folder:${folder.id}` })),
+  ].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)), [root?.items, root?.context, filterKey, folders, pinnedSet]);
   return <section className="library-directory" aria-labelledby="folder-directory-title">
     <header className="panel-heading"><div className="library-title-group"><h2 id="folder-directory-title">{heading}</h2><span className="total-count">{total}<small>篇</small></span></div><IconButton ref={createButton} label="新建" aria-haspopup="dialog" aria-controls={createMenuId} popoverTarget={createMenuId} onClick={prepareCreateMenu}><WorkspaceIcon name="plus" size={18} /></IconButton><div ref={createMenu} id={createMenuId} popover="auto" className="directory-action-menu" role="dialog" aria-label="新建" onToggle={(event) => { const open = event.currentTarget.matches(":popover-open"); if (open) { positionCreateMenu(); event.currentTarget.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true }); window.addEventListener("scroll", closeCreateMenu, true); } else { window.removeEventListener("resize", closeCreateMenu); window.removeEventListener("scroll", closeCreateMenu, true); if (event.currentTarget.contains(globalThis.document.activeElement)) createButton.current?.focus(); } }}><Button type="button" onClick={() => { createMenu.current?.hidePopover(); void createFolder(); }}>新建分组</Button><Button type="button" onClick={() => { createMenu.current?.hidePopover(); void onCreateArticle(); }}>新建文章</Button><Button type="button" onClick={() => { createMenu.current?.hidePopover(); onCreatePaper(); }}>导入论文</Button></div></header>
     <div ref={listRef} className="folder-tree" onKeyDown={onListKeyDown}>
@@ -481,8 +509,8 @@ export const LibraryDirectory = memo(function LibraryDirectory({
         const branch = branches[key];
         return <section key={entry.id} className={`folder-branch ${open ? "is-open" : ""}`} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={(event) => { event.stopPropagation(); void drop(event, key); }}>
           <div className="folder-node">
-            <Button type="button" aria-expanded={open} onClick={() => toggle(key)}><span className={open ? "folder-chevron is-open" : "folder-chevron"}><WorkspaceIcon name="chevron" size={12} /></span><WorkspaceIcon name="folder" size={18} /><strong>{folder.name}</strong><em>{branch?.total ?? (hasFilters ? "—" : folder.documentCount)}</em></Button>
-            <FolderActions folder={folder} onRename={renameFolder} onDelete={deleteFolder} />
+            <Button type="button" aria-expanded={open} onClick={() => toggle(key)}><span className={open ? "folder-chevron is-open" : "folder-chevron"}><WorkspaceIcon name="chevron" size={12} /></span><WorkspaceIcon name="folder" size={18} /><strong>{folder.name}</strong>{entry.pinned && <span className="directory-pin-icon"><svg aria-hidden="true" height="13" width="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6Zm4 11v7" /></svg><span className="sr-only">已置顶</span></span>}<em>{branch?.total ?? (hasFilters ? "—" : folder.documentCount)}</em></Button>
+            <FolderActions folder={folder} pinned={entry.pinned} onTogglePin={togglePin} onCreateArticle={onCreateArticle} onRename={renameFolder} onDelete={deleteFolder} />
           </div>
           {open && <div className="folder-contents">
             {branch?.context === filterKey && branch.items.map((document) => documentRow(document, branch))}
