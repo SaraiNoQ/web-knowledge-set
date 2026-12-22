@@ -714,7 +714,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   useEffect(() => { if (initialCloseNotice) toast.error(initialCloseNotice); }, [initialCloseNotice, toast]);
   const [items, setItems] = useState<DocumentSummary[]>([]);
   const themeId = useInterfaceTheme();
-  const { Navigation, Topbar, Brand, Wordmark, workspace, workspaceClass, sectionClass } = interfaceThemes[themeId];
+  const { Navigation, Topbar, Brand, workspace, workspaceClass, sectionClass } = interfaceThemes[themeId];
   const paperInk = themeId === "paper-ink";
   const [inkTools, setInkTools] = useState<boolean | null>(null);
   const [inkDirectory, setInkDirectory] = useState(false);
@@ -4002,7 +4002,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const trashPreview = cloudMode && currentDoc?.id === selectedId && Boolean(currentDoc?.deletedAt);
   useReaderContext(currentDoc && !trashPreview && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
     id: currentDoc.id, title: currentDoc.title, revision: currentDoc.revision, kind: currentDoc.kind, folderId: currentDoc.folderId,
-    blockedReason: derivedBlockedReason,
+    blockedReason: derivedBlockedReason, hideSelectionActions: currentDoc.kind === "article" && mode !== "preview",
   } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
     return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal brand-seal--mark"><BrandMark size={48} /></span><p>正在打开知识库…</p></main>;
@@ -4113,7 +4113,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
       {!inkWorkspace && <Navigation onClickCapture={guardNavigation}>
-        <Button type="button" className="rail-brand" aria-label="返回首页" disabled={closing} onClick={() => void returnToLibrary()}>{Wordmark ? <Wordmark /> : <BrandMark size={32} />}</Button>
+        <Button type="button" className="rail-brand" aria-label="返回首页" disabled={closing} onClick={() => void returnToLibrary()}><BrandMark size={26} /></Button>
         <IconButton label="资料库" title={directoryVisible ? "收起资料目录" : "展开资料目录"} ref={libraryRailRef} aria-expanded={directoryVisible} aria-controls={workspaceVisible ? "library-panel" : undefined} aria-pressed={workspaceVisible && !libraryCollapsed && !sidebarSearch && !graphMode && libraryView === "all"} disabled={closing} onClick={() => void toggleDirectory()}><WorkspaceIcon name="document" /></IconButton>
         <IconButton label="快捷查找" aria-haspopup="dialog" aria-expanded={quickActionsOpen} disabled={closing} onClick={openQuickActions}><WorkspaceIcon name="quickSearch" /></IconButton>
         <IconButton label="知识地图" aria-pressed={workspaceVisible && graphMode} disabled={closing} onClick={() => { setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); void openKnowledgeMap(); }}><WorkspaceIcon name="map" /></IconButton>

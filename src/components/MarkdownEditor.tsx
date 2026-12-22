@@ -1,6 +1,6 @@
 import { applyHighlight, editorHighlights } from "../editor-highlight";
-import { HIGHLIGHT_COLORS, isHighlightColor } from "../markdown-highlight";
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { HIGHLIGHT_COLORS, type HighlightColor } from "../markdown-highlight";
+import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
@@ -18,7 +18,6 @@ import {
 import { INLINE_FORMATS, inlineFormat, inlineFormatActive, blockFormat, insertFormat, type BlockFormat, type InsertFormat } from "../markdown-commands";
 import { IconButton, Select } from "./ui/Controls";
 import { sourceAnchorRange, type SourceAnchor } from "../../shared/reader-tools";
-import { publishEditorSelection, clearEditorSelection } from "../reader-tools/selection";
 
 import { api } from "../api";
 import { prepareEditorImage } from "../editor-image";
@@ -63,10 +62,82 @@ const selectionFormats = showTooltip.computeN([formatsVisible, "selection", Edit
         button.addEventListener("click", () => inlineFormat(item.id)(view));
         dom.append(button);
       }
+      const marker = document.createElement("button");
+      marker.type = "button";
+      marker.className = "ui-button ui-button--ghost ui-button--compact ui-icon-button markdown-marker-shortcut";
+      marker.setAttribute("aria-label", "添加高亮");
+      marker.title = "添加高亮（⌘ / Ctrl+Shift+H）";
+      marker.textContent = "▰";
+      marker.addEventListener("mousedown", (event) => event.preventDefault());
+      marker.addEventListener("click", () => applyHighlight("yellow")(view));
+      dom.append(marker);
       return { dom };
     },
   } satisfies Tooltip];
 });
+
+function HighlightPalette({ disabled, onChoose }: { disabled: boolean; onChoose: (color: HighlightColor | "clear") => void }) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = (restore = true) => { setOpen(false); if (restore) trigger.current?.focus(); };
+  useLayoutEffect(() => {
+    if (!open || disabled) return;
+    const popup = panel.current;
+    const button = trigger.current;
+    if (!popup || !button) return;
+    const position = () => {
+      const rect = button.getBoundingClientRect(), margin = 12, gap = 8;
+      const { offsetWidth: width, offsetHeight: height } = popup;
+      const above = rect.bottom + gap + height > window.innerHeight - margin && rect.top > window.innerHeight - rect.bottom;
+      popup.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin))}px`;
+      popup.style.top = `${Math.max(margin, Math.min(above ? rect.top - height - gap : rect.bottom + gap, window.innerHeight - height - margin))}px`;
+    };
+    position();
+    popup.querySelector("button")?.focus();
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !popup.contains(event.target) && !button.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open, disabled]);
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  return <>
+    <button type="button" ref={trigger} className="ui-button ui-button--ghost ui-button--compact markdown-tool-dropdown"
+      aria-label="文字背景色" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
+      onClick={() => open ? close() : setOpen(true)}>
+      <span className="markdown-marker-dot" aria-hidden="true" />高亮<span aria-hidden="true">⌄</span>
+    </button>
+    {open && !disabled && createPortal(<div id={id} ref={panel} className="markdown-highlight-palette" role="dialog" aria-label="文字背景色"
+      onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current) setOpen(false); }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); return; }
+        const directions: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
+        const direction = directions[event.key];
+        if (!direction) return;
+        const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        event.preventDefault();
+        buttons[(index + direction + buttons.length) % buttons.length]?.focus();
+      }}>
+      <div className="markdown-palette-heading">文字背景</div>
+      <div className="markdown-palette-grid">
+        {(Object.entries(HIGHLIGHT_COLORS) as [HighlightColor, string][]).map(([color, label]) =>
+          <button key={color} type="button" className={`markdown-palette-color editor-highlight--${color}`} aria-label={label} title={label}
+            onClick={() => { close(false); onChoose(color); }}><span aria-hidden="true">Aa</span></button>)}
+      </div>
+      <button type="button" className="ui-button ui-button--ghost ui-button--compact markdown-palette-clear"
+        onClick={() => { close(false); onChoose("clear"); }}>清除高亮</button>
+    </div>, document.body)}
+  </>;
+}
 
 interface MarkdownEditorProps {
   documentId?: string;
@@ -236,6 +307,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             spellcheck: "true",
           }),
           keymap.of([
+            { key: "Mod-Shift-h", run: applyHighlight("yellow") },
             ...INLINE_FORMATS.map((item) => ({ key: item.key, run: inlineFormat(item.id) })),
             { key: "Escape", run: (view) => { if (!view.state.field(formatsVisible) || view.state.selection.main.empty) return false; view.dispatch({ effects: showFormats.of(false) }); return true; } },
             ...defaultKeymap, ...historyKeymap, indentWithTab,
@@ -247,12 +319,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
               onChangeRef.current(update.state.doc.toString());
             }
             if (update.docChanged || update.selectionSet) {
-              const selection = update.state.selection.main;
-              if (selection.empty) clearEditorSelection();
-              if (!selection.empty) update.view.requestMeasure({
-                read: (view) => view.coordsAtPos(view.state.selection.main.to),
-                write: (bounds, view) => { const selected = view.state.selection.main; if (!selected.empty && bounds) publishEditorSelection(view.state.doc.toString(), selected.from, selected.to, { left: bounds.left, top: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }); },
-              });
               const active = INLINE_FORMATS.filter((item) => inlineFormatActive(update.state, item.id)).map((item) => item.id);
               const canUndo = undoDepth(update.state) > 0, canRedo = redoDepth(update.state) > 0;
               setTools((previous) => previous.undo === canUndo && previous.redo === canRedo && previous.active.join() === active.join() ? previous : { active, undo: canUndo, redo: canRedo });
@@ -302,23 +368,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     requestAnimationFrame(() => viewRef.current?.focus());
   };
   const toolbar = <div className="markdown-format-toolbar" role="toolbar" aria-label="Markdown 格式工具">
-      <Select density="compact" aria-label="段落格式" value="" disabled={readOnly} onChange={(event) => runFromMenu(blockFormat(event.target.value as BlockFormat))}>
+      <div className="markdown-tool-group markdown-style-tools"><Select density="compact" aria-label="段落格式" value="" disabled={readOnly} onChange={(event) => runFromMenu(blockFormat(event.target.value as BlockFormat))}>
         <option value="" disabled>段落</option><option value="paragraph">正文</option><option value="h1">一级标题</option><option value="h2">二级标题</option><option value="h3">三级标题</option>
-      </Select>
+      </Select></div>
       <div className="markdown-tool-group">
         {INLINE_FORMATS.map((item) => <IconButton key={item.id} label={item.label} title={`${item.label}（${item.key.replace("Mod-", "⌘ / Ctrl+")}）`} aria-pressed={tools.active.includes(item.id)} disabled={readOnly} onMouseDown={(event) => event.preventDefault()} onClick={() => run(inlineFormat(item.id))}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg></IconButton>)}
-      </div>
-      <Select density="compact" aria-label="文字背景色" value="" disabled={readOnly} renderOption={(value, label) => <>
-        {isHighlightColor(value) && <span aria-hidden="true" className={`editor-highlight-swatch editor-highlight--${value}`} />}
-        {label}
-      </>} onChange={(event) => {
-        const color = event.target.value;
-        if (isHighlightColor(color) || color === "clear") runFromMenu(applyHighlight(color));
-      }}>
-        <option value="" disabled>高亮</option>
-        {Object.entries(HIGHLIGHT_COLORS).map(([color, label]) => <option value={color} key={color}>{label}</option>)}
-        <option value="clear">清除高亮</option>
-      </Select>
+      <HighlightPalette disabled={readOnly} onChoose={(color) => runFromMenu(applyHighlight(color))} /></div>
+      <div className="markdown-tool-group">
       <Select density="compact" aria-label="插入 Markdown" value="" disabled={readOnly} onChange={(event) => {
         const id = event.target.value;
         runFromMenu(["quote", "bullet", "ordered", "task"].includes(id) ? blockFormat(id as BlockFormat) : insertFormat(id as InsertFormat));
@@ -336,7 +392,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="1" /><path d="m21 16-5-5L5 21" />
           </svg>
         </IconButton>
-      </>}
+      </>}</div>
       <div className="markdown-tool-group markdown-history-tools">
         <IconButton label="撤销" title="撤销（⌘ / Ctrl+Z）" disabled={readOnly || !tools.undo} onMouseDown={(event) => event.preventDefault()} onClick={() => run(undo)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12" /></svg></IconButton>
         <IconButton label="重做" title="重做（⌘ / Ctrl+Shift+Z）" disabled={readOnly || !tools.redo} onMouseDown={(event) => event.preventDefault()} onClick={() => run(redo)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12" /></svg></IconButton>

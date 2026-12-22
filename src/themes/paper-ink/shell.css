@@ -24,14 +24,14 @@
   & .workspace.library-collapsed .library-panel { display:none; }
   & .library-panel { height:100%; margin:0; background:var(--paper); }
   & .ink-brand, & .ink-foot { display:flex; align-items:center; gap:4px; padding:0 16px; flex:none; }
-  & .ink-brand { min-height:78px; justify-content:space-between; }
+  & .ink-brand { min-height:54px; justify-content:space-between; }
   & .ink-brand > button:first-child { gap:7px; white-space:nowrap; }
   @media (min-width:821px) and (max-width:1350px) {
     & .ink-brand > button:first-child { padding-inline:4px; }
     & .ink-foot .ink-nav-item { white-space:nowrap; padding-inline:4px; gap:6px; }
   }
   @media (min-width:821px) and (max-width:1000px) { & .ink-brand small { display:none; } }
-  & .ink-brand strong {font-size:21px; font-weight:600;}
+  & .ink-brand strong {font-size:18px; font-weight:600;}
   & .ink-brand small {font-size:14px; font-weight:400; color:var(--ink-soft);}
   & .ink-library-nav { flex:none; padding-inline:17px; }
   & fieldset.ink-library-tabs { gap:2px; padding:3px; border:1px solid var(--line); border-radius:6px; }

@@ -13,20 +13,22 @@ test("editor colors, recolors and clears selected text without changing neighbor
   await editor.fill("电源输入(24V50A)");
   await editor.press("ControlOrMeta+Home");
   for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowRight");
-  const select = page.getByRole("combobox", { name: "文字背景色", exact: true });
+  const select = page.getByRole("button", { name: "文字背景色", exact: true });
   const choose = async (name: string) => {
     await select.click();
-    await page.getByRole("option", { name, exact: true }).click();
+    await page.getByRole("dialog", { name: "文字背景色" }).getByRole("button", { name, exact: true }).click();
     await expect(editor).toBeFocused();
   };
   const preview = page.locator(".markdown-preview");
-  await choose("浅黄色");
+  await expect(page.getByRole("toolbar", { name: "选区操作" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "添加高亮", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "添加高亮", exact: true }).click();
   await expect(editor.locator(".editor-highlight--yellow")).toHaveText("电源输入");
   await expect(preview.locator("mark")).toHaveText("电源输入");
   await expect(preview.locator("mark")).toHaveCSS("background-color", "rgb(255, 241, 138)");
   await expect(preview).toHaveText("电源输入(24V50A)");
-  await choose("橙色");
-  await expect(preview.locator("mark.editor-highlight--orange")).toHaveText("电源输入");
+  await choose("浅紫");
+  await expect(preview.locator("mark.editor-highlight--lavender")).toHaveText("电源输入");
   await choose("清除高亮");
   await expect(editor).toHaveText("电源输入(24V50A)");
   await expect(preview.locator("mark")).toHaveCount(0);
