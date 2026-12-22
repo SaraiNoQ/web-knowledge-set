@@ -21,6 +21,12 @@ for (const narrow of [false, true]) test(`reader tools ${narrow ? "mobile" : "de
   const directory = page.getByRole("complementary", { name: "知识列表", exact: true });
   await expect(directory).toBeVisible();
   await directory.getByRole("button", { name: title, exact: true }).click();
+  const readMode = page.getByRole("button", { name: "预览", exact: true });
+  if (!narrow) {
+    await readMode.click();
+    await expect(page.getByLabel("Markdown 编辑器")).toHaveCount(0);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  } else if (await readMode.isVisible()) await readMode.click();
   const body = page.locator(".reader-main .markdown-preview p").filter({ hasText: "before selected words after" });
   await expect(body).toBeVisible();
   await body.evaluate((element) => { const node = element.firstChild!; const range = document.createRange(); range.setStart(node, 7); range.setEnd(node, 21); const selection = getSelection()!; selection.removeAllRanges(); selection.addRange(range); element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
@@ -45,12 +51,12 @@ for (const narrow of [false, true]) test(`reader tools ${narrow ? "mobile" : "de
   await expect.poll(async () => (await (await request.get(`/api/reader-tools/documents/${first.document.id}/data`)).json()).annotations.length).toBe(1);
   await page.keyboard.press("Escape"); await expect(floating).toBeHidden();
   if (!narrow) {
+    await page.getByRole("button", { name: "边写边看", exact: true }).click();
     const editor = page.getByLabel("Markdown 编辑器");
     await editor.press("ControlOrMeta+a");
-    // The preview ribbon can still be visible while CodeMirror measures the new selection.
     await expect(page.getByRole("toolbar", { name: "选中文字格式" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(markdown);
-    await expect(ribbon).toBeVisible();
+    await expect(ribbon).toBeHidden();
     await page.keyboard.press("Alt+t");
     await expect(floating.getByLabel("待翻译选区")).toHaveText(markdown);
     await page.keyboard.press("Escape");
@@ -96,11 +102,12 @@ for (const source of ["preview", "editor"] as const) test(`reader selection surv
   const markdown = quote + "\n\n" + Array.from({ length: 100 }, (_, index) => `Later paragraph ${index}. Another passage that must not replace the selected words.`).join("\n\n");
   await request.patch(`/api/documents/${document.id}`, { headers, data: { revision: document.revision, markdown } });
   await page.goto("/"); await page.getByRole("button", { name: title, exact: true }).click();
+  if (source === "preview") await page.getByRole("button", { name: "预览", exact: true }).click();
   const paragraph = page.locator(".markdown-preview p").first();
   await paragraph.scrollIntoViewIfNeeded();
   if (source === "editor") { const editor = page.getByLabel("Markdown 编辑器"); await editor.press("Control+Home"); await editor.press("Shift+End"); }
   else await paragraph.evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
-  await expect(page.getByRole("toolbar", { name: "选区操作" })).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "选区操作" }))[source === "editor" ? "toBeHidden" : "toBeVisible"]();
   const scroll = page.locator(source === "editor" ? ".cm-scroller" : ".preview-pane");
   await scroll.hover(); await page.mouse.wheel(0, 700);
   await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);

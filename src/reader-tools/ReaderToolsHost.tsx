@@ -173,7 +173,7 @@ export function ReaderToolsHost() {
     return () => document.removeEventListener("keydown", key);
   }, [state.tools]);
   const selection = state.selection, tool = state.overlay ? state.tools[state.overlay] : null;
-  const visible = selection && selection !== hiddenSelection && state.context && !state.context.blockedReason && !state.overlay && !modal;
+  const visible = selection && selection !== hiddenSelection && state.context && !state.context.blockedReason && !state.context.hideSelectionActions && selection.anchor.source !== "editor" && !state.overlay && !modal;
   const save = async (item: ReaderSelection, note = "") => {
     await readerDataApi.annotate(item.documentId, item.revision, item.anchor, note);
     notify(note ? "笔记已保存到摘录。" : "摘录已保存。");

@@ -18,8 +18,8 @@ export function PaperBrand({ onHome, onImport, onSearch, searchOpen, guard }: {
 }) {
   return <header className="ink-brand" onClickCapture={guard}>
     <Button variant="ghost" aria-label="织页 Zhiye，返回首页" data-navigation="返回首页" onClick={onHome}>
-      <BrandMark paperInk size={30} />
-      <strong>织页</strong><small>Zhiye</small>
+      <BrandMark paperInk size={26} />
+      <strong>织页</strong>
     </Button>
     <div className="ink-brand-actions">
       <IconButton label="采集与导入" aria-haspopup="dialog" onClick={onImport}><WorkspaceIcon name="import" size={18} /></IconButton>

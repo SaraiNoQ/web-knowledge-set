@@ -4,7 +4,7 @@ import type { TranslationLanguage } from "../../shared/types";
 import type { QuestionCitation } from "../../shared/study-types";
 import { createReaderToolStorage, type ToolStorageMigrations, type ToolStorageBackend } from "./tool-storage";
 
-export interface ReaderContext { id: string; title: string; revision: number; kind: "article" | "paper"; folderId: string | null; blockedReason: string | null; }
+export interface ReaderContext { id: string; title: string; revision: number; kind: "article" | "paper"; folderId: string | null; blockedReason: string | null; hideSelectionActions?: boolean; }
 export interface ReaderToolManifest {
   id: string; name: string; version: string; hostApiVersion: 1;
   storageVersion?: number;
