@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, readerDataApi, type ReaderDataSnapshot } from "../api";
 import { builtinReaderTools, readerTools, readerToolStorage } from "./runtime";
 import { TranslationGlossaryEditor } from "./TranslationGlossaryEditor";
@@ -13,7 +13,7 @@ import { ReaderRecommendations, ConnectionEvidenceEditor } from "./ReaderRecomme
 import { studyApi } from "../study/api";
 import { WorkspaceIcon } from "../components/ui/WorkspaceIcon";
 import { PluginSettings } from "./PluginSettings";
-import { sidebarLabel, sidebarTabIds, type SidebarPreferences } from "./sidebar-preferences";
+import { sidebarLabel, sidebarTabs, type SidebarPreferences } from "./sidebar-preferences";
 
 export function ReaderToolSettings() {
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
@@ -189,14 +189,34 @@ export function ReaderSidebar({ outline, outlineOnly, onClose, dockRef, preferen
   const state = useSyncExternalStore(readerTools.subscribe, readerTools.getSnapshot);
   const [selectedTab, setTab] = useState<string | null>(null);
   const ink = Boolean(dockRef);
-  const visible = sidebarTabIds(preferences, Object.keys(state.tools), ink, Boolean(history));
-  const tab = outlineOnly ? "outline" : selectedTab && visible.includes(selectedTab) ? selectedTab : visible[0];
+  const { visible, overflow } = sidebarTabs(preferences, Object.keys(state.tools), ink, Boolean(history));
+  const menuId = useId();
+  const menu = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const tab = outlineOnly ? "outline" : selectedTab && (visible.includes(selectedTab) || overflow.includes(selectedTab)) ? selectedTab : visible[0];
+  const label = (id: string) => state.tools[id]?.module.manifest.name ?? sidebarLabel(id, ink) ?? id;
   const tool = tab ? state.tools[tab] : undefined;
   return <aside id="document-tools" className="document-tools reader-sidebar" aria-label="右侧功能区">
     <header>
       {outlineOnly ? <h2>大纲</h2> : <nav className="reader-sidebar-tabs" aria-label="阅读功能">
-        {visible.map(id => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{state.tools[id]?.module.manifest.name ?? sidebarLabel(id, ink) ?? id}</Button>)}
+        {visible.map(id => <Button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label(id)}</Button>)}
       </nav>}
+      {!outlineOnly && overflow.length > 0 && <>
+        <IconButton ref={menuButton} className="reader-sidebar-overflow-trigger"
+          label={tab && overflow.includes(tab) ? `更多阅读工具（当前：${label(tab)}）` : "更多阅读工具"}
+          popoverTarget={menuId} aria-controls={menuId} aria-haspopup="dialog" onClick={event => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            menu.current?.style.setProperty("--reader-menu-right", `${Math.max(8, innerWidth - rect.right)}px`);
+            menu.current?.style.setProperty("--reader-menu-top", `${rect.bottom + 5}px`);
+          }}><WorkspaceIcon name="more" size={18} /></IconButton>
+        <div id={menuId} ref={menu} className="reader-sidebar-overflow" popover="auto" role="dialog" aria-label="更多阅读工具">
+          {overflow.map(id => <Button key={id} aria-pressed={tab === id} onClick={() => {
+            setTab(id);
+            menu.current?.hidePopover();
+            menuButton.current?.focus();
+          }}>{label(id)}</Button>)}
+        </div>
+      </>}
       {(!ink || outlineOnly) && <IconButton label={tab === "outline" ? "收起大纲" : "收起阅读工具"} onClick={onClose}>×</IconButton>}
     </header>
     <div className="reader-sidebar-content" key={tab}>

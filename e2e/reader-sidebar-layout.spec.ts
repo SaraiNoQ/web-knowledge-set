@@ -19,6 +19,7 @@ test("reader sidebar keeps short tabs typography and scrolling usable across siz
   await page.addInitScript(() => {
     localStorage.setItem("zhiye.theme", "light");
     localStorage.setItem("zhiye.reader-tools.enabled", '["translation"]');
+    localStorage.setItem("zhiye:reader-sidebar:v1", JSON.stringify({ hidden: ["history"] }));
     localStorage.setItem("zhiye.reader-tool.translation.$settings", JSON.stringify({ schemaVersion: 1, values: {
       automatic: false, language: "zh-CN", glossary: { revision: 1,
         terms: Array.from({ length: 24 }, (_, index) => ({ source: `Evidence-led research terminology ${index + 1}`, target: `证据与长期知识研究术语 ${index + 1}` })) },
