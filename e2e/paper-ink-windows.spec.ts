@@ -46,7 +46,11 @@ for (const scale of [1, 1.25, 1.5]) test.describe(`Windows Web at ${scale}x`, ()
     expect(await checkFont("Noto Sans SC Variable", 590)).toBe(true);
     await expect(page.locator(".directory-title[aria-current=true]")).toHaveCSS("font-weight", "590");
     await expect(page.locator(".ink-library-tabs svg path").first()).toHaveCSS("vector-effect", "non-scaling-stroke");
-    await expect(page.locator(".ink-brand svg path").first()).toHaveCSS("vector-effect", "none");
+    const wordmark = page.locator(".ink-brand img.zhiye-brand-mark");
+    await expect(wordmark).toBeVisible();
+    await expect(wordmark).toHaveAttribute("src", "/favicon-paper-ink.svg");
+    await expect.poll(() => wordmark.evaluate((image: HTMLImageElement) =>
+      image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)).toBe(true);
     const scrollbar = () => reader.evaluate(el => {
       const style = (part: string) => getComputedStyle(el, "::-webkit-scrollbar" + part);
       return [style("").width, style("-thumb").backgroundColor, style("-track").backgroundColor, style("-button").display];

@@ -41,6 +41,7 @@ test("settings retain AI fields across categories and save the reading margin", 
   await page.getByRole("button", { name: "智能设置", exact: true }).click();
   await expect(model).toHaveValue("unsaved-model");
   await page.getByRole("button", { name: "阅读外观", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "LaTeX 渲染引擎", exact: true })).toBeVisible();
   const violations = (await new AxeBuilder({ page }).include(".workspace-settings").analyze()).violations;
   expect(violations).toEqual([]);
   await page.getByRole("button", { name: "返回列表", exact: true }).click();
@@ -120,7 +121,7 @@ test("web interface theme persists independently of light and dark appearance", 
     const { document: note } = await (await request.post("/api/documents", { headers, data: { title: name } })).json();
     expect((await request.patch(`/api/documents/${note.id}`, { headers, data: { revision: note.revision, markdown: name + "：读完一节，合上书，用自己的话记下一个想法。" } })).ok()).toBe(true);
   }
-  const title = "阅读的另一半是写作";
+  const title = `阅读的另一半是写作 ${Date.now()}`;
   const { document: doc } = await (await request.post("/api/documents", { headers, data: { title } })).json();
   const markdown = "# 阅读的另一半是写作\n\n每次读完，先合上书，写一段话给明天的自己。\n\n## 从一句话开始\n\n#### 重读一段\n\n今天读到的哪一句话，让你停下来想了一会儿？\n\n## 用自己的话重写\n\n试着向朋友讲清楚一个想法。\n\n## 让笔记彼此相遇\n\n把新笔记放回旧笔记旁边。" + "\n\n每次读完，写下自己的思考。".repeat(28);
   expect((await request.patch(`/api/documents/${doc.id}`, { headers, data: { revision: doc.revision, markdown } })).ok()).toBe(true);

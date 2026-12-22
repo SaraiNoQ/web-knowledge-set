@@ -105,7 +105,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
             <Checkbox label="渲染 LaTeX 公式" checked={latex.enabled} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, enabled: event.target.checked }))} />
             <div className="reading-control">
               <label htmlFor="latex-engine">LaTeX 渲染引擎</label>
-              <Select id="latex-engine" disabled={!latex.enabled} value={latex.engine} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, engine: event.target.value === "mathjax" ? "mathjax" : "katex" }))}>
+              <Select id="latex-engine" aria-label="LaTeX 渲染引擎" disabled={!latex.enabled} value={latex.engine} onChange={(event) => setStorageFailed(!onLatexChange({ ...latex, engine: event.target.value === "mathjax" ? "mathjax" : "katex" }))}>
                 <option value="katex">KaTeX</option>
                 <option value="mathjax">MathJax</option>
               </Select>

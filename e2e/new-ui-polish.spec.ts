@@ -51,7 +51,7 @@ test("paper ink home editor previews the current list and edits each cover indep
   await editor.locator(".home-article-select").first().click();
   await expect(title).toHaveText("阅读与写作");
   await preview.locator('input[type="file"]').setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
-  await expect(preview.getByRole("alert")).toContainText("图片无法读取");
+  await expect(preview.getByRole("alert")).toContainText("只支持有效的 PNG、JPEG 和静态 WebP 图片");
   await expect(editor.getByRole("button", { name: "重新加载" })).toHaveCount(0);
   await expect(shortTitle).toHaveValue("阅读与写作");
   await expect(preview.getByRole("button", { name: "麦黄" })).toHaveAttribute("aria-pressed", "true");
@@ -120,10 +120,12 @@ test("new reading UI keeps covers, keyboard tabs and editor usable across sizes"
   await page.getByRole("button", { name: "深色外观", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   // The theme attribute may change a frame before the new colors are painted.
-  await expect.poll(() => editor.evaluate((element, light) => {
-    const ink = getComputedStyle(element).color;
-    return ink !== light && getComputedStyle(element.querySelector(".home-article-select")!).color === ink;
-  }, lightInk)).toBe(true);
+  await expect.poll(() => editor.evaluate(element => getComputedStyle(element).color)).not.toBe(lightInk);
+  const darkInk = await editor.evaluate(element => getComputedStyle(element).color);
+  const inactive = editor.locator('.home-article-select[aria-pressed="false"]').first();
+  const active = editor.locator('.home-article-select[aria-pressed="true"]');
+  await expect(inactive).toHaveCSS("color", darkInk);
+  await expect(active).not.toHaveCSS("color", darkInk);
   await page.screenshot({ path: "/tmp/new-ui-editor-dark.png", fullPage: true, animations: "disabled" });
   await editor.locator(".home-cover-preview").scrollIntoViewIfNeeded();
   await expect(editor.getByRole("button", { name: "保存布置", exact: true })).toBeInViewport();
