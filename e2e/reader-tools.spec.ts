@@ -77,7 +77,9 @@ for (const narrow of [false, true]) test(`reader tools ${narrow ? "mobile" : "de
   if (!narrow) {
     await page.getByRole("button", { name: "知识地图", exact: true }).click();
     const map = page.getByRole("region", { name: "知识地图", exact: true });
-    await map.locator(".map-accessible-list summary").click(); await map.locator(".map-accessible-list").getByRole("button", { name: title }).click();
+    await map.getByRole("textbox", { name: "搜索标题" }).fill(title);
+    await map.locator(".map-accessible-list summary").click();
+    await map.locator(".map-accessible-list").getByRole("button", { name: title }).click();
     const detail = map.getByRole("complementary", { name: "资料详情" }); await expect(detail).toContainText("同一研究问题");
     await detail.getByRole("button", { name: "聚焦关联", exact: true }).click();
     await map.getByRole("button", { name: "3D", exact: true }).click(); await expect(map.locator(".map-3d canvas")).toBeVisible();

@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      platform:
+        type: string
+        default: ''
       release_source_sha:
         required: true
         type: string
@@ -18,22 +21,14 @@ jobs:
     if: >-
       (github.event_name == 'push' && github.ref_type == 'tag' && inputs.release_source_sha != '') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-       (inputs.release_source_sha == '' || inputs.release_source_sha == github.sha)) ||
+       (inputs.release_source_sha == '' || inputs.platform == 'windows' || inputs.platform == 'linux')) ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-       github.head_ref == 'codex/desktop-1.1.0-installers')
+       (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery'))
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-2022
-            platform: windows
-            host: x86_64-pc-windows-msvc
-            bundle: nsis
-          - os: ubuntu-22.04
-            platform: linux
-            host: x86_64-unknown-linux-gnu
-            bundle: deb
-    runs-on: ${{ matrix.os }}
+        platform: ${{ fromJSON(inputs.platform == 'windows' && '["windows"]' || inputs.platform == 'linux' && '["linux"]' || '["windows","linux"]') }}
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || 'ubuntu-22.04' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -55,7 +50,7 @@ jobs:
           cache: pnpm
       - name: Install Rust toolchain and check native target
         env:
-          EXPECTED_HOST: ${{ matrix.host }}
+          EXPECTED_HOST: ${{ matrix.platform == 'windows' && 'x86_64-pc-windows-msvc' || 'x86_64-unknown-linux-gnu' }}
         run: |
           set -euo pipefail
           rustup toolchain install 1.97.1 --profile minimal --no-self-update
@@ -74,7 +69,7 @@ jobs:
           node scripts/check-delivery.mjs
       - name: Generate icons and build installer
         env:
-          BUNDLE: ${{ matrix.bundle }}
+          BUNDLE: ${{ matrix.platform == 'windows' && 'nsis' || 'deb' }}
         run: |
           set -euo pipefail
           pnpm tauri icon src-tauri/icons/zhiye.svg
@@ -150,6 +145,25 @@ jobs:
           New-Item -ItemType Directory release-assets | Out-Null
           $name = "Zhiye_${version}_x64-setup.exe"
           Copy-Item $files[0].FullName "release-assets/$name"
+          # Install the exact NSIS package and verify the installed native app launches.
+          $setup = Start-Process -FilePath (Resolve-Path "release-assets/$name").Path -ArgumentList "/S" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Silent installer failed: $($setup.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA "织页/zhiye.exe"
+          if (!(Test-Path $installed)) { throw "Installed executable missing: $installed" }
+          $app = Start-Process -FilePath $installed -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Installed executable exited early." }
+              $node = Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id + " AND Name='zhiye-node.exe'")
+              if ($app.MainWindowHandle -ne 0 -and $node) { $ready = $true; break }
+            }
+            if (!$ready) { throw "Installed app did not launch a visible window and the Node sidecar." }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
+          }
           $hash = (Get-FileHash "release-assets/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $name" | Set-Content release-assets/SHA256SUMS -Encoding utf8NoBOM
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

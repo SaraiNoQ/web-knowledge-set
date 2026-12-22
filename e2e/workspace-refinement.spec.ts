@@ -46,6 +46,8 @@ test("category tabs replace duplicate rail entries and collapsed directory leave
   await expect(documents).toHaveAttribute("title", "收起资料目录");
   for (const width of [1440, 800, 320]) {
     await page.setViewportSize({ width, height: 900 });
+    if ((await documents.getAttribute("aria-expanded")) === "false") await documents.click();
+    await expect(documents).toHaveAttribute("aria-expanded", "true");
     const collapse = categories.getByRole("button", { name: "收起资料目录", exact: true });
     await expect(collapse).toBeInViewport();
     const bounds = await collapse.boundingBox();
@@ -122,6 +124,8 @@ test("compact reader exposes safe title editing from breadcrumb and directory", 
 
 
 test("immersive control stays in the rail and removes the old top bar", async ({ page }) => {
+  await page.unroute("**/health");
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "local" } }));
   await page.goto("/");
   const rail = page.getByRole("navigation", { name: "工作台导航" });
   await rail.getByRole("button", { name: "专注阅读", exact: true }).click();
@@ -206,9 +210,12 @@ test("editor fills the remaining viewport and can reveal the complete last line"
   await page.getByRole("button", { name: "返回列表", exact: true }).click();
   await expect.poll(() => page.locator(".editor-grid").evaluate((element) => Math.abs(element.getBoundingClientRect().bottom - innerHeight))).toBeLessThanOrEqual(2);
   for (const immersive of [false, true]) {
-    if (immersive) await page.getByRole("button", { name: "专注阅读", exact: true }).click();
     for (const width of [1440, 1000]) {
       await page.setViewportSize({ width, height: 900 });
+      if (immersive) {
+        await page.getByRole("button", { name: "全屏", exact: true }).click();
+        await expect(page.getByRole("button", { name: "退出全屏", exact: true })).toBeVisible();
+      }
       for (let collapsed = 0; collapsed < 2; collapsed += 1) {
         if (collapsed) await page.getByRole("button", { name: "资料库", exact: true }).click();
         await expect.poll(() => page.locator(".editor-grid").evaluate((element) => Math.abs(element.getBoundingClientRect().bottom - innerHeight))).toBeLessThanOrEqual(2);
@@ -231,6 +238,10 @@ test("editor fills the remaining viewport and can reveal the complete last line"
         }).toBeLessThanOrEqual(1);
         await expect(page.locator(".cm-line").filter({ hasText: "最后一行完整可见" })).toBeVisible();
         if (collapsed) await page.getByRole("button", { name: "资料库", exact: true }).click();
+      }
+      if (immersive) {
+        await page.getByRole("button", { name: "退出全屏", exact: true }).click();
+        await expect(page.getByRole("button", { name: "全屏", exact: true })).toBeVisible();
       }
     }
   }

@@ -183,12 +183,13 @@ test("knowledge map stays responsive with 1000 documents and 1024-dimension vect
           clientX: x + offset, clientY: y + (moves % 4 < 2 ? 16 : -16), buttons: 1,
         }));
         moves += 1;
-        if (now - state.__mapMeasureStarted! >= 2_000) resolve();
+        if (moves >= 60 && now - state.__mapMeasureStarted! >= 2_000) resolve();
         else requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     state.__mapMeasuring = false;
+    context.clearRect = clearRect;
     return { frames: state.__mapDrawFrames ?? 0, elapsed: performance.now() - state.__mapMeasureStarted!, moves };
   }, { x: startX + 120, y: startY + 80 });
   expect(moves).toBeGreaterThanOrEqual(60);

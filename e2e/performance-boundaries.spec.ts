@@ -60,7 +60,11 @@ test("directory paints its first batch, fills from a worker and polls only pendi
   await expect(root.locator(".document-row")).toHaveCount(25, { timeout: 6_000 });
   await page.setViewportSize({ width: 390, height: 844 });
   const rail = page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name: "资料库", exact: true });
-  if (await rail.getAttribute("aria-expanded") === "false") await rail.click();
+  // Match the responsive transition instead of sampling aria-expanded a frame early.
+  await expect(page.locator(".library-panel")).toBeHidden();
+  await expect(rail).toHaveAttribute("aria-expanded", "false");
+  await rail.click();
+  await expect(page.locator(".library-panel")).toBeVisible();
   await root.getByRole("button", { name: "更多操作：混排分组", exact: true }).click();
   await expect(actions).toBeVisible();
   const bounds = await actions.boundingBox();
