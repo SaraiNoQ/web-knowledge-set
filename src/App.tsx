@@ -457,7 +457,8 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
       if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
           !Array.isArray(child.properties.className) || !child.properties.className.includes("language-mermaid")) return fallback;
       const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
-      return source ? <MermaidDiagram source={source} fallback={fallback} offset={onNavigateSource ? node?.position?.start.offset : undefined} /> : fallback;
+      return source ? <MermaidDiagram source={source} fallback={fallback} offset={onNavigateSource ? node?.position?.start.offset : undefined}
+        onNavigateSource={onNavigateSource ? offset => onNavigateSource(offset, sourceMarkdown) : undefined} /> : fallback;
     },
     code: ({ node, ...props }) => {
       if (Array.isArray(node?.properties.className) && node.properties.className.includes("math-inline")) {
@@ -3333,7 +3334,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       if (event.defaultPrevented) return;
       if (bulkImportOpen || guideOpen || shortcutHelp) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("dialog, [popover]")) return;
+      if (target?.closest("dialog, [popover]") || document.querySelector("dialog[open]")) return;
       const editing = Boolean(target?.closest("input, textarea, select, [role='combobox'], [contenteditable='true']"));
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
