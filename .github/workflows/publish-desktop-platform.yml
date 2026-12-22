@@ -1,0 +1,40 @@
+name: Publish one desktop platform
+on:
+  workflow_call:
+    inputs:
+      source:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: desktop-publish-${{ inputs.version }}-${{ inputs.platform }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: ${{ inputs.source }}
+      VERSION: ${{ inputs.version }}
+      PLATFORM: ${{ inputs.platform }}
+      ARTIFACT_DIR: validated-artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: zhiye-${{ inputs.platform == 'macos' && 'dmg' || inputs.platform }}-${{ inputs.source }}
+          path: validated-artifacts
+      - run: bash scripts/publish-desktop-platform.sh

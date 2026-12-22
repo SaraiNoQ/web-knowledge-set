@@ -2,7 +2,7 @@ name: Desktop installers and release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,8 +22,10 @@ permissions:
 
 jobs:
   manual-ci:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish && inputs.source_sha == github.sha
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish && inputs.source_sha == github.sha)
     uses: ./.github/workflows/ci.yml
+    with:
+      shared_release_only: true
     permissions:
       contents: read
 
@@ -82,27 +84,6 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `VERSION=${value.version}\nBUNDLE_VERSION=${value.bundleVersion}\nTAURI_RELEASE_CONFIG=${config}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${value.version}\n`);
           JS
-      - name: Reuse exact-source CI, requiring the full tag run before publication
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            run_id=''
-            for attempt in $(seq 1 30); do
-              runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SOURCE_SHA" --event push --limit 20 --json databaseId,headBranch)
-              run_id=$(jq -r --arg tag "$GITHUB_REF_NAME" '[.[] | select(.headBranch == $tag)][0].databaseId // empty' <<< "$runs")
-              if [ -n "$run_id" ]; then break; fi
-              sleep 10
-            done
-            test -n "$run_id"
-            gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 30
-          else
-            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SOURCE_SHA" --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-            test -n "$run_id"
-          fi
       - name: Install Rust toolchain
         run: |
           rustup toolchain install 1.97.1 --profile minimal --no-self-update
@@ -154,77 +135,73 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  windows-linux-release:
-    if: >-
-      always() && needs.build.result == 'success' &&
-      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && needs.manual-ci.result == 'success'))
-    needs: [build, manual-ci]
-    uses: ./.github/workflows/desktop-packages.yml
-    permissions:
-      contents: read
-    with:
-      release_source_sha: ${{ needs.build.outputs.sha }}
 
-  publish:
-    if: >-
-      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
-    needs: [build, windows-linux-release]
+  source:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      actions: read
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      version: ${{ steps.check.outputs.version }}
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: zhiye-dmg-${{ needs.build.outputs.sha }}
-          path: artifacts/macos
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: zhiye-windows-${{ needs.build.outputs.sha }}
-          path: artifacts/windows
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: zhiye-linux-${{ needs.build.outputs.sha }}
-          path: artifacts/linux
-      - name: Verify, create draft, download-check and publish immutable release
+      - id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.build.outputs.sha }}
-          VERSION: ${{ needs.build.outputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          TAG="v$VERSION"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then test "$GITHUB_REF_NAME" = "$TAG"; fi
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
-          fi
-          for platform in macos windows linux; do
-            (cd "artifacts/$platform" && sha256sum --strict --check SHA256SUMS)
-          done
-          mkdir release-assets
-          cp "artifacts/macos/Zhiye_${VERSION}_aarch64.dmg" "artifacts/macos/Zhiye_${VERSION}_aarch64.pkg" artifacts/macos/RELEASE_NOTES.md release-assets/
-          cp "artifacts/windows/Zhiye_${VERSION}_x64-setup.exe" "artifacts/linux/Zhiye_${VERSION}_amd64.deb" release-assets/
-          (cd release-assets && sha256sum *.deb *.dmg *.exe *.pkg RELEASE_NOTES.md > SHA256SUMS)
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'Release already exists; do not replace tags/assets blindly' >&2
-            exit 1
-          fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            # Atomic create: refuses existing tags (including races); token origin does not retrigger tag workflows.
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" --silent
-          fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "织页 $VERSION（macOS / Windows / Linux）" \
-            --notes-file release-assets/RELEASE_NOTES.md release-assets/*
-          mkdir downloaded-assets
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded-assets
-          cmp release-assets/SHA256SUMS downloaded-assets/SHA256SUMS
-          (cd downloaded-assets && sha256sum --strict --check SHA256SUMS)
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
-          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$SOURCE_SHA" --jq .content | base64 -d | jq -er .version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ "$GITHUB_EVENT_NAME" = push ]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          printf 'sha=%s\nversion=%s\n' "$SOURCE_SHA" "$version" >> "$GITHUB_OUTPUT"
+
+  macos-smoke:
+    needs: source
+    uses: ./.github/workflows/macos-desktop-smoke.yml
+    with:
+      full_validation: true
+
+  windows-build:
+    needs: source
+    uses: ./.github/workflows/desktop-packages.yml
+    with:
+      release_source_sha: ${{ needs.source.outputs.sha }}
+      platform: windows
+
+  linux-build:
+    needs: source
+    uses: ./.github/workflows/desktop-packages.yml
+    with:
+      release_source_sha: ${{ needs.source.outputs.sha }}
+      platform: linux
+
+  publish-macos:
+    needs: [source, manual-ci, build, macos-smoke]
+    uses: ./.github/workflows/publish-desktop-platform.yml
+    permissions:
+      contents: write
+    with:
+      source: ${{ needs.source.outputs.sha }}
+      version: ${{ needs.source.outputs.version }}
+      platform: macos
+
+  publish-windows:
+    needs: [source, manual-ci, windows-build]
+    uses: ./.github/workflows/publish-desktop-platform.yml
+    permissions:
+      contents: write
+    with:
+      source: ${{ needs.source.outputs.sha }}
+      version: ${{ needs.source.outputs.version }}
+      platform: windows
+
+  publish-linux:
+    needs: [source, manual-ci, linux-build]
+    uses: ./.github/workflows/publish-desktop-platform.yml
+    permissions:
+      contents: write
+    with:
+      source: ${{ needs.source.outputs.sha }}
+      version: ${{ needs.source.outputs.version }}
+      platform: linux

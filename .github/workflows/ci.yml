@@ -8,6 +8,10 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_call:
+    inputs:
+      shared_release_only:
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       full_validation:
@@ -67,7 +71,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           node scripts/check-delivery.mjs
-          node --test tests/delivery-policy.test.mjs tests/cloudflare-delivery.test.mjs
+          node --test tests/delivery-policy.test.mjs tests/cloudflare-delivery.test.mjs tests/desktop-platform-release.test.mjs
       - name: Workflow syntax (only when affected or releasing)
         if: steps.paths.outputs.workflow == 'true'
         run: bash scripts/check-workflows.sh
@@ -103,7 +107,7 @@ jobs:
           retention-days: 7
   desktop:
     needs: policy
-    if: needs.policy.outputs.desktop == 'true'
+    if: needs.policy.outputs.desktop == 'true' && !inputs.shared_release_only
     uses: ./.github/workflows/macos-desktop-smoke.yml
     with:
       full_validation: ${{ needs.policy.outputs.full == 'true' }}
@@ -120,7 +124,7 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           DESKTOP: ${{ needs.desktop.result }}
           RUNTIME_REQUIRED: ${{ needs.policy.outputs.linux_required }}
-          DESKTOP_REQUIRED: ${{ needs.policy.outputs.desktop }}
+          DESKTOP_REQUIRED: ${{ inputs.shared_release_only && 'false' || needs.policy.outputs.desktop }}
         run: |
           test "$POLICY" = success
           if [ "$RUNTIME_REQUIRED" = true ]; then

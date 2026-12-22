@@ -1,0 +1,33 @@
+name: Web delivery CI
+
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+concurrency:
+  group: web-ci-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      web-ready:
+    name: web-required
+    needs: [policy, linux]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      POLICY: ${{ needs.policy.result }}
+      LINUX: ${{ needs.linux.result }}
+      LINUX_REQUIRED: ${{ needs.policy.outputs.linux_required }}
+    steps:
+      - run: |
+          case "$POLICY:$LINUX_REQUIRED:$LINUX" in
+            success:true:success|success:false:skipped) ;;
+            *) exit 1 ;;
+          esac
