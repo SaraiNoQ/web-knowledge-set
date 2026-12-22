@@ -179,7 +179,14 @@ jobs:
               }
               if ($ready) { break }
             }
-            if (!$ready) { throw "Installed app did not start an authenticated loopback service. Sidecar observed: $seenNode ; window handle: $($app.MainWindowHandle)" }
+            if (!$ready) {
+              Write-Host "Installed app title: $($app.MainWindowTitle)"
+              Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id) | Select-Object Name, ProcessId, ExecutablePath | Format-Table | Out-Host
+              Get-ChildItem (Split-Path $installed) | Select-Object Name, Length | Format-Table | Out-Host
+              $entry = Join-Path (Split-Path $installed) "runtime/dist-server/server/index.js"
+              Write-Host "Server entry exists: $(Test-Path $entry)"
+              throw "Installed app did not start an authenticated loopback service. Sidecar observed: $seenNode ; window handle: $($app.MainWindowHandle)"
+            }
             Write-Host "Installed app and bundled child served loopback health and denied unauthorized API. MainWindowHandle (diagnostic only): $($app.MainWindowHandle)"
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
