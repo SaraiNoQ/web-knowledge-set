@@ -200,7 +200,7 @@ jobs:
               [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
               [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);
             }
-            "@
+          "@
                         $rect = $_.Current.BoundingRectangle
                         if (!$rect.IsEmpty) {
                           [ZhiyeSmokeMouse]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2)) | Out-Null
