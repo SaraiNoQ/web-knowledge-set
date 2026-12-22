@@ -30,7 +30,7 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
     { target: preview.getByText("引用目标", { exact: true }), offset: markdown.indexOf("引用目标") },
     { target: preview.locator("pre code"), offset: markdown.indexOf("```js") },
     { target: preview.getByRole("cell", { name: "单元目标" }), offset: markdown.indexOf("| 单元目标") },
-    { target: preview.locator(".latex-formula"), offset: markdown.indexOf("$x^2$") },
+    { target: preview.locator(".latex-formula .katex-html").getByText("x", { exact: true }), offset: markdown.indexOf("$x^2$") },
     { target: preview.getByText("重复段落。", { exact: true }).last(), offset: markdown.lastIndexOf("重复段落。") },
   ];
   for (const { target, offset } of cases) {
