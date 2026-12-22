@@ -15,7 +15,78 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      web-ready:
+      desktop: ${{ steps.paths.outputs.desktop }}
+      runtime: ${{ steps.paths.outputs.runtime }}
+      linux_required: ${{ steps.paths.outputs.linux_required }}
+      full: ${{ steps.paths.outputs.full }}
+      plan: ${{ steps.paths.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.19.0
+      - name: Select minimum sufficient validation
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FULL_REQUESTED: ${{ startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'validation:release') }}
+        run: |
+          node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { appendFileSync } from 'node:fs';
+          import { validationPlan, validSha } from './scripts/delivery-policy.mjs';
+          const base = process.env.BASE_SHA;
+          const paths = validSha(base) && !/^0+$/.test(base)
+            ? execFileSync('git', ['diff', '--name-only', base, 'HEAD'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean)
+            : process.env.FULL_REQUESTED === 'true' ? [] : execFileSync('git', ['diff', '--name-only', 'HEAD^', 'HEAD'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+          const plan = validationPlan(paths, process.env.FULL_REQUESTED === 'true');
+          const macosOnly = false;
+          appendFileSync(process.env.GITHUB_OUTPUT, `desktop=${plan.desktop}\nruntime=${plan.runtime}\nlinux_required=${plan.runtime && !macosOnly}\nfull=${plan.full}\nplan=${JSON.stringify(plan)}\nworkflow=${plan.full || paths.some(p => p.startsWith('.github/workflows/') || p === 'scripts/check-workflows.sh')}\n`);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Validation level: ${plan.full ? 'full release' : 'targeted'}\n\n\`\`\`json\n${JSON.stringify(plan, null, 2)}\n\`\`\`\n`);
+          JS
+      - name: Validate policy, mirrored docs and immutable migrations
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          node scripts/check-delivery.mjs
+          node --test tests/delivery-policy.test.mjs tests/cloudflare-delivery.test.mjs tests/desktop-platform-release.test.mjs
+      - name: Workflow syntax (only when affected or releasing)
+        if: steps.paths.outputs.workflow == 'true'
+        run: bash scripts/check-workflows.sh
+  linux:
+    needs: policy
+    if: needs.policy.outputs.linux_required == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: ${{ needs.policy.outputs.full == 'true' && 45 || 15 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          version: 11.7.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Execute only the selected checks
+        env:
+          VALIDATION_PLAN: ${{ needs.policy.outputs.plan }}
+        run: node scripts/validate-change.mjs
+      - name: Preserve failure evidence
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: linux-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+  web-ready:
     name: web-required
     needs: [policy, linux]
     if: ${{ !cancelled() }}

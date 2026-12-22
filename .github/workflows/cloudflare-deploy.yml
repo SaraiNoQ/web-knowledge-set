@@ -38,14 +38,14 @@ jobs:
       github.repository == 'SaraiNoQ/web-knowledge-set' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (vars.CLOUDFLARE_AUTO_DEPLOY == 'true' && github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
-      - name: Require latest main and successful Web gate for its exact SHA
+      - name: Require latest main and successful push CI for its exact SHA
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)" = "$SOURCE_SHA"
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web-ci.yml/runs?event=push&branch=main&head_sha=$SOURCE_SHA")
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web-ci.yml/runs?event=push&branch=main&head_sha=$SOURCE_SHA&status=success")
           run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs")
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.name == "web-required" and .conclusion == "success") | .id' | grep -E '^[0-9]+
