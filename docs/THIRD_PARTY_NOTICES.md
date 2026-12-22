@@ -156,9 +156,9 @@ This inventory is generated from the locked production dependency metadata. Bund
 | domutils | 3.2.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
 | domutils | 4.0.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
 | entities | 4.5.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
-| entities | 6.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | entities | 7.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | entities | 8.1.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
+| entities | 9.0.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | escape-string-regexp | 5.0.0 | MIT | Sindre Sorhus | https://github.com/sindresorhus/escape-string-regexp#readme |
 | estree-util-is-identifier-name | 3.0.0 | MIT | Titus Wormer | https://github.com/syntax-tree/estree-util-is-identifier-name#readme |
 | extend | 3.0.2 | MIT | Stefan Thomas | https://github.com/justmoon/node-extend#readme |
@@ -258,7 +258,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | object-assign | 4.1.1 | MIT | Sindre Sorhus | https://github.com/sindresorhus/object-assign#readme |
 | package-json-from-dist | 1.0.1 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/package-json-from-dist#readme |
 | parse-entities | 4.0.2 | MIT | Titus Wormer | https://github.com/wooorm/parse-entities#readme |
-| parse5 | 7.3.0 | MIT | Ivan Nikulin | https://parse5.js.org |
+| parse5 | 8.1.1 | MIT | Ivan Nikulin | https://parse5.js.org |
 | path-scurry | 4.1.4 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/path-scurry#readme |
 | pdfjs-dist | 6.4.299 | Apache-2.0 | — | https://mozilla.github.io/pdf.js/ |
 | playwright-core | 1.64.1 | Apache-2.0 | Microsoft Corporation | https://playwright.dev |

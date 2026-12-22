@@ -9,3 +9,6 @@ overrides:
   # Patch the pinned Miniflare HTTP client without upgrading the toolchain.
   miniflare>undici: 7.30.1
   miniflare>ws: 8.23.0
+
+  # Keep rehype HTML parsing on the upstream denial-of-service fix.
+  hast-util-from-html>parse5: 8.1.1

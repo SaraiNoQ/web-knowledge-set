@@ -250,7 +250,7 @@ limitations under the License.
 
 ================================================================================
 SHA-256: 0e57eeaccc07eadeb2c7f720ab2601ef37e02fbc6a86cd6667caf7bf5c614de6
-Provided by: css-select@7.0.0, css-what@8.0.0, domelementtype@2.3.0, domelementtype@3.0.0, domhandler@5.0.3, domhandler@6.0.1, domutils@3.2.2, domutils@4.0.2, entities@4.5.0, entities@6.0.1, entities@7.0.1, entities@8.1.0, nth-check@3.0.1
+Provided by: css-select@7.0.0, css-what@8.0.0, domelementtype@2.3.0, domelementtype@3.0.0, domhandler@5.0.3, domhandler@6.0.1, domutils@3.2.2, domutils@4.0.2, entities@4.5.0, entities@7.0.1, entities@8.1.0, entities@9.0.0, nth-check@3.0.1
 --------------------------------------------------------------------------------
 Copyright (c) Felix Böhm
 All rights reserved.
@@ -2041,7 +2041,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: 2c01a01133de3c6dddb991ed3793725513ace5b8a3f1581dd040c83a3da7337f
-Provided by: parse5@7.3.0
+Provided by: parse5@8.1.1
 --------------------------------------------------------------------------------
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
 
