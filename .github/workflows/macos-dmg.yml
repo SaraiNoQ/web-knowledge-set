@@ -1,4 +1,4 @@
-name: macOS DMG build
+name: Desktop installers and release
 
 on:
   push:
@@ -144,9 +144,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  windows-linux-release:
     if: github.event_name == 'push'
     needs: build
+    uses: ./.github/workflows/desktop-packages.yml
+    permissions:
+      contents: read
+    with:
+      release_source_sha: ${{ needs.build.outputs.sha }}
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [build, windows-linux-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -156,7 +165,15 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: zhiye-dmg-${{ needs.build.outputs.sha }}
-          path: release-assets
+          path: artifacts/macos
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: zhiye-windows-${{ needs.build.outputs.sha }}
+          path: artifacts/windows
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: zhiye-linux-${{ needs.build.outputs.sha }}
+          path: artifacts/linux
       - name: Verify, create draft, download-check and publish immutable release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -167,18 +184,24 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$VERSION"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$SOURCE_SHA"
-          (cd release-assets && sha256sum --check SHA256SUMS)
+          for platform in macos windows linux; do
+            (cd "artifacts/$platform" && sha256sum --strict --check SHA256SUMS)
+          done
+          mkdir release-assets
+          cp "artifacts/macos/Zhiye_${VERSION}_aarch64.dmg" "artifacts/macos/Zhiye_${VERSION}_aarch64.pkg" artifacts/macos/RELEASE_NOTES.md release-assets/
+          cp "artifacts/windows/Zhiye_${VERSION}_x64-setup.exe" "artifacts/linux/Zhiye_${VERSION}_amd64.deb" release-assets/
+          (cd release-assets && sha256sum *.deb *.dmg *.exe *.pkg RELEASE_NOTES.md > SHA256SUMS)
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release already exists; do not replace tags/assets blindly' >&2
             exit 1
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "织页 $VERSION（Apple Silicon，ad-hoc，未公证）" \
+            --title "织页 $VERSION（macOS / Windows / Linux）" \
             --notes-file release-assets/RELEASE_NOTES.md release-assets/*
           mkdir downloaded-assets
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir downloaded-assets
           cmp release-assets/SHA256SUMS downloaded-assets/SHA256SUMS
-          (cd downloaded-assets && sha256sum --check SHA256SUMS)
+          (cd downloaded-assets && sha256sum --strict --check SHA256SUMS)
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$SOURCE_SHA"
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

@@ -4,6 +4,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_source_sha:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,6 +16,7 @@ permissions:
 jobs:
   installers:
     if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && inputs.release_source_sha != '') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
        github.head_ref == 'codex/desktop-1.1.0-installers')
@@ -37,7 +43,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.release_source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
         with:
@@ -144,10 +150,10 @@ jobs:
           $name = "Zhiye_${version}_x64-setup.exe"
           Copy-Item $files[0].FullName "release-assets/$name"
           $hash = (Get-FileHash "release-assets/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $name" | Set-Content release-assets/SHA256SUMS -Encoding utf8
+          "$hash  $name" | Set-Content release-assets/SHA256SUMS -Encoding utf8NoBOM
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: zhiye-${{ matrix.platform }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: zhiye-${{ matrix.platform }}-${{ inputs.release_source_sha || github.event.pull_request.head.sha || github.sha }}
           path: release-assets/
           if-no-files-found: error
           retention-days: 7
