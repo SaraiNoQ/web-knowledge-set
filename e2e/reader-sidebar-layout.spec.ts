@@ -128,7 +128,7 @@ test("reader sidebar keeps short tabs typography and scrolling usable across siz
   await expect(content.getByRole("heading", { name: /^摘录与笔记/u })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("reader-sidebar-management-mobile-dark.png"), animations: "disabled" });
   await writeFile(testInfo.outputPath("reader-sidebar-layout.json"), JSON.stringify(evidence, null, 2));
-  await sidebar.getByRole("button", { name: /^收起/u }).click();
+  await header.getByRole("button", { name: "收起阅读工具", exact: true }).click();
   await expect(sidebar).toBeHidden();
   await expect(page.getByRole("button", { name: "展开侧栏", exact: true })).toBeFocused();
 });
