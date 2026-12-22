@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import { Button } from "./ui/Controls";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -83,7 +84,7 @@ export function Onboarding({ state, onComplete, onLater, revisit = false }: {
   const page = (
     <section className={`onboarding-page ${revisit ? "is-revisit" : ""}`} aria-labelledby="onboarding-title">
       <header className="onboarding-masthead">
-        <div className="brand"><span className="brand-seal">知</span><span><strong>织页</strong><small>ZHIYE · FIRST THREAD</small></span></div>
+        <div className="brand"><span className="brand-seal brand-seal--mark"><BrandMark size={44} /></span><span><strong>织页</strong><small>ZHIYE · FIRST THREAD</small></span></div>
         <Button type="button" autoFocus={revisit} onClick={() => revisit ? onLater() : void complete()} disabled={busy}>{revisit ? "关闭指南" : "稍后设置"}</Button>
       </header>
 

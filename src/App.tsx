@@ -1,3 +1,4 @@
+import { BrandMark } from "./components/BrandMark";
 import { DocumentHistory } from "./reader-tools/DocumentHistory";
 import { loadSidebarPreferences, saveSidebarPreferences } from "./reader-tools/sidebar-preferences";
 import { useReadingHistory } from "./themes/paper-ink/useReadingHistory";
@@ -702,7 +703,7 @@ export default function App() {
     return () => { active = false; window.removeEventListener("zhiye:close-requested", onClose); window.removeEventListener("zhiye:close-timeout", onTimeout); };
   }, [ready, error]);
   if (ready) return <WorkspaceApp initialRuntime={ready.mode} initialStartup={ready.safety} initialCloseNotice={closeNotice} />;
-  return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal">知</span>{error
+  return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal brand-seal--mark"><BrandMark size={48} /></span>{error
     ? <><p role="alert">无法打开知识库：{error}</p><Button disabled={closePending} onClick={() => setAttempt((value) => value + 1)}>重试</Button></>
     : <p>{maintenance ? "正在整理知识库，请稍候…" : "正在打开知识库…"}</p>}{closeNotice && <p role="status">{closeNotice}</p>}</main>;
 }
@@ -4004,7 +4005,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     blockedReason: derivedBlockedReason,
   } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
-    return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal">知</span><p>正在打开知识库…</p></main>;
+    return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal brand-seal--mark"><BrandMark size={48} /></span><p>正在打开知识库…</p></main>;
   }
   if (onboarding !== "unavailable" && !onboarding.completed) {
     return <Onboarding state={onboarding} onComplete={setOnboarding} onLater={() => undefined} />;
@@ -4112,7 +4113,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
       {!inkWorkspace && <Navigation onClickCapture={guardNavigation}>
-        <Button type="button" className="rail-brand" aria-label="返回首页" disabled={closing} onClick={() => void returnToLibrary()}>{Wordmark ? <Wordmark /> : "织"}</Button>
+        <Button type="button" className="rail-brand" aria-label="返回首页" disabled={closing} onClick={() => void returnToLibrary()}>{Wordmark ? <Wordmark /> : <BrandMark size={32} />}</Button>
         <IconButton label="资料库" title={directoryVisible ? "收起资料目录" : "展开资料目录"} ref={libraryRailRef} aria-expanded={directoryVisible} aria-controls={workspaceVisible ? "library-panel" : undefined} aria-pressed={workspaceVisible && !libraryCollapsed && !sidebarSearch && !graphMode && libraryView === "all"} disabled={closing} onClick={() => void toggleDirectory()}><WorkspaceIcon name="document" /></IconButton>
         <IconButton label="快捷查找" aria-haspopup="dialog" aria-expanded={quickActionsOpen} disabled={closing} onClick={openQuickActions}><WorkspaceIcon name="quickSearch" /></IconButton>
         <IconButton label="知识地图" aria-pressed={workspaceVisible && graphMode} disabled={closing} onClick={() => { setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); void openKnowledgeMap(); }}><WorkspaceIcon name="map" /></IconButton>

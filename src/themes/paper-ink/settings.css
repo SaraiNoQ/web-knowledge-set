@@ -5,7 +5,7 @@
   & .ink-section-bar .rail-spacer {flex:1;}
   & .ink-section-bar .rail-brand {width:auto;min-width:46px;min-height:30px;margin:0;padding-inline:7px;color:var(--ink);background:transparent;font:550 17px var(--font-sans);}
   & .ink-section-bar .rail-brand {display:inline-flex;gap:7px;align-items:center;height:32px;white-space:nowrap;}
-  & .ink-section-bar .rail-brand svg {width:23px;height:23px;}
+  & .ink-section-bar .rail-brand .zhiye-brand-mark {width:23px;height:23px;}
   & .ink-section-bar .ui-icon-button {width:30px;min-height:30px;}
   & .workspace-settings {display:grid;grid-template-columns:clamp(196px,19.5vw,320px) minmax(0,1fr);grid-template-rows:auto 1fr;padding:0;max-width:none;min-height:calc(100dvh - 46px);}
   & .settings-layout {display:contents;}
