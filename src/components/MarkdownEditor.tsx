@@ -111,7 +111,7 @@ const paperTheme = EditorView.theme({
   ".cm-focused": { outline: "none" },
 });
 
-export interface MarkdownEditorHandle { jumpTo: (offset: number) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
+export interface MarkdownEditorHandle { jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost, documentId }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -171,9 +171,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
   }, [documentId, readOnly]);
-  useImperativeHandle(ref, () => ({ jumpTo(offset) {
+  useImperativeHandle(ref, () => ({ jumpTo(offset, expectedSource) {
     const view = viewRef.current;
-    if (!view) return;
+    // Deferred preview can lag behind a local edit. Never apply an old offset
+    // to a newer editor document, even before React has observed the edit.
+    if (!view || (expectedSource !== undefined && view.state.doc.toString() !== expectedSource)) return;
     const position = Math.max(0, Math.min(offset, view.state.doc.length));
     view.dispatch({ selection: { anchor: position }, effects: EditorView.scrollIntoView(position, { y: "start" }) });
     view.focus();

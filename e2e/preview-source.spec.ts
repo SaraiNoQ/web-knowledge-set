@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 for (const cloud of [false, true]) test(`split preview navigates to source in ${cloud ? "web" : "local"} mode`, async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => localStorage.setItem("zhiye:render-mermaid", "true"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/api/settings/onboarding", (route) => route.fulfill({ json: { completed: true, revision: 1 } }));
   if (cloud) await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
@@ -8,8 +10,8 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
   const title = `预览定位-${cloud}-${Date.now()}`;
   const { document } = await (await request.post("/api/documents", { headers, data: { title } })).json();
-  const markdown = `# 开头\n\n${"重复段落。\n\n".repeat(60)}## 目标标题\n\n含有 **加粗目标** 的正文。\n\n- 首项\n- 列表目标\n\n> 引用目标\n\n\`\`\`js\nconst target = 1;\n\`\`\`\n\n| 表头 |\n| --- |\n| 单元目标 |\n\n公式 $x^2$。\n\n重复段落。\n\n[外部链接](https://example.test/)\n`;
-  expect((await request.patch(`/api/documents/${document.id}`, { headers, data: { markdown, revision: document.revision } })).ok()).toBe(true);
+  const markdown = `# 开头\n\n${"重复段落。\n\n".repeat(60)}## 目标标题\n\n含有 **加粗目标** 的正文。\n\n- 首项\n- 列表目标\n\n> 引用目标\n\n\`\`\`js\nconst target = 1;\n\`\`\`\n\n| 表头 |\n| --- |\n| 单元目标 |\n\n公式 $x^2$。\n\n重复段落。\n\n[外部链接](https://example.test/)\n\n图片说明 ![定位图片](https://example.test/position.png)\n\n\`\`\`mermaid\nflowchart LR\nA[开始] --> B[结束]\n\`\`\`\n`;
+  expect((await request.patch(`/api/documents/${document.id}`, { headers, data: { markdown: markdown.replace(/\n/gu, "\r\n"), revision: document.revision } })).ok()).toBe(true);
   await page.goto("/");
   await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
   if (cloud) await page.getByRole("button", { name: "编辑", exact: true }).click();
@@ -17,14 +19,18 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
   const preview = page.locator(".preview-pane .markdown-preview");
   const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
   const scroller = page.locator(".cm-scroller");
+  // Mermaid is rendered lazily only once its source approaches the viewport.
+  await preview.locator(".mermaid-source, .mermaid-diagram").evaluate(element => element.scrollIntoView({ block: "center" }));
   const cases = [
+    { target: preview.getByRole("img", { name: "Mermaid 图表" }), offset: markdown.indexOf("```mermaid") },
+    { target: preview.getByRole("img", { name: /定位图片/ }), offset: markdown.indexOf("![定位图片]") },
     { target: preview.getByRole("heading", { name: "目标标题" }), offset: markdown.indexOf("## 目标标题") },
-    { target: preview.locator("strong"), offset: markdown.indexOf("**加粗目标**") },
+    { target: preview.locator("strong").filter({ hasText: "加粗目标" }), offset: markdown.indexOf("**加粗目标**") },
     { target: preview.getByText("列表目标", { exact: true }), offset: markdown.indexOf("- 列表目标") },
     { target: preview.getByText("引用目标", { exact: true }), offset: markdown.indexOf("引用目标") },
     { target: preview.locator("pre code"), offset: markdown.indexOf("```js") },
     { target: preview.getByRole("cell", { name: "单元目标" }), offset: markdown.indexOf("| 单元目标") },
-    { target: preview.locator("p").filter({ hasText: "公式" }), offset: markdown.indexOf("公式") },
+    { target: preview.locator(".latex-formula"), offset: markdown.indexOf("$x^2$") },
     { target: preview.getByText("重复段落。", { exact: true }).last(), offset: markdown.lastIndexOf("重复段落。") },
   ];
   for (const { target, offset } of cases) {
@@ -43,6 +49,11 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
     })).toEqual({ before: markdown.slice(markdown.lastIndexOf("\n", offset - 1) + 1, offset), visible: true });
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
   }
+  // A selection in the source pane must not swallow a click on a diagram.
+  await editor.press("Control+Home");
+  await editor.press("Shift+End");
+  await cases[0]!.target.click();
+  await expect(page.locator(".cm-activeLineGutter")).toHaveText(String(markdown.slice(0, cases[0]!.offset).split("\n").length));
   // Selecting preview text must leave the source caret and focus alone.
   const paragraph = preview.getByText("重复段落。", { exact: true }).last();
   await paragraph.evaluate((element) => {
