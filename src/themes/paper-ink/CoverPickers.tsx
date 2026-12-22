@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { HOME_SKINS, type CoverHex, type HomeCard, type HomeSkin } from "../../../shared/home";
 import { ArticleCover, skinLabels } from "../../components/ArticleCover";
 import { colorName, coverHex, foreground, swatches, toHex, toHsl, type CoverColor, type Hsl } from "../../components/cover-colors";
-import { Button, IconButton, Range } from "../../components/ui/Controls";
+import { Button, IconButton, Input, Range } from "../../components/ui/Controls";
 import { WorkspaceIcon } from "../../components/ui/WorkspaceIcon";
 import type { Pickers } from "./cover-preferences";
 
@@ -279,7 +279,7 @@ function InkMixer({
         </label>
         <div className="ink-hex">
           <label style={{ "--current": current } as CSSProperties}>
-            <input
+            <Input
               type="color"
               value={current}
               disabled={disabled}
