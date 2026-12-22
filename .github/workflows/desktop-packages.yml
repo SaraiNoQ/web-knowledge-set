@@ -21,7 +21,7 @@ jobs:
     if: >-
       (github.event_name == 'push' && github.ref_type == 'tag' && inputs.release_source_sha != '') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-       (inputs.release_source_sha == '' || inputs.release_source_sha == github.sha)) ||
+       (inputs.release_source_sha == '' || inputs.platform == 'windows' || inputs.platform == 'linux')) ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
        (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery'))
     strategy:

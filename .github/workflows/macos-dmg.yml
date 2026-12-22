@@ -12,7 +12,7 @@ on:
         default: false
         type: boolean
       source_sha:
-        description: Full commit SHA to package
+        description: Full current main SHA or version-pinned main ancestor to package
         required: true
         type: string
 
@@ -22,15 +22,20 @@ permissions:
 
 jobs:
   manual-ci:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish && inputs.source_sha == github.sha)
+    needs: source
     uses: ./.github/workflows/ci.yml
     with:
       shared_release_only: true
+      source_sha: ${{ needs.source.outputs.sha }}
     permissions:
       contents: read
 
   build:
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/desktop-1.1.0-installers')
+    needs: source
+    if: >-
+      !cancelled() && (needs.source.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.publish) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/desktop-1.1.0-installers'))
     runs-on: macos-15
     timeout-minutes: 90
     outputs:
@@ -41,7 +46,8 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          SOURCE_SHA: ${{ needs.source.outputs.sha || github.event.pull_request.head.sha || inputs.source_sha }}
+          VALIDATED_SHA: ${{ needs.source.outputs.sha }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = push ]; then
@@ -52,7 +58,7 @@ jobs:
             [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           fi
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$VALIDATED_SHA" ]; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
           fi
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
@@ -137,23 +143,27 @@ jobs:
 
 
   source:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.check.outputs.sha }}
       version: ${{ steps.check.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
           version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$SOURCE_SHA" --jq .content | base64 -d | jq -er .version)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [ "$GITHUB_EVENT_NAME" = push ]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          export VERSION="$version"
+          bash -euo pipefail -c 'source scripts/desktop-release-anchor.sh; verify_authorized_source'
           printf 'sha=%s\nversion=%s\n' "$SOURCE_SHA" "$version" >> "$GITHUB_OUTPUT"
 
   macos-smoke:
@@ -161,6 +171,7 @@ jobs:
     uses: ./.github/workflows/macos-desktop-smoke.yml
     with:
       full_validation: true
+      source_sha: ${{ needs.source.outputs.sha }}
 
   windows-build:
     needs: source

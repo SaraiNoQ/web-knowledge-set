@@ -10,14 +10,14 @@ A single-user, local-first knowledge base for the open web. Paste a public page 
 source and an editable Markdown copy — search, folders, the knowledge map, backups and optional AI derivations all
 run on your own machine.
 
-[![release](https://img.shields.io/github/v/release/SaraiNoQ/web-knowledge-set?style=flat-square&label=release&color=bd412c)](https://github.com/SaraiNoQ/web-knowledge-set/releases/latest)
+[![release](https://img.shields.io/github/v/release/SaraiNoQ/web-knowledge-set?style=flat-square&label=release&color=bd412c)](https://github.com/SaraiNoQ/web-knowledge-set/releases)
 [![license](https://img.shields.io/github/license/SaraiNoQ/web-knowledge-set?style=flat-square&color=2f6f4f)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Apple%20Silicon-4a4439?style=flat-square)
 ![stack](https://img.shields.io/badge/Tauri%202%20%C2%B7%20React%2019%20%C2%B7%20TypeScript%20%C2%B7%20SQLite-4a4439?style=flat-square)
 
 [简体中文](README.md) · [**English**](README.en.md)
 
-[Download](https://github.com/SaraiNoQ/web-knowledge-set/releases/latest) · [User guide (中文)](docs/README.md) · [Feature ledger (中文)](docs/FEATURES.md) · [Security](docs/SECURITY.md)
+[Download](https://github.com/SaraiNoQ/web-knowledge-set/releases) · [User guide (中文)](docs/README.md) · [Feature ledger (中文)](docs/FEATURES.md) · [Security](docs/SECURITY.md)
 
 </div>
 
@@ -58,7 +58,7 @@ data. Zhiye does one thing: **turn a page worth keeping into a file you own.**
 
 ### macOS desktop
 
-Download the latest `Zhiye_*_aarch64.dmg` from [Releases](https://github.com/SaraiNoQ/web-knowledge-set/releases/latest).
+Download the latest `Zhiye_*_aarch64.dmg` from [Releases](https://github.com/SaraiNoQ/web-knowledge-set/releases).
 
 > [!IMPORTANT]
 > The desktop build is currently **ad-hoc signed, not notarized by Apple, and has no auto-update**. On first launch,

@@ -40,7 +40,7 @@ test("publisher rejects a missing or corrupted installer before a network write"
     mkdirSync(artifacts);
     const gh = join(root, "gh");
     const log = join(root, "calls");
-    writeFileSync(gh, '#!/bin/bash\nprintf "%s\\n" "$*" >> "$TEST_LOG"\nprintf "%s\\n" "$SOURCE_SHA"\n', { mode: 0o755 });
+    writeFileSync(gh, '#!/bin/bash\nprintf "%s\\n" "$*" >> "$TEST_LOG"\nif [[ "$*" == *"/git/ref/tags/"* ]]; then echo "(HTTP 404)" >&2; exit 1; fi\nprintf "%s\\n" "$SOURCE_SHA"\n', { mode: 0o755 });
     const filename = "Zhiye_1.1.0_amd64.deb";
     const script = resolve("scripts/publish-desktop-platform.sh");
     const env = { ...process.env, PATH: root + ":" + process.env.PATH, TEST_LOG: log,
@@ -53,11 +53,38 @@ test("publisher rejects a missing or corrupted installer before a network write"
       writeFileSync(join(artifacts, "SHA256SUMS"), manifest);
       const result = spawnSync("bash", [script], { cwd: root, env, encoding: "utf8" });
       assert.notEqual(result.status, 0);
-      assert.equal(readFileSync(log, "utf8"), "api repos/fixture/repo/commits/main --jq .sha\n");
+      assert.doesNotMatch(readFileSync(log, "utf8"), /--method|release (create|upload|edit)/);
       rmSync(join(root, "release-assets"), { recursive: true, force: true });
       rmSync(join(artifacts, actual), { force: true });
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("version anchor permits later platform on A after main advances to B, rejects release from B", () => {
+  const root = mkdtempSync(join(tmpdir(), "release-anchor-test-"));
+  try {
+    const script = resolve("scripts/desktop-release-anchor.sh");
+    const gh = join(root, "gh");
+    const a = "a".repeat(40), b = "b".repeat(40);
+    writeFileSync(gh, `#!/bin/bash
+case "$2" in
+  */commits/main) printf '%s' "$MAIN_SHA";;
+  */git/ref/tags/desktop-source-v1.1.0|*/commits/desktop-source-v1.1.0)
+    if [[ -f "$TEST_STATE" ]]; then cat "$TEST_STATE"; else echo "(HTTP 404)" >&2; exit 1; fi;;
+  */git/ref/tags/*) echo "(HTTP 404)" >&2; exit 1;;
+  */compare/*) echo ahead;;
+  POST) printf '%s' "$SOURCE_SHA" > "$TEST_STATE";;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+    const run = (source, main, operation) => spawnSync("bash", ["-euc", 'source "$1"; ' + operation, "bash", script], {
+      env: { ...process.env, PATH: root + ":" + process.env.PATH, SOURCE_SHA: source, MAIN_SHA: main,
+        GITHUB_REPOSITORY: "fixture/repo", VERSION: "1.1.0", TEST_STATE: join(root, "anchor") },
+    }).status;
+    assert.equal(run(a, a, 'verify_authorized_source; ensure_tag "$(anchor_tag)"'), 0);
+    assert.equal(run(a, b, 'verify_authorized_source; ensure_tag "$(anchor_tag)"'), 0);
+    assert.notEqual(run(b, b, 'verify_authorized_source'), 0);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
