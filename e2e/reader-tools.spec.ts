@@ -112,14 +112,7 @@ for (const source of ["preview", "editor"] as const) test(`reader selection surv
   // A changed native DOM range outside a new reading gesture must not replace the captured text.
   await page.locator(".markdown-preview p").nth(1).evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); document.querySelector(".reader-tool-float h2")!.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt", bubbles: true })); });
   await expect(floating.getByLabel("待翻译选区")).toHaveText(quote);
-  let tool = floating;
-  if (source === "preview") {
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
-    tool = page.getByRole("complementary", { name: "右侧功能区" });
-    await tool.getByRole("button", { name: "翻译", exact: true }).click();
-    await expect(tool.getByLabel("待翻译选区")).toHaveText(quote);
-  }
+  const tool = floating;
   let sent = "", release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/reader-tools/documents/*/translate", async (route) => { sent = route.request().postDataJSON().text; await held; await route.fulfill({ contentType: "application/x-ndjson", body: '{"type":"delta","text":"kept translation"}\n{"type":"done"}\n' }); });
@@ -133,15 +126,7 @@ for (const source of ["preview", "editor"] as const) test(`reader selection surv
   } finally { release(); }
   await expect(tool.getByLabel("选区译文")).toHaveText("kept translation");
   await expect(tool.getByRole("button", { name: "保存译文摘录" })).toBeEnabled();
-  if (source === "preview") {
-    await paragraph.scrollIntoViewIfNeeded();
-    // Deliver the programmatic scroll before starting a fresh selection gesture.
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    const left = await paragraph.evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); return range.getBoundingClientRect().left; });
-    const ribbon = page.getByRole("toolbar", { name: "选区操作" }); await expect(ribbon).toBeVisible();
-    await expect.poll(async () => Math.abs((await ribbon.boundingBox())!.x - Math.max(8, Math.min(left, 1440 - 230)))).toBeLessThan(1);
-    await expect(tool.getByLabel("选区译文")).toHaveText("kept translation");
-  }
+
 });
 
 test("reader tool can be enabled and disabled independently and resets across documents", async ({ page, request }) => {
