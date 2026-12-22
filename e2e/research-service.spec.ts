@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createApp } from "../server/app";
-import { openDatabase } from "../server/db";
+import { createApp } from "../server/app.js";
+import { openDatabase } from "../server/db.js";
 
 const test = base.extend<{ governanceOrigin: string }>({
   governanceOrigin: async ({}, use) => {
