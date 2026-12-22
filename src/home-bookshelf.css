@@ -58,6 +58,7 @@
 .home-article-list > li { display: flex; align-items: center; gap: 10px; padding: 13px 8px; border-bottom: 1px solid var(--line); }
 .home-article-list > li.is-active { background: color-mix(in srgb, var(--vermilion) 6%, transparent); }
 .home-article-select.ui-button { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; text-align: left; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.home-workspace .home-article-select.ui-button[aria-pressed="false"]:not(:disabled) { color: var(--ink); }
 .home-article-select > span:last-child { display: grid; gap: 5px; min-width: 0; }
 .home-article-select strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--font-ui); font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }
 .home-article-select small { color: var(--ink-soft); font-size: var(--font-caption); }
