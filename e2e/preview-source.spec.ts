@@ -22,7 +22,7 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
   // Mermaid is rendered lazily only once its source approaches the viewport.
   await preview.locator(".mermaid-source, .mermaid-diagram").evaluate(element => element.scrollIntoView({ block: "center" }));
   const cases = [
-    { target: preview.getByRole("img", { name: "Mermaid 图表" }), offset: markdown.indexOf("```mermaid") },
+    { target: preview.getByRole("button", { name: "跳到 Mermaid 源码" }), offset: markdown.indexOf("```mermaid") },
     { target: preview.getByRole("img", { name: /定位图片/ }), offset: markdown.indexOf("![定位图片]") },
     { target: preview.getByRole("heading", { name: "目标标题" }), offset: markdown.indexOf("## 目标标题") },
     { target: preview.locator("strong").filter({ hasText: "加粗目标" }), offset: markdown.indexOf("**加粗目标**") },

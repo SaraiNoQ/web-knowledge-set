@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { CachedImage } from "./ImageViewer";
+import { cachedMermaidImage, getMermaidImage } from "./mermaid-image-cache";
+import { IconButton } from "./ui/Controls";
+import { WorkspaceIcon } from "./ui/WorkspaceIcon";
+
 const MAX_SOURCE = 10_000;
 const MAX_SVG = 1_000_000;
 let serial = 0;
@@ -22,7 +27,7 @@ function loadRenderer() {
   });
 }
 
-export function MermaidDiagram({ source, fallback, offset }: { source: string; fallback: ReactNode; offset?: number }) {
+export function MermaidDiagram({ source, fallback, offset, onNavigateSource }: { source: string; fallback: ReactNode; offset?: number; onNavigateSource?: (offset: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [result, setResult] = useState<{ source: string; image?: string }>();
@@ -45,23 +50,31 @@ export function MermaidDiagram({ source, fallback, offset }: { source: string; f
   useEffect(() => {
     if (!near || !allowed) return;
     let cancelled = false;
+    const cached = cachedMermaidImage(source);
+    if (cached !== undefined) {
+      setResult({ source, image: cached });
+      return;
+    }
     const timeout = setTimeout(() => {
-      void loadRenderer().then(async mermaid => {
-        if (cancelled) return;
+      void getMermaidImage(source, async () => {
+        const mermaid = await loadRenderer();
         const { svg } = await mermaid.render(`zhiye-diagram-${++serial}`, source);
         if (svg.length > MAX_SVG) throw new Error("Diagram output limit");
-        if (!cancelled) {
-          // SVG is an inert image, not a DOM fragment. Don't insert raw SVG,
-          // call bindFunctions, loosen CSP, or allow source-level config.
-          setResult({ source, image: "data:image/svg+xml," + encodeURIComponent(svg) });
-        }
-      }).catch(() => { if (!cancelled) setResult({ source }); });
+        // SVG remains an inert image, never a DOM fragment.
+        return "data:image/svg+xml," + encodeURIComponent(svg);
+      }).then(image => { if (!cancelled) setResult({ source, image }); })
+        .catch(() => { if (!cancelled) setResult({ source }); });
     }, 220);
     return () => { cancelled = true; clearTimeout(timeout); };
   }, [source, allowed, near]);
 
   if (allowed && result?.source === source && result.image) {
-    return <div ref={host} className="mermaid-diagram" data-source-offset={offset}><img src={result.image} alt="Mermaid 图表" onError={() => setResult({ source })} /></div>;
+    return <div ref={host} className="mermaid-diagram" data-source-offset={offset}>
+      <CachedImage key={source} src={result.image} alt="Mermaid 图表" eager onError={() => setResult({ source })} />
+      {offset !== undefined && onNavigateSource && <IconButton className="mermaid-source-jump" label="跳到 Mermaid 源码" onClick={() => onNavigateSource(offset)}>
+        <WorkspaceIcon name="locate" size={17} />
+      </IconButton>}
+    </div>;
   }
   const failed = !allowed || (result?.source === source && !result.image);
   return <div ref={host} className="mermaid-source" data-source-offset={offset}>

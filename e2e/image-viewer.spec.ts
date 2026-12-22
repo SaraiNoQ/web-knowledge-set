@@ -6,7 +6,6 @@ for (const cloud of [false, true]) test(`cached images open and export edited co
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/settings/onboarding", (route) => route.fulfill({ json: { completed: true, revision: 1 } }));
-  if (cloud) await page.addInitScript(() => { Reflect.deleteProperty(CanvasRenderingContext2D.prototype, "filter"); });
   if (cloud) await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
   const hash = "b".repeat(64);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><path fill="#ff0000" d="M0 0h160v160H0z"/><path fill="#0000ff" d="M160 0h160v160H160z"/></svg>';
@@ -53,10 +52,12 @@ for (const cloud of [false, true]) test(`cached images open and export edited co
   await stage.press("0");
   await viewer.getByRole("button", { name: "左右翻转", exact: true }).click();
   await viewer.getByRole("button", { name: "向右旋转", exact: true }).click();
-  await viewer.getByLabel("亮度").fill("125");
-  await expect(viewer.getByRole("img")).toHaveCSS("filter", "brightness(1.25) contrast(1)");
-  await viewer.getByLabel("亮度").fill("50");
-  await viewer.getByLabel("对比度").fill("50");
+  await expect(viewer.getByText(/编辑后另存为 PNG/)).toHaveCount(0);
+  await expect(viewer.getByRole("slider")).toHaveCount(0);
+  const bar = viewer.locator(".image-viewer-header");
+  await expect(bar.getByRole("button", { name: "适应窗口" })).toBeVisible();
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(70);
+  expect(stageBounds!.height).toBeGreaterThanOrEqual(830);
   const downloadPromise = page.waitForEvent("download");
   await viewer.getByRole("button", { name: "另存图片", exact: true }).click();
   const download = await downloadPromise;
@@ -71,7 +72,7 @@ for (const cloud of [false, true]) test(`cached images open and export edited co
     return { width: image.width, height: image.height, top: [...ctx.getImageData(20, 20, 1, 1).data], bottom: [...ctx.getImageData(20, 300, 1, 1).data] };
   }, bytes);
   expect(exported.width).toBe(160); expect(exported.height).toBe(320);
-  for (const [actual, expected] of [[exported.top, [64, 64, 128, 255]], [exported.bottom, [128, 64, 64, 255]]]) {
+  for (const [actual, expected] of [[exported.top, [0, 0, 255, 255]], [exported.bottom, [255, 0, 0, 255]]]) {
     actual.forEach((channel, index) => expect(Math.abs(channel - expected[index])).toBeLessThanOrEqual(1));
   }
   expect((await new AxeBuilder({ page }).include(".image-viewer").analyze()).violations).toEqual([]);
@@ -80,12 +81,9 @@ for (const cloud of [false, true]) test(`cached images open and export edited co
   await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   await page.screenshot({ path: `/tmp/zhiye-image-viewer-${cloud}-mobile.png` });
   expect((await viewer.boundingBox())!.height).toBe(844);
-  const adjustments = viewer.locator(".image-viewer-footer label");
-  await expect(adjustments).toHaveCount(2);
-  for (const label of await adjustments.all()) {
-    expect((await label.boundingBox())!.height).toBeLessThanOrEqual(40);
-    expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  }
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(80);
+  expect(await viewer.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
+  await expect(bar.getByRole("button", { name: "关闭查看图片" })).toBeInViewport();
   await viewer.getByRole("button", { name: "恢复原样", exact: true }).click();
   await expect(viewer.getByRole("button", { name: "左右翻转", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape"); await expect(viewer).toHaveCount(0);

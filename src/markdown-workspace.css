@@ -94,7 +94,12 @@
 .editor-image-status:not(:empty) { flex: none; padding: 4px 10px; font-size: var(--font-caption); color: var(--ink-soft); overflow-wrap: anywhere; }
 .editor-image-status[data-error] { color: var(--alert-ink, var(--vermilion-dark)); }
 /* Diagrams are self-contained images and never widen the Markdown pane. */
-.markdown-preview .mermaid-diagram { margin-block: 1.5em; }
+.markdown-preview .mermaid-diagram { position: relative; margin-block: 1.5em; }
+.mermaid-diagram .offline-image { margin: 0; padding: 0; border: 0; background: transparent; }
+.mermaid-diagram .image-viewer-trigger:not(:disabled):hover img,
+.mermaid-diagram .image-viewer-trigger:focus-visible img { outline: 1px solid var(--vermilion); outline-offset: -1px; }
+.mermaid-diagram .mermaid-source-jump.ui-icon-button { position: absolute; inset: 4px 4px auto auto; min-width: 38px; min-height: 38px; padding: 0; border: 1px solid var(--line); background: var(--paper-light); color: var(--ink); }
+.mermaid-diagram .mermaid-source-jump.ui-icon-button:hover { background: var(--paper-deep); }
 .markdown-preview .mermaid-diagram img { display: block; max-width: 100%; height: auto; margin-inline: auto; background: #faf9f4; border-radius: 4px; }
 .markdown-preview .mermaid-source > p[role="status"] { margin-block: .5em; color: var(--ink-soft); font-size: var(--font-small); }
 
