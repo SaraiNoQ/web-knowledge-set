@@ -2,13 +2,13 @@ name: Cloudflare production
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Web delivery CI]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact current main SHA with successful push CI
+        description: Exact current main SHA with successful Web CI
         required: true
         type: string
       full_validation:
@@ -45,7 +45,7 @@ jobs:
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
-      - name: Require latest main and successful push CI for its exact SHA
+      - name: Require latest main and successful Web CI for its exact SHA
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,8 +54,10 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)" = "$SOURCE_SHA"
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$SOURCE_SHA&status=success")
-          test "$(jq '.workflow_runs | length' <<< "$runs")" -gt 0
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web-ci.yml/runs?event=push&branch=main&head_sha=$SOURCE_SHA&status=success")
+          run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs")
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name == "web-required" and .conclusion == "success") | .id' | grep -E '^[0-9]+$'
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
   prepare:
     needs: source

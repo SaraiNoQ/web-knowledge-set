@@ -9,14 +9,14 @@
 单用户、本机优先的互联网知识库。输入一个公开网页地址，织页会留下正文、来源和可编辑的 Markdown；<br>
 搜索、文件夹、知识地图、备份与可选的 AI 派生，全部在你自己这台机器上完成。
 
-[![release](https://img.shields.io/github/v/release/SaraiNoQ/web-knowledge-set?style=flat-square&label=release&color=bd412c)](https://github.com/SaraiNoQ/web-knowledge-set/releases/latest)
+[![release](https://img.shields.io/github/v/release/SaraiNoQ/web-knowledge-set?style=flat-square&label=release&color=bd412c)](https://github.com/SaraiNoQ/web-knowledge-set/releases)
 [![license](https://img.shields.io/github/license/SaraiNoQ/web-knowledge-set?style=flat-square&color=2f6f4f)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Apple%20Silicon-4a4439?style=flat-square)
 ![stack](https://img.shields.io/badge/Tauri%202%20%C2%B7%20React%2019%20%C2%B7%20TypeScript%20%C2%B7%20SQLite-4a4439?style=flat-square)
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-[下载桌面端](https://github.com/SaraiNoQ/web-knowledge-set/releases/latest) · [使用手册](docs/README.md) · [功能台账](docs/FEATURES.md) · [安全边界](docs/SECURITY.md)
+[下载桌面端](https://github.com/SaraiNoQ/web-knowledge-set/releases) · [使用手册](docs/README.md) · [功能台账](docs/FEATURES.md) · [安全边界](docs/SECURITY.md)
 
 </div>
 
@@ -52,7 +52,7 @@
 
 ### 桌面端
 
-从 [GitHub Releases](https://github.com/SaraiNoQ/web-knowledge-set/releases) 下载。1.1.0 起按系统选择：
+从 [GitHub Releases](https://github.com/SaraiNoQ/web-knowledge-set/releases) 下载。较早的版本可能把安装包放在同一条 Release；分平台发布后，macOS 对应 `vX.Y.Z`，Windows 对应 `vX.Y.Z-windows`，Linux 对应 `vX.Y.Z-linux`。同一版本的平台可能陆续发布，以各平台实际列出的资产为准：
 
 - **macOS Apple Silicon**：`Zhiye_*_aarch64.dmg` 或 `.pkg`。ad-hoc 签名、未获 Apple 公证。
 - **Windows x86-64**：`Zhiye_*_x64-setup.exe`。未签名，需要 Edge WebView2，Windows 10/11 客户端尚未逐台验收；内置 Chromium 剪藏的上游不正式支持 Windows 10。
