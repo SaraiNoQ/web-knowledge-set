@@ -44,7 +44,7 @@ if (!option("--prepared")) {
   const keychain = join(source, "src-tauri/src/keychain.rs");
   writeFileSync(keychain, readFileSync(keychain, "utf8").replaceAll("io.github.sarainoq.zhiye.llm", conf.identifier + ".llm").replaceAll("dev.local.zhiye.llm", conf.identifier + ".legacy.llm"));
   mkdirSync(join(source, "src-tauri/binaries"), { recursive: true });
-  copyFileSync(process.execPath, join(source, `src-tauri/binaries/node-${arch() === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`));
+  copyFileSync(process.execPath, join(source, `src-tauri/binaries/zhiye-node-${arch() === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`));
   mkdirSync(join(source, "desktop-resources"));
   symlinkSync("/Applications/织页.app/Contents/Resources/runtime", join(source, "desktop-resources/runtime"));
   run("cargo", ["build", "--release", "--offline", "--locked", "--manifest-path", join(source, "src-tauri/Cargo.toml"), "--target-dir", join(root, "target")]);
@@ -67,7 +67,7 @@ writeFileSync(page, readFileSync(page, "utf8").replace(/<script src="\/map-perfo
 copyFileSync(join(repo, "scripts/map-performance-browser.js"), join(source, "dist/map-performance-browser.js"));
 const app = join(root, "织页性能验收.app"), contents = join(app, "Contents"), macos = join(contents, "MacOS");
 mkdirSync(macos, { recursive: true }); mkdirSync(join(contents, "Resources/runtime/dist-server/server"), { recursive: true });
-copyFileSync(join(root, "target/release/zhiye"), join(macos, "zhiye")); copyFileSync(process.execPath, join(macos, "node"));
+copyFileSync(join(root, "target/release/zhiye"), join(macos, "zhiye")); copyFileSync(process.execPath, join(macos, "zhiye-node"));
 const plist = { CFBundleIdentifier: conf.identifier, CFBundleName: "织页性能验收", CFBundleDisplayName: "织页性能验收", CFBundleExecutable: "zhiye", CFBundlePackageType: "APPL", CFBundleVersion: "1", CFBundleShortVersionString: "1.0.9", NSHighResolutionCapable: true, LSMinimumSystemVersion: "13.5" };
 const plistPath = join(contents, "Info.plist"); writeFileSync(plistPath, JSON.stringify(plist)); run("plutil", ["-convert", "xml1", plistPath]);
 writeFileSync(join(contents, "Resources/runtime/package.json"), '{"type":"module"}');

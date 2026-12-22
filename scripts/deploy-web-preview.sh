@@ -199,7 +199,7 @@ case "$command" in
       echo "run pnpm desktop:prepare before staging" >&2
       exit 1
     }
-    set -- "$source_root"/src-tauri/binaries/node-*
+    set -- "$source_root"/src-tauri/binaries/zhiye-node-*
     [ "$#" -eq 1 ] && [ -x "$1" ] || { echo "expected one prepared Node binary" >&2; exit 1; }
     ensure_layout
     target=$RELEASES/$sha
