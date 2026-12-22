@@ -15,6 +15,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("zhiye.interfaceTheme", "paper-ink");
     localStorage.setItem("zhiye.reader-tools.enabled", '["translation"]');
+    localStorage.setItem("zhiye:reader-sidebar:v1", JSON.stringify({ hidden: ["history"] }));
   });
   await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
   await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
