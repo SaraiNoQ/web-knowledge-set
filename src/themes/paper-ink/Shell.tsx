@@ -3,12 +3,10 @@ import type { NavigationProps } from "../default/Shell";
 import { Button, IconButton } from "../../components/ui/Controls";
 import { WorkspaceIcon } from "../../components/ui/WorkspaceIcon";
 
-function PaperMark() {
-  return <svg aria-hidden="true" viewBox="0 0 32 32" width="31" height="31">{Array.from({length: 9}, (_, i) => <path key={i} d={`M${3+i*3.2} ${10-Math.abs(i-4)*1.8}v19`} stroke="currentColor" strokeWidth="2.3" strokeDasharray="2.2 1.2"/>)}</svg>;
-}
+import { BrandMark } from "../../components/BrandMark";
 
 export function PaperWordmark() {
-  return <><PaperMark /><strong>织页</strong></>;
+  return <><BrandMark paperInk size={30} /><strong>织页</strong></>;
 }
 
 export function PaperNavigation({ children, onClickCapture }: NavigationProps) {
@@ -20,7 +18,7 @@ export function PaperBrand({ onHome, onImport, onSearch, searchOpen, guard }: {
 }) {
   return <header className="ink-brand" onClickCapture={guard}>
     <Button variant="ghost" aria-label="织页 Zhiye，返回首页" data-navigation="返回首页" onClick={onHome}>
-      <PaperMark />
+      <BrandMark paperInk size={30} />
       <strong>织页</strong><small>Zhiye</small>
     </Button>
     <div className="ink-brand-actions">

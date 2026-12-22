@@ -17,6 +17,7 @@ function apply(value: string | null) {
   current = !isDesktop && value && Object.hasOwn(interfaceThemes, value) ? value as InterfaceTheme : "default";
   if (current === "default") delete document.documentElement.dataset.interfaceTheme;
   else document.documentElement.dataset.interfaceTheme = current;
+  document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", current === "paper-ink" ? "/favicon-paper-ink.svg" : "/favicon.svg");
   const windowsInk = current === "paper-ink" && /\bWindows NT\b/i.test(navigator.userAgent);
   document.documentElement.toggleAttribute("data-ink-windows", windowsInk);
   if (windowsInk) {

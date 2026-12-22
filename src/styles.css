@@ -2270,3 +2270,8 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
 }
 
 :is(.backup-facts,.safety-overview,.map-total,.reading-number,.paper-reader-zoom,.paper-reader-pages) { font-variant-numeric: tabular-nums; }
+
+.zhiye-brand-mark { display: block; flex: 0 0 auto; object-fit: contain; }
+button.ui-button.rail-brand:has(.zhiye-brand-mark):not(:has(strong)),
+.brand-seal.brand-seal--mark { background: transparent; border-color: transparent; box-shadow: none; }
+.brand-seal--mark > .zhiye-brand-mark { width: 100%; height: 100%; }

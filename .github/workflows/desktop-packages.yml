@@ -32,6 +32,9 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Preserve repository bytes on Windows
+        if: matrix.platform == 'windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
