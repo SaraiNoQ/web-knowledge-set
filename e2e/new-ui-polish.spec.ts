@@ -51,7 +51,7 @@ test("paper ink home editor previews the current list and edits each cover indep
   await editor.locator(".home-article-select").first().click();
   await expect(title).toHaveText("阅读与写作");
   await preview.locator('input[type="file"]').setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
-  await expect(preview.getByRole("alert")).toContainText("图片无法读取");
+  await expect(preview.getByRole("alert")).toContainText("只支持有效的 PNG、JPEG 和静态 WebP 图片");
   await expect(editor.getByRole("button", { name: "重新加载" })).toHaveCount(0);
   await expect(shortTitle).toHaveValue("阅读与写作");
   await expect(preview.getByRole("button", { name: "麦黄" })).toHaveAttribute("aria-pressed", "true");
