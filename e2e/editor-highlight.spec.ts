@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("editor colors, recolors and clears selected text without changing neighboring text", async ({ page, request }) => {
+test("editor colors, recolors and clears selected text without changing neighboring text", async ({ page, request }, testInfo) => {
   await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
   const listing = await request.get("/api/documents");
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
@@ -20,6 +20,25 @@ test("editor colors, recolors and clears selected text without changing neighbor
     await expect(editor).toBeFocused();
   };
   const preview = page.locator(".markdown-preview");
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 770 });
+  await select.click();
+  const colors = page.getByRole("dialog", { name: "文字背景色" });
+  await expect(colors.getByRole("button")).toHaveCount(13);
+  const bounds = (await colors.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(770);
+  await expect(colors.getByRole("button", { name: "浅黄色", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(colors.getByRole("button", { name: "橙色", exact: true })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("highlight-palette-narrow.png") });
+  await page.keyboard.press("Escape");
+  await expect(colors).toHaveCount(0);
+  await expect(select).toBeFocused();
+  await page.setViewportSize(desktop);
+  await editor.focus();
   await expect(page.getByRole("toolbar", { name: "选区操作" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "添加高亮", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "添加高亮", exact: true }).click();
