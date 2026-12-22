@@ -116,7 +116,8 @@ test("web interface theme persists independently of light and dark appearance", 
   await page.setViewportSize({ width: 1440, height: 960 });
   const listing = await request.get("/api/documents");
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
-  const notes = ["卡片笔记的三个习惯", "如何重读一本书"];
+  const noteKey = Date.now();
+  const notes = [`卡片笔记的三个习惯 ${noteKey}`, `如何重读一本书 ${noteKey}`];
   for (const name of notes) {
     const { document: note } = await (await request.post("/api/documents", { headers, data: { title: name } })).json();
     expect((await request.patch(`/api/documents/${note.id}`, { headers, data: { revision: note.revision, markdown: name + "：读完一节，合上书，用自己的话记下一个想法。" } })).ok()).toBe(true);
@@ -207,11 +208,11 @@ test("web interface theme persists independently of light and dark appearance", 
   await menu.getByRole("button", { name: "指定文章" }).click();
   const search = menu.getByRole("textbox", { name: "搜索文章标题" });
   await search.fill("卡片");
-  await menu.getByRole("checkbox", { name: notes[0] }).check();
-  await expect(menu.getByRole("checkbox", { name: notes[1] })).toHaveCount(0);
+  await menu.getByRole("checkbox", { name: notes[0], exact: true }).check();
+  await expect(menu.getByRole("checkbox", { name: notes[1], exact: true })).toHaveCount(0);
   await search.fill("");
-  await menu.getByRole("checkbox", { name: notes[1] }).check();
-  await expect(menu.getByRole("checkbox", { name: notes[0] })).toBeChecked();
+  await menu.getByRole("checkbox", { name: notes[1], exact: true }).check();
+  await expect(menu.getByRole("checkbox", { name: notes[0], exact: true })).toBeChecked();
   const area = await menu.boundingBox();
   const composer = await assistant.boundingBox();
   expect(area!.y + area!.height).toBeLessThan((await send.boundingBox())!.y + 4);
