@@ -517,7 +517,10 @@ pub fn run() {
             }
 
             let runtime_dir = resource_dir.join("runtime");
-            let server_entry = runtime_dir.join("dist-server").join("server").join("index.js");
+            let server_entry = runtime_dir
+                .join("dist-server")
+                .join("server")
+                .join("index.js");
             // Tauri may return a verbatim Windows resource directory. Node's
             // entry-point resolver needs a conventional drive-absolute path.
             #[cfg(windows)]
