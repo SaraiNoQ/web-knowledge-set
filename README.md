@@ -50,12 +50,15 @@
 
 ## 快速开始
 
-### macOS 桌面端
+### 桌面端
 
-从 [Releases](https://github.com/SaraiNoQ/web-knowledge-set/releases/latest) 下载最新的 `Zhiye_*_aarch64.dmg`。
+从 [GitHub Releases](https://github.com/SaraiNoQ/web-knowledge-set/releases) 下载。1.1.0 起按系统选择：
 
-> [!IMPORTANT]
-> 桌面端目前使用 **ad-hoc 签名，未经 Apple 公证，也不提供自动更新**。首次打开需要在「系统设置 → 隐私与安全性」中允许运行。
+- **macOS Apple Silicon**：`Zhiye_*_aarch64.dmg` 或 `.pkg`。ad-hoc 签名、未获 Apple 公证。
+- **Windows x86-64**：`Zhiye_*_x64-setup.exe`。未签名，需要 Edge WebView2，Windows 10/11 客户端尚未逐台验收；内置 Chromium 剪藏的上游不正式支持 Windows 10。
+- **Ubuntu / Debian amd64**：`Zhiye_*_amd64.deb`。可用 `sudo apt install ./Zhiye_1.1.0_amd64.deb` 安装；Ubuntu 22.04 的 CI 安装和启动已验收，Debian 桌面尚未单独验收。
+
+首次安装前可按随包 `SHA256SUMS` 校验。Windows / Linux 暂不提供系统钥匙串的 AI 密钥持久化。桌面安装包不提供自动更新。
 
 ### 本地 Web 模式
 
@@ -118,11 +121,3 @@ Tauri 2 · React 19 · TypeScript · Vite · `node:sqlite`（Node 24 内置）·
 目录收起后完全隐藏，点击左侧文档图标切换展开或收起，目录头部不再另设收起箭头。文章阅读时操作按钮与来源信息同排；在目录的“更多操作 → 重命名”修改标题，或双击面包屑标题（显示最多 20 个字符，完整标题保留；键盘 Enter/F2）直接编辑，Enter 保存、Esc/失焦取消。未保存的更改需先处理，远端修订冲突不会覆盖原文。左侧底部提供沉浸模式和太阳/月亮主题切换，深色模式保留原始图片与 PDF 的颜色；主题偏好保存在当前站点存储，存储不可用时仅对当前会话生效。
 
 目录顶部提供“列表 / 收藏 / 论文 / 回收站 / 搜索”五个图标切换，与文章标签栏同高，悬停可见名称提示。目录中的搜索分类仍提供完整筛选；功能栏搜索键则打开快捷搜索面板。完整搜索页可按标题、正文、来源信息、文件夹、文章/论文和收藏缩小范围；多个空格分隔的关键词须同时命中，标点按字面匹配。Aa 可开启大小写区分，默认对英文字母不区分大小写。结果按文档分组，提供真实命中高亮、折叠、更多上下文、排序和分页；点击标题或片段打开现有阅读器。完整搜索页的历史仅保留在当前会话中，可清除，不写入知识库或浏览器持久存储。
-
-### 1.1.0 桌面候选包
-
-- macOS：Apple Silicon `.dmg` / `.pkg`，ad-hoc 签名，未公证。
-- Windows：Windows 10/11 x86-64 `.exe`（NSIS），未签名，依赖 Microsoft Edge WebView2 Runtime。
-- Linux：amd64 `.deb`，面向 Ubuntu 22.04+ / Debian 12+；需要 GTK 3 与 WebKitGTK 4.1，建议用 `sudo apt install ./Zhiye_1.1.0_amd64.deb` 安装以解析依赖。
-
-候选包由原生 CI 构建；编译通过与各系统真机安装验收是两回事。候选包随 Actions 构建提供，不会自动发布。Windows / Linux 暂不提供系统钥匙串的 AI 密钥持久化。

@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      publish:
+        description: Publish a new version after full validation (false only builds macOS artifacts)
+        default: false
+        type: boolean
       source_sha:
         description: Full commit SHA to package
         required: true
@@ -17,6 +21,12 @@ permissions:
   actions: read
 
 jobs:
+  manual-ci:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish && inputs.source_sha == github.sha
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/desktop-1.1.0-installers')
     runs-on: macos-15
@@ -145,8 +155,10 @@ jobs:
           retention-days: 7
 
   windows-linux-release:
-    if: github.event_name == 'push'
-    needs: build
+    if: >-
+      always() && needs.build.result == 'success' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && needs.manual-ci.result == 'success'))
+    needs: [build, manual-ci]
     uses: ./.github/workflows/desktop-packages.yml
     permissions:
       contents: read
@@ -154,7 +166,8 @@ jobs:
       release_source_sha: ${{ needs.build.outputs.sha }}
 
   publish:
-    if: github.event_name == 'push'
+    if: >-
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: [build, windows-linux-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -181,9 +194,13 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          test "$GITHUB_REF_NAME" = "v$VERSION"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          TAG="v$VERSION"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then test "$GITHUB_REF_NAME" = "$TAG"; fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$SOURCE_SHA"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
+          fi
           for platform in macos windows linux; do
             (cd "artifacts/$platform" && sha256sum --strict --check SHA256SUMS)
           done
@@ -191,18 +208,23 @@ jobs:
           cp "artifacts/macos/Zhiye_${VERSION}_aarch64.dmg" "artifacts/macos/Zhiye_${VERSION}_aarch64.pkg" artifacts/macos/RELEASE_NOTES.md release-assets/
           cp "artifacts/windows/Zhiye_${VERSION}_x64-setup.exe" "artifacts/linux/Zhiye_${VERSION}_amd64.deb" release-assets/
           (cd release-assets && sha256sum *.deb *.dmg *.exe *.pkg RELEASE_NOTES.md > SHA256SUMS)
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release already exists; do not replace tags/assets blindly' >&2
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Atomic create: refuses existing tags (including races); token origin does not retrigger tag workflows.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" --silent
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "织页 $VERSION（macOS / Windows / Linux）" \
             --notes-file release-assets/RELEASE_NOTES.md release-assets/*
           mkdir downloaded-assets
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir downloaded-assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded-assets
           cmp release-assets/SHA256SUMS downloaded-assets/SHA256SUMS
           (cd downloaded-assets && sha256sum --strict --check SHA256SUMS)
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$SOURCE_SHA"
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
-          test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
