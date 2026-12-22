@@ -3,6 +3,8 @@ name: macOS DMG build
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_sha:
@@ -16,27 +18,31 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/desktop-1.1.0-installers')
     runs-on: macos-15
     timeout-minutes: 90
     outputs:
       sha: ${{ steps.source.outputs.sha }}
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Validate exact current main source before checkout
+      - name: Validate exact source before checkout
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             SOURCE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
-          else
+          elif [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             test "$GITHUB_REF" = refs/heads/main
             [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
+          fi
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -67,6 +73,7 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${value.version}\n`);
           JS
       - name: Reuse exact-source CI, requiring the full tag run before publication
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}

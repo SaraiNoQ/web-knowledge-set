@@ -48,7 +48,7 @@ cleanup() {
   quit_app
   if [[ -n "$crashed_sidecar_pid" ]]; then
     sidecar_command=$(ps -p "$crashed_sidecar_pid" -o command= 2>/dev/null || true)
-    if [[ "$sidecar_command" == *"$APP/Contents/MacOS/node"* ]]; then
+    if [[ "$sidecar_command" == *"$APP/Contents/MacOS/zhiye-node"* ]]; then
       kill -9 "$crashed_sidecar_pid" >/dev/null 2>&1 || true
     fi
   fi
@@ -73,7 +73,7 @@ wait_for_source() {
   echo "Timed out waiting for capture: $source_url" >&2
   [[ -f "$INTENT_MARKER" ]] && { echo 'Desktop intent stages:' >&2; cat "$INTENT_MARKER" >&2; }
   [[ -f "$ERROR_MARKER" ]] && { echo 'Desktop startup error:' >&2; cat "$ERROR_MARKER" >&2; }
-  ps -axo pid,ppid,command | grep -E 'zhiye|Zhiye Smoke|Contents/MacOS/node' >&2 || true
+  ps -axo pid,ppid,command | grep -E 'zhiye|Zhiye Smoke|Contents/MacOS/zhiye-node' >&2 || true
   find "$DATA_DIR" -maxdepth 1 -type f -print >&2 || true
   return 1
 }
@@ -131,7 +131,7 @@ wait_for_source "$CUSTOM_URL"
 [[ $(pgrep -x zhiye | wc -l | tr -d ' ') == "1" ]]
 
 app_pid=$(pgrep -x zhiye)
-crashed_sidecar_pid=$(pgrep -f "$APP/Contents/MacOS/node")
+crashed_sidecar_pid=$(pgrep -f "$APP/Contents/MacOS/zhiye-node")
 [[ -n "$app_pid" && -n "$crashed_sidecar_pid" ]]
 [[ "$crashed_sidecar_pid" != *$'\n'* ]]
 kill -9 "$app_pid"
@@ -139,7 +139,7 @@ for _ in {1..10}; do
   kill -0 "$crashed_sidecar_pid" >/dev/null 2>&1 || break
   sleep 1
 done
-if kill -0 "$crashed_sidecar_pid" >/dev/null 2>&1 || pgrep -f "$APP/Contents/MacOS/node" >/dev/null; then
+if kill -0 "$crashed_sidecar_pid" >/dev/null 2>&1 || pgrep -f "$APP/Contents/MacOS/zhiye-node" >/dev/null; then
   echo "Tauri SIGKILL left the Node sidecar running" >&2
   exit 1
 fi
