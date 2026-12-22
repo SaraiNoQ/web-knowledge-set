@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11 xdotool
       - name: Install project dependencies and validate delivery policy
         run: |
           set -euo pipefail
@@ -97,11 +97,22 @@ jobs:
           find unpacked/usr/lib -type f -path '*/runtime/dist/index.html' | grep .
           find unpacked/usr/lib -type f -path '*/runtime/dist-server/server/index.js' | grep .
           sudo apt-get install -y "$PWD/$installer"
-          xvfb-run -a /usr/bin/zhiye >/dev/null & launcher=$!
-          sleep 12
-          kill -0 "$launcher"
-          pgrep -f '/usr/bin/zhiye-node' >/dev/null
-          pkill -TERM -f '^/usr/bin/zhiye([[:space:]]|$)' || true
+          xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
+            export XDG_DATA_HOME="$RUNNER_TEMP/zhiye-smoke-data"
+            /usr/bin/zhiye >"$RUNNER_TEMP/zhiye-linux-smoke.log" 2>&1 & app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            for _ in $(seq 1 40); do
+              if pgrep -P "$app" -x zhiye-node >/dev/null && xdotool search --onlyvisible --pid "$app" >/dev/null; then
+                exit 0
+              fi
+              if ! kill -0 "$app" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            xdotool search --onlyvisible --pid "$app" getwindowname %@ || true
+            ps -o pid,ppid,comm --ppid "$app" || true
+            cat "$RUNNER_TEMP/zhiye-linux-smoke.log"
+            exit 1
+          '
           (cd release-assets && sha256sum *.deb > SHA256SUMS)
       - name: Verify and stage the x64 Windows installer
         if: matrix.platform == 'windows'
