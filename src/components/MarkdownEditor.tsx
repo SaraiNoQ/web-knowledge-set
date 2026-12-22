@@ -19,6 +19,8 @@ import { INLINE_FORMATS, inlineFormat, inlineFormatActive, blockFormat, insertFo
 import { IconButton, Select } from "./ui/Controls";
 import { sourceAnchorRange, type SourceAnchor } from "../../shared/reader-tools";
 
+import { publishEditorSelection, clearEditorSelection } from "../reader-tools/selection";
+
 import { api } from "../api";
 import { prepareEditorImage } from "../editor-image";
 
@@ -319,6 +321,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
               onChangeRef.current(update.state.doc.toString());
             }
             if (update.docChanged || update.selectionSet) {
+              const selection = update.state.selection.main;
+              if (selection.empty) clearEditorSelection();
+              if (!selection.empty) update.view.requestMeasure({
+                read: (view) => view.coordsAtPos(view.state.selection.main.to),
+                write: (bounds, view) => { const selected = view.state.selection.main; if (!selected.empty && bounds) publishEditorSelection(view.state.doc.toString(), selected.from, selected.to, { left: bounds.left, top: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }); },
+              });
               const active = INLINE_FORMATS.filter((item) => inlineFormatActive(update.state, item.id)).map((item) => item.id);
               const canUndo = undoDepth(update.state) > 0, canRedo = redoDepth(update.state) > 0;
               setTools((previous) => previous.undo === canUndo && previous.redo === canRedo && previous.active.join() === active.join() ? previous : { active, undo: canUndo, redo: canRedo });
