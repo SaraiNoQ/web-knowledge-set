@@ -19,6 +19,7 @@ test("reader sidebar keeps short tabs typography and scrolling usable across siz
   await page.addInitScript(() => {
     localStorage.setItem("zhiye.theme", "light");
     localStorage.setItem("zhiye.reader-tools.enabled", '["translation"]');
+    localStorage.setItem("zhiye:reader-sidebar:v1", JSON.stringify({ hidden: ["history"] }));
     localStorage.setItem("zhiye.reader-tool.translation.$settings", JSON.stringify({ schemaVersion: 1, values: {
       automatic: false, language: "zh-CN", glossary: { revision: 1,
         terms: Array.from({ length: 24 }, (_, index) => ({ source: `Evidence-led research terminology ${index + 1}`, target: `证据与长期知识研究术语 ${index + 1}` })) },
@@ -127,7 +128,7 @@ test("reader sidebar keeps short tabs typography and scrolling usable across siz
   await expect(content.getByRole("heading", { name: /^摘录与笔记/u })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("reader-sidebar-management-mobile-dark.png"), animations: "disabled" });
   await writeFile(testInfo.outputPath("reader-sidebar-layout.json"), JSON.stringify(evidence, null, 2));
-  await sidebar.getByRole("button", { name: /^收起/u }).click();
+  await header.getByRole("button", { name: "收起阅读工具", exact: true }).click();
   await expect(sidebar).toBeHidden();
   await expect(page.getByRole("button", { name: "展开侧栏", exact: true })).toBeFocused();
 });

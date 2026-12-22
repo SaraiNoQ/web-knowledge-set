@@ -36,8 +36,12 @@ test("sidebar settings persist and saved article versions can be inspected and r
   await settings().click();
   await page.getByRole("button", { name: "右侧边栏", exact: true }).click();
   await page.getByRole("checkbox", { name: "记录文章编辑历史" }).check();
-  await page.getByRole("button", { name: "上移历史" }).click();
-  await page.getByRole("button", { name: "上移历史" }).click();
+  const order = page.getByRole("list", { name: "文章侧栏预览" }).getByRole("listitem");
+  await expect(order.filter({ hasText: "历史" })).toHaveCount(1);
+  const initial = await order.allTextContents();
+  for (let index = initial.indexOf("历史"); index > 0; index--) {
+    await page.getByRole("button", { name: "上移历史" }).click();
+  }
   const outline = page.getByRole("checkbox", { name: "显示大纲" });
   await outline.uncheck();
   await page.getByRole("button", { name: "返回列表" }).click();
