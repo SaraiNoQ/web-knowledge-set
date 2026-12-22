@@ -192,7 +192,7 @@ for (const cloud of [false, true]) {
       await page.getByRole("dialog", { name: "快捷查找", exact: true }).getByRole("option", { name: /新建空白文章/ }).click();
     } };
     await create.click();
-    if (cloud) await page.getByRole("button", { name: "编辑" }).click();
+    if (cloud) await page.getByRole("button", { name: "编辑", exact: true }).click();
     if (cloud) {
       await page.getByRole("button", { name: /^修改标题：/u }).dblclick();
       await page.getByRole("textbox", { name: "文章标题", exact: true }).fill("第一篇工作笔记");
@@ -210,7 +210,7 @@ for (const cloud of [false, true]) {
     await tabTitle.hover();
     await expect(tabTitle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(tabTitle).toHaveCSS("box-shadow", "none");
-    if (cloud) await page.getByRole("button", { name: "编辑" }).click();
+    if (cloud) await page.getByRole("button", { name: "编辑", exact: true }).click();
     if (cloud) {
       await page.getByRole("button", { name: /^修改标题：/u }).dblclick();
       await page.getByRole("textbox", { name: "文章标题", exact: true }).fill("第二篇工作笔记");
@@ -236,7 +236,7 @@ for (const cloud of [false, true]) {
       await expect(page.getByLabel("作者", { exact: true })).toHaveValue("尚未保存的作者");
       await page.getByLabel("作者", { exact: true }).fill("");
     }
-    if (cloud) await page.getByRole("button", { name: "编辑" }).click();
+    if (cloud) await page.getByRole("button", { name: "编辑", exact: true }).click();
     await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("尚未保存的内容。");
     await page.getByRole("button", { name: "关闭文章：第一篇工作笔记" }).click();
     const dialog = page.getByRole("alertdialog", { name: "存在未保存修改" });

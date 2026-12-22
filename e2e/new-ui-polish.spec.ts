@@ -122,7 +122,10 @@ test("new reading UI keeps covers, keyboard tabs and editor usable across sizes"
   // The theme attribute may change a frame before the new colors are painted.
   await expect.poll(() => editor.evaluate(element => getComputedStyle(element).color)).not.toBe(lightInk);
   const darkInk = await editor.evaluate(element => getComputedStyle(element).color);
-  await expect(editor.locator(".home-article-select").first()).toHaveCSS("color", darkInk);
+  const inactive = editor.locator('.home-article-select[aria-pressed="false"]').first();
+  const active = editor.locator('.home-article-select[aria-pressed="true"]');
+  await expect(inactive).toHaveCSS("color", darkInk);
+  await expect(active).not.toHaveCSS("color", darkInk);
   await page.screenshot({ path: "/tmp/new-ui-editor-dark.png", fullPage: true, animations: "disabled" });
   await editor.locator(".home-cover-preview").scrollIntoViewIfNeeded();
   await expect(editor.getByRole("button", { name: "保存布置", exact: true })).toBeInViewport();
