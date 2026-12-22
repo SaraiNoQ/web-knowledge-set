@@ -150,6 +150,7 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Silent installer failed: $($setup.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA "织页/zhiye.exe"
           if (!(Test-Path $installed)) { throw "Installed executable missing: $installed" }
+          $env:ZHIYE_WINDOWS_INSTALL_SMOKE = '1'
           $app = Start-Process -FilePath $installed -PassThru
           try {
             $ready = $false
