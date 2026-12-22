@@ -22,7 +22,7 @@ function loadRenderer() {
   });
 }
 
-export function MermaidDiagram({ source, fallback }: { source: string; fallback: ReactNode }) {
+export function MermaidDiagram({ source, fallback, offset }: { source: string; fallback: ReactNode; offset?: number }) {
   const host = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [result, setResult] = useState<{ source: string; image?: string }>();
@@ -61,10 +61,10 @@ export function MermaidDiagram({ source, fallback }: { source: string; fallback:
   }, [source, allowed, near]);
 
   if (allowed && result?.source === source && result.image) {
-    return <div ref={host} className="mermaid-diagram"><img src={result.image} alt="Mermaid 图表" onError={() => setResult({ source })} /></div>;
+    return <div ref={host} className="mermaid-diagram" data-source-offset={offset}><img src={result.image} alt="Mermaid 图表" onError={() => setResult({ source })} /></div>;
   }
   const failed = !allowed || (result?.source === source && !result.image);
-  return <div ref={host} className="mermaid-source">
+  return <div ref={host} className="mermaid-source" data-source-offset={offset}>
     {failed && <p role="status">{allowed ? "Mermaid 图表无法渲染，已保留源码。" : "Mermaid 图表过长或含有配置指令，已保留源码。"}</p>}
     {fallback}
   </div>;
