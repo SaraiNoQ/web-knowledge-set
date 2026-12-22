@@ -556,7 +556,7 @@ test("quick and sidebar search present plain excerpts and keep literal asset sea
 test("paper ink search cycles sort modes and shows readable matches and history", async ({ page, request }, info) => {
   await page.addInitScript(() => localStorage.setItem("zhiye.interfaceTheme", "paper-ink"));
   const hash = "3a7f".repeat(16);
-  const keyword = `ZHIYE${Date.now()}`;
+  const keyword = `ZHIYE${String(Date.now()).replace(/\d/g, digit => 'GHIJKLMNOP'[Number(digit)])}`;
   const title = `${keyword} 只打草稿，定稿还得设计师来`;
   await seed(request, title, `![插图](zhiye://asset/${hash})\n\n让 ${keyword} 做个开关、做个按钮，出来的只是草稿。真正定稿时，还要判断每个状态是否清楚。`);
   await seed(request, "设计笔记：从草稿到成品", `用 ${keyword} 做第一版，再把时间留给排版与交互。`);
@@ -592,7 +592,7 @@ test("paper ink search cycles sort modes and shows readable matches and history"
   expect(icons.size).toBe(3);
   await sort.press("Escape");
   const item = panel.locator(".library-search-result").filter({ has: page.getByRole("button", { name: title, exact: true }) });
-  await expect(item.locator(".library-search-snippets")).toContainText("让 AI 做个开关");
+  await expect(item.locator(".library-search-snippets")).toContainText(`让 ${keyword} 做个开关`);
   await expect(item.locator(".library-search-snippets")).not.toContainText("3a7f");
   await item.getByRole("button", { name: /^折叠/ }).click();
   await expect(item.locator(".library-search-snippets")).toHaveCount(0);

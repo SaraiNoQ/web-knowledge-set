@@ -22,7 +22,8 @@ for (const cloud of [false, true]) test(`map uses shared UI controls in ${cloud 
     }
     const slider = filters.getByRole("slider", { name: "相似要求" });
     await expect(slider).toHaveClass(/ui-range/);
-    await expect(slider).toHaveCSS("height", "5px");
+    await expect(slider).toHaveCSS("height", "32px");
+    await expect(slider).toHaveCSS("background-size", "100% 4px");
     expect(await slider.evaluate(element => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
     await page.screenshot({ path: info.outputPath(`map-${cloud ? "web" : "desktop"}-${theme}.png`) });
   }
