@@ -192,6 +192,22 @@ jobs:
                       $pattern = $null
                       if ($_.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
                       elseif ($_.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
+                      else {
+                        # Chromium's native details control may expose neither pattern.
+                        Add-Type -TypeDefinition @"
+            using System.Runtime.InteropServices;
+            public class ZhiyeSmokeMouse {
+              [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+              [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);
+            }
+            "@
+                        $rect = $_.Current.BoundingRectangle
+                        if (!$rect.IsEmpty) {
+                          [ZhiyeSmokeMouse]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2)) | Out-Null
+                          [ZhiyeSmokeMouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+                          [ZhiyeSmokeMouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+                        }
+                      }
                     }
                   Start-Sleep -Milliseconds 300
                   $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
