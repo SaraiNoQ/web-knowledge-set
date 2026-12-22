@@ -4002,7 +4002,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const trashPreview = cloudMode && currentDoc?.id === selectedId && Boolean(currentDoc?.deletedAt);
   useReaderContext(currentDoc && !trashPreview && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
     id: currentDoc.id, title: currentDoc.title, revision: currentDoc.revision, kind: currentDoc.kind, folderId: currentDoc.folderId,
-    blockedReason: derivedBlockedReason, hideSelectionActions: currentDoc.kind === "article" && mode !== "preview",
+    blockedReason: derivedBlockedReason, hideSelectionActions: currentDoc.kind === "article" && mode !== "preview" && (!(webArticleMode || inkWorkspace) || cloudEditing),
   } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
     return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal brand-seal--mark"><BrandMark size={48} /></span><p>正在打开知识库…</p></main>;
