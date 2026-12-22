@@ -76,3 +76,20 @@ test("successful tweet uploads only after every MP4 fits and then completes", as
     assert.deepEqual(await readdir(root), []);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("tweet job reports a denied metadata request instead of a generic download failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "video-metadata-denied-"));
+  const job: VideoJob = { id: "00000000-0000-4000-8000-000000000001", documentId: "doc", sourceUrl: "https://x.com/i/status/1577719286659006464", maxBytes: 32, epoch: "test", leaseToken: "lease" };
+  const fetcher: typeof fetch = async (input, init) => {
+    const { pathname } = new URL(String(input));
+    if (pathname.endsWith("/source")) return new Response(null, { status: 403, headers: { "X-Video-Metadata-Provider": "x-embed" } });
+    assert.ok(pathname.endsWith("/complete"));
+    assert.deepEqual(JSON.parse(String(init?.body)), { leaseToken: job.leaseToken, status: "failed", errorCode: "VIDEO_METADATA_ACCESS_DENIED" });
+    return Response.json({ ok: true });
+  };
+  try {
+    assert.deepEqual(await processVideoJob({ endpoint: "https://clip.test/video-worker", token: "v".repeat(43), temporaryDirectory: root }, job, fetcher),
+      { status: "failed", errorCode: "VIDEO_METADATA_ACCESS_DENIED", diagnostic: { stage: "metadata", httpStatus: 403, metadataProvider: "x-embed" } });
+    assert.deepEqual(await readdir(root), []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

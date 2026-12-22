@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 import { MAX_TWEET_VIDEO_BYTES, type TweetVideoJob } from "../shared/tweet-video.js";
-import { fetchTweetVideos, videoSourceFallback, videoSourceUrl } from "./x-video-source.js";
+import { fetchTweetVideos, videoSourceFallback, videoSourceUrl, XVideoSourceError } from "./x-video-source.js";
 
 export type VideoJob = TweetVideoJob;
 export interface VideoWorkerConfig { endpoint: string; token: string; temporaryDirectory: string }
@@ -74,12 +74,15 @@ export async function processVideoJob(config: VideoWorkerConfig, job: VideoJob, 
   let directory: string | undefined;
   let status: "ready" | "skipped" | "failed" = "failed";
   let errorCode: string | undefined;
+  let diagnostic: { stage: "metadata" | "download" | "upload"; httpStatus?: number; metadataProvider?: "x-api-v2" | "x-embed" } | undefined;
+  let stage: "metadata" | "download" | "upload" = "metadata";
   try {
     await mkdir(config.temporaryDirectory, { recursive: true, mode: 0o700 });
     const space = await statfs(config.temporaryDirectory);
     if (space.bavail * space.bsize < job.maxBytes + 64 * 1024 * 1024) throw new VideoDownloadError("VIDEO_STORAGE_FULL");
     const videos = await fetchTweetVideos(job.sourceUrl, { fetch: source, signal });
     if (!videos.length) throw new VideoDownloadError("NO_PUBLIC_VIDEO");
+    stage = "download";
     // Reject a known aggregate overflow without downloading any video bytes.
     let knownBytes = 0;
     for (const video of videos) {
@@ -113,6 +116,7 @@ export async function processVideoJob(config: VideoWorkerConfig, job: VideoJob, 
       total += file.bytes;
       files.push(file);
     }
+    stage = "upload";
     // No partial tweet is uploaded: all downloads must fit the aggregate budget first.
     for (const [index, file] of files.entries()) {
       const fileStream = createReadStream(file.path);
@@ -130,7 +134,11 @@ export async function processVideoJob(config: VideoWorkerConfig, job: VideoJob, 
     status = "ready";
   } catch (error) {
     const code = error instanceof VideoDownloadError ? error.code : (error as { code?: string })?.code;
-    errorCode = ["VIDEO_TOO_LARGE", "NO_PUBLIC_VIDEO", "VIDEO_FORMAT_UNSUPPORTED", "VIDEO_STORAGE_FULL"].includes(code ?? "") ? code : "VIDEO_DOWNLOAD_FAILED";
+    if (error instanceof XVideoSourceError) diagnostic = { stage, ...(error.httpStatus && { httpStatus: error.httpStatus }), ...(error.metadataProvider && { metadataProvider: error.metadataProvider }) };
+    else if (code !== "VIDEO_STORAGE_FULL") diagnostic = { stage };
+    errorCode = ["VIDEO_TOO_LARGE", "NO_PUBLIC_VIDEO", "VIDEO_FORMAT_UNSUPPORTED", "VIDEO_STORAGE_FULL",
+      "VIDEO_METADATA_ACCESS_DENIED", "VIDEO_METADATA_RATE_LIMITED", "VIDEO_SOURCE_UNAVAILABLE", "VIDEO_SOURCE_INVALID",
+      "VIDEO_METADATA_TOO_LARGE", "VIDEO_DOWNLOAD_INCOMPLETE", "VIDEO_UPLOAD_FAILED"].includes(code ?? "") ? code : "VIDEO_DOWNLOAD_FAILED";
     status = ["VIDEO_TOO_LARGE", "NO_PUBLIC_VIDEO", "VIDEO_FORMAT_UNSUPPORTED"].includes(errorCode ?? "") ? "skipped" : "failed";
   } finally {
     if (directory) await rm(directory, { recursive: true, force: true });
@@ -142,7 +150,7 @@ export async function processVideoJob(config: VideoWorkerConfig, job: VideoJob, 
   });
   if (!response.ok) { await response.body?.cancel(); throw new VideoDownloadError("VIDEO_COMPLETION_FAILED"); }
   await response.body?.cancel();
-  return { status, errorCode };
+  return { status, errorCode, ...(diagnostic && { diagnostic }) };
 }
 
 export async function runVideoWorker(config: VideoWorkerConfig, fetcher: Fetcher = fetch) {

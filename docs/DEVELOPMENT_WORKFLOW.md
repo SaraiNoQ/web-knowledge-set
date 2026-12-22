@@ -21,3 +21,7 @@ macOS 使用已安装的浏览器。缺少所需浏览器时，使用对应 PR C
 - 保留现有 Access 域名、数据库、存储、队列和浏览器资源。已发布迁移不可修改；高风险迁移通过 `cloudflare-manual-migration` 对具体 SHA 审批，重试保留待处理风险。遇到漂移或迁移阻塞时停止，禁止重建资源或手动回滚数据。
 - 遇到 `fetch failed`，读取该次 `evidence.json` 和 `/srv/zhiye-delivery/state/last-success.json`，确认失败端点与恢复状态。若为 `previous-pair-restored`，当前在线的是上一对 Worker。端点恢复后，在同一运行目录重建私有请求，执行一次 `bash scripts/server-release.sh --publish-only <private-request.json>`。该命令持有生产锁，复用原构建，仅重跑 plan、staging、publish。若为 `manual-required`、端点持续不可用或重试失败，停止并报告。
 - 记录源码、Worker 版本、迁移或恢复结果及 smoke 结果，保护凭据并清理私有请求。登录态业务验收单独记录。发布证据使用 Actions 摘要和 artifact，正式发布或重要事故才更新 Git 证据文档。
+
+### X 推文视频
+
+如果发布证据停在 `live-download-outcome`，先看 `workerStage`、`workerCode` 和可用的 `upstreamStatus`。公开嵌入接口返回 401/403 表示该请求未获准，不等于 MP4 下载失败或推文不存在。可由管理员为 **clip Worker** 配置 Cloudflare Secret `X_VIDEO_API_BEARER_TOKEN`，使用具备 Post Lookup 权限和额度的 X Developer 应用。配置后，视频任务通过 [X API v2 Post Lookup](https://docs.x.com/x-api/posts/get-post-by-id) 获取该推文自己的媒体清单，再从 X CDN 下载；令牌仅发给官方 API。未配置时继续使用公开嵌入接口。官方 API 可能按量收费，请先确认额度和消费上限；不要把令牌写入仓库、变量明文或聊天。

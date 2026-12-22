@@ -3215,3 +3215,83 @@ test("cloud article is created directly in an existing folder or not created at 
     assert.equal(db.sqlite.prepare("SELECT folder_id FROM cloud_documents").get()?.folder_id, id);
   } finally { db.sqlite.close(); }
 });
+
+test("official X video metadata uses a fixed post lookup and never sends its secret to the media CDN", async () => {
+  const { env, db } = sqliteEnvironment();
+  installVideoWorker(db);
+  const job = await pendingVideoJob(env, db, "tweet-video-x-v2");
+  const original = globalThis.fetch;
+  const calls: Request[] = [];
+  const xToken = "test-x-application-secret";
+  const postId = "1577719286659006464";
+  const metadata = `https://cdn.syndication.twimg.com/tweet-result?id=${postId}&token=3tojuiek1l`;
+  const cdn = "https://video.twimg.com/ext_tw_video/1/vid/a.mp4";
+  let reject = false;
+  globalThis.fetch = async (input, init) => {
+    const call = new Request(input, init);
+    calls.push(call);
+    if (reject) return new Response("provider's private response", { status: 403 });
+    return Response.json({ data: { id: postId } }, { headers: { "Set-Cookie": "private=1" } });
+  };
+  const get = (target: string) => handleClipRequest(videoWorkerRequest(
+    `/jobs/${job.id}/source?url=${encodeURIComponent(target)}`, undefined, { "X-Video-Lease": job.leaseToken }, "GET"),
+    { ...env, X_VIDEO_API_BEARER_TOKEN: xToken });
+  try {
+    assert.equal((await get("https://api.x.com/2/tweets/999")).status, 400);
+    assert.equal((await get(metadata.replace(postId, "999"))).status, 400);
+    assert.equal(calls.length, 0);
+    const response = await get(metadata);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("X-Video-Metadata-Provider"), "x-api-v2");
+    assert.equal(response.headers.get("Set-Cookie"), null);
+    const lookup = new URL(calls[0].url);
+    assert.equal(lookup.origin, "https://api.x.com");
+    assert.equal(lookup.pathname, `/2/tweets/${postId}`);
+    assert.equal(lookup.searchParams.get("expansions"), "attachments.media_keys");
+    assert.equal(lookup.searchParams.get("media.fields"), "type,variants");
+    assert.equal(calls[0].headers.get("Authorization"), `Bearer ${xToken}`);
+    assert.equal(calls[0].redirect, "manual");
+    await get(cdn);
+    assert.equal(calls[1].url, cdn);
+    assert.equal(calls[1].headers.get("Authorization"), null);
+    reject = true;
+    const denied = await get(metadata);
+    assert.equal(denied.status, 403);
+    assert.equal(await denied.text(), "");
+  } finally { globalThis.fetch = original; }
+});
+
+test("official X video metadata flows through the job bridge to MP4 storage without replacing the captured text", async () => {
+  const { processVideoJob } = await import("../server/tweet-video-worker.js");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { env, db, imagesBucket } = sqliteEnvironment();
+  installVideoWorker(db);
+  const job = await pendingVideoJob(env, db, "tweet-video-v2-end-to-end");
+  const tmp = await mkdtemp(join(tmpdir(), "zhiye-video-v2-"));
+  const original = globalThis.fetch;
+  const postId = "1577719286659006464";
+  const cdn = "https://video.twimg.com/ext_tw_video/1/vid/a.mp4";
+  const bytes = testMp4();
+  globalThis.fetch = async (input, init) => {
+    const source = new URL(String(input));
+    if (source.hostname === "api.x.com") return Response.json({
+      data: { id: postId, attachments: { media_keys: ["7_1"] } }, includes: { media: [
+        { media_key: "7_1", type: "video", variants: [{ url: cdn, bit_rate: 1000, content_type: "video/mp4" }] },
+      ] },
+    });
+    assert.equal(source.href, cdn);
+    return new Response(init?.method === "HEAD" ? null : bytes, { headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.byteLength) } });
+  };
+  try {
+    const result = await processVideoJob({ endpoint: "https://clip.example.com/api/browser-extension/video-worker", token: videoWorkerToken, temporaryDirectory: tmp }, {
+      ...job, sourceUrl: `https://x.com/i/status/${postId}`,
+    }, (input, init) => handleClipRequest(new Request(input, init), { ...env, X_VIDEO_API_BEARER_TOKEN: "test-x-application-secret" }));
+    assert.equal(result.status, "ready");
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    assert.deepEqual(imagesBucket.objects.get(hash)?.bytes, bytes);
+    const stored = db.sqlite.prepare("SELECT markdown FROM cloud_documents WHERE id=?").get(job.documentId) as { markdown: string };
+    assert.equal(stored.markdown, `User text and ![picture](https://example.com/a.jpg)\n\n![推文视频 1](zhiye://asset/${hash})`);
+  } finally { globalThis.fetch = original; await rm(tmp, { recursive: true, force: true }); }
+});

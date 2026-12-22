@@ -18,7 +18,7 @@ import type { R2Bucket } from "./backup";
 import { llmRequestKeyState, settingsRow } from "./ai";
 import { generateDocumentTitle } from "./title";
 
-interface ClipEnv { DB: D1Database; IMAGES: R2Bucket }
+interface ClipEnv { DB: D1Database; IMAGES: R2Bucket; X_VIDEO_API_BEARER_TOKEN?: string }
 
 interface ClipTitle { title: string | null; error: string | null }
 

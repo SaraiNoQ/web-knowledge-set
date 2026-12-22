@@ -2,7 +2,7 @@ import { DEFAULT_TWEET_VIDEO_MAX_BYTES, normalizeTweetUrl, MAX_TWEET_VIDEO_BYTES
 import { CloudHttpError, epochGuardedDatabase, jsonObject, MAX_CLOUD_ROW_TEXT_BYTES, recoverExpiredRestore, type D1Database } from "./extension";
 import type { R2Bucket } from "./backup";
 
-interface VideoEnv { DB: D1Database; IMAGES: R2Bucket }
+interface VideoEnv { DB: D1Database; IMAGES: R2Bucket; X_VIDEO_API_BEARER_TOKEN?: string }
 interface UploadedVideo { index: number; hash: string; bytes: number; ready: boolean }
 interface JobRow { id: string; document_id: string; source_url: string; epoch: string; max_bytes: number; status: TweetVideoStatus; lease_token: string | null; lease_until: number; attempts: number; uploaded_json: string; error_code: string | null }
 const encoder = new TextEncoder();
@@ -174,7 +174,17 @@ async function source(request: Request, env: VideoEnv, url: URL, id: string, epo
     if (target.pathname !== "/tweet-result" || target.searchParams.get("id") !== tweetId || !/^[a-z0-9]{1,64}$/u.test(target.searchParams.get("token") ?? "") ||
       [...target.searchParams.keys()].some(key => !["id", "token"].includes(key)) || target.searchParams.getAll("id").length !== 1 || target.searchParams.getAll("token").length !== 1) throw new CloudHttpError(400, "INVALID_VIDEO_SOURCE", "Video metadata must match the current tweet");
   } else if (!["video.twimg.com", "video-s.twimg.com"].includes(target.hostname) || !target.pathname.endsWith(".mp4")) throw new CloudHttpError(400, "INVALID_VIDEO_SOURCE", "Only X MP4 sources are allowed");
-  const headers = new Headers({ "User-Agent": "Googlebot", "Accept-Encoding": "identity" });
+  const xToken = metadata ? env.X_VIDEO_API_BEARER_TOKEN?.trim() : undefined;
+  const headers = new Headers({ "Accept-Encoding": "identity" });
+  if (metadata && request.method !== "GET") throw new CloudHttpError(405, "INVALID_VIDEO_SOURCE_METHOD", "Video metadata requires GET");
+  if (xToken) {
+    // The caller cannot supply the official API target or credential. Derive
+    // the target only from the already validated, leased job's post ID.
+    target = new URL(`https://api.x.com/2/tweets/${target.searchParams.get("id")!}`);
+    target.search = new URLSearchParams({ expansions: "attachments.media_keys", "media.fields": "type,variants" }).toString();
+    headers.set("Authorization", `Bearer ${xToken}`);
+    headers.set("Accept", "application/json");
+  }
   const range = request.headers.get("Range");
   if (range) {
     if (metadata || !/^bytes=\d+-\d*$/u.test(range)) throw new CloudHttpError(400, "INVALID_VIDEO_RANGE", "Invalid source range");
@@ -184,11 +194,21 @@ async function source(request: Request, env: VideoEnv, url: URL, id: string, epo
   try { response = await fetch(target, { method: request.method, headers, redirect: "manual", signal: AbortSignal.timeout(60_000) }); }
   catch { throw new CloudHttpError(502, "VIDEO_SOURCE_UNAVAILABLE", "Video source is unavailable"); }
   if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); throw new CloudHttpError(502, "VIDEO_SOURCE_REDIRECT", "Video source redirect rejected"); }
+  if (metadata && !response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    const originStatus = response.status;
+    // Do not expose provider responses or quota/account details. The private
+    // worker can use the status and selected provider to distinguish failures.
+    return new Response(null, { status: originStatus, headers: {
+      "Cache-Control": "no-store", "X-Video-Metadata-Provider": xToken ? "x-api-v2" : "x-embed",
+    } });
+  }
   const length = response.headers.get("Content-Length");
   if (length && /^\d+$/u.test(length) && Number(length) > (metadata ? 512 * 1024 : job.max_bytes)) {
     await response.body?.cancel(); throw new CloudHttpError(413, metadata ? "VIDEO_METADATA_TOO_LARGE" : "VIDEO_TOO_LARGE", "Video source exceeds its budget");
   }
   const resultHeaders = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  if (metadata) resultHeaders.set("X-Video-Metadata-Provider", xToken ? "x-api-v2" : "x-embed");
   for (const name of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"]) { const value = response.headers.get(name); if (value) resultHeaders.set(name, value); }
   return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers: resultHeaders });
 }
