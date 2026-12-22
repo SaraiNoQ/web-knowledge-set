@@ -124,11 +124,11 @@ export function HomeShelf({ onArrange, onOpenDocument, onImport, refreshKey, onD
       <div id="home-shelf-panel" role="tabpanel" aria-label={folders.find(item => item.id === folder)?.name || "全部首页文章"} aria-busy={busy}>
         {error && data && <div className="home-error" role="alert"><span>{error}</span><Button onClick={() => { cache.invalidate(); setReload(value => value + 1); }}>重试</Button></div>}
         {error && !data ? <div className="home-empty" role="alert"><WorkspaceIcon name="book" size={36} /><h2>书架暂时没有打开</h2><Button onClick={() => setReload(value => value + 1)}><WorkspaceIcon name="rotate" size={16} />重试</Button><details><summary>错误详情</summary>{error}</details></div> : busy && !data ? <div className="home-loading" role="status">正在整理书架…</div> : !data?.items.length ? <div className="home-empty"><WorkspaceIcon name="paper" size={40} /><h2>{data?.libraryTotal ? "挑几篇文章，放上书架" : "从第一篇文章开始"}</h2><p>{data?.libraryTotal ? "选好封面和顺序，下一次打开就能直接阅读。" : "先把文章保存到资料库，再布置你的首页。"}</p><Button variant="primary" onClick={data?.libraryTotal ? arrange : onImport}>{data?.libraryTotal ? "挑选首页文章" : "导入文章"}</Button></div> : <>
-          <div className="home-book-grid">{data.items.map(article => <button key={article.documentId} className="home-book" title={article.title} onClick={() => void onOpenDocument(article.documentId)} aria-describedby={`book-meta-${article.documentId}`}>
+          <div className="home-book-grid">{data.items.map(article => <Button variant="ghost" key={article.documentId} className="home-book" title={article.title} onClick={() => void onOpenDocument(article.documentId)} aria-describedby={`book-meta-${article.documentId}`}>
             <ArticleCover article={article} />
             <span className="home-book-meta" id={`book-meta-${article.documentId}`} aria-hidden="true"><span>{article.folderName || "未分组"}</span><time dateTime={article.createdAt}>{new Date(article.createdAt).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" })}</time></span>
             <span className="home-book-caption"><span className="sr-only">阅读：</span><span className="home-book-name">{article.title}</span></span>
-          </button>)}</div>
+          </Button>)}</div>
           <Pagination page={page} total={data.total} busy={busy} onChange={next => switchPage(next)} />
         </>}
       </div>
@@ -335,10 +335,10 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
                 <Checkbox aria-label={`在首页展示：${card.title}`} checked={card.featured} disabled={busy} onChange={event => choose(card, event.target.checked)} />
                 <span className="sr-only">在首页展示</span>
               </label>
-              <button className="home-article-select" title={card.title} aria-pressed={isActive} onClick={() => openCover(card)}>
+              <Button variant="ghost" className="home-article-select" title={card.title} aria-pressed={isActive} onClick={() => openCover(card)}>
                 <span className="home-mini-cover"><ArticleCover article={card} /></span>
                 <span><strong>{card.title}</strong><small>{paperInk && <WorkspaceIcon name="folder" size={13} />}{card.folderName || "未分组"}</small></span>
-              </button>
+              </Button>
               {tab === "selected" ? <span className="home-order-actions">
                 <Button density="compact" disabled={busy || index === 0} aria-label={`上移：${card.title}`} onClick={() => move(index, -1)}>{paperInk ? <WorkspaceIcon name="arrowUp" size={16} /> : "上移"}</Button>
                 <Button density="compact" disabled={busy || index === rows.length - 1} aria-label={`下移：${card.title}`} onClick={() => move(index, 1)}>{paperInk ? <WorkspaceIcon name="arrowUp" size={16} /> : "下移"}</Button>
@@ -366,7 +366,7 @@ function HomeEditor({ onClose, onDirtyChange, discardRevision, cache }: { onClos
           {editingCard.coverHash ? <label className="home-field">图片展示<Select aria-label="封面图片展示" value={editingCard.fit} disabled={busy} onChange={event => update(editingCard, { fit: event.target.value as HomePresentation["fit"] })}><option value="contain">完整显示</option><option value="cover">填满裁切</option></Select></label> : <>
             <label className="home-field">封面短标题<Input aria-label="封面短标题" value={editingCard.shortTitle} maxLength={100} placeholder="默认使用文章标题" disabled={busy} onChange={event => update(editingCard, { shortTitle: event.target.value })} /></label>
             {!("__TAURI_INTERNALS__" in globalThis) && <label className="home-field">书封版式<Select aria-label="书封版式" value={editingCard.skin ?? "classic"} disabled={busy} onChange={event => update(editingCard, { skin: event.target.value as HomeCard["skin"] })}>{HOME_SKINS.map(skin => <option key={skin} value={skin}>{skinLabels[skin]}</option>)}</Select></label>}
-            <fieldset className="home-color-options"><legend>书封配色</legend>{HOME_COLORS.map(color => <button type="button" key={color} className={`home-color home-color--${color}`} aria-label={colorName(color)} aria-pressed={editingCard.color === color} disabled={busy} onClick={() => update(editingCard, { color })}><span />{colorName(color)}</button>)}</fieldset>
+            <fieldset className="home-color-options"><legend>书封配色</legend>{HOME_COLORS.map(color => <Button variant="ghost" type="button" key={color} className={`home-color home-color--${color}`} aria-label={colorName(color)} aria-pressed={editingCard.color === color} disabled={busy} onClick={() => update(editingCard, { color })}><span />{colorName(color)}</Button>)}</fieldset>
           </>}
         </> : <div className="home-editor-placeholder">
           <WorkspaceIcon name="paper" size={38} />
