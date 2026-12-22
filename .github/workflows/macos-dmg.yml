@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a new version after full validation (false only builds macOS artifacts)
+        description: Publish each passing platform after shared validation (false only builds macOS artifacts)
         default: false
         type: boolean
       source_sha:
