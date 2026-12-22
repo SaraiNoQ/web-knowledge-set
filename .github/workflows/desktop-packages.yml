@@ -102,13 +102,16 @@ jobs:
             /usr/bin/zhiye >"$RUNNER_TEMP/zhiye-linux-smoke.log" 2>&1 & app=$!
             trap "kill $app 2>/dev/null || true" EXIT
             for _ in $(seq 1 40); do
-              if pgrep -P "$app" -x zhiye-node >/dev/null && xdotool search --onlyvisible --pid "$app" >/dev/null; then
-                exit 0
-              fi
+              for child in $(pgrep -P "$app" || true); do
+                if [[ "$(readlink "/proc/$child/exe" || true)" == /usr/bin/zhiye-node ]] &&
+                   xdotool search --onlyvisible --all --pid "$app" --name "织页" >/dev/null; then
+                  exit 0
+                fi
+              done
               if ! kill -0 "$app" 2>/dev/null; then break; fi
               sleep 2
             done
-            xdotool search --onlyvisible --pid "$app" getwindowname %@ || true
+            xwininfo -root -tree || true
             ps -o pid,ppid,comm --ppid "$app" || true
             cat "$RUNNER_TEMP/zhiye-linux-smoke.log"
             exit 1
