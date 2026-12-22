@@ -181,6 +181,26 @@ jobs:
             }
             if (!$ready) {
               Write-Host "Installed app title: $($app.MainWindowTitle)"
+              # Read the diagnostic UI exposed by the application, not speculative host metadata.
+              Add-Type -AssemblyName UIAutomationClient
+              Add-Type -AssemblyName UIAutomationTypes
+              if ($app.MainWindowHandle -ne 0) {
+                $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+                try {
+                  $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                    Where-Object { $_.Current.Name -eq "查看技术信息" } | Select-Object -First 1 | ForEach-Object {
+                      $pattern = $null
+                      if ($_.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
+                      elseif ($_.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
+                    }
+                  Start-Sleep -Milliseconds 300
+                  $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                    Select-Object -First 40 | ForEach-Object {
+                      $name = $_.Current.Name
+                      if ($name) { Write-Host ($name -replace '(?i)(token=)[^\s&]+', '$1[redacted]') }
+                    }
+                } catch { Write-Host "Windows UI diagnostic unavailable: $($_.Exception.GetType().Name)" }
+              }
               Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id) | Select-Object Name, ProcessId, ExecutablePath | Format-Table | Out-Host
               Get-ChildItem (Split-Path $installed) | Select-Object Name, Length | Format-Table | Out-Host
               $entry = Join-Path (Split-Path $installed) "runtime/dist-server/server/index.js"
