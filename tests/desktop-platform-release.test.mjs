@@ -75,16 +75,22 @@ case "$2" in
     if [[ -f "$TEST_STATE" ]]; then cat "$TEST_STATE"; else echo "(HTTP 404)" >&2; exit 1; fi;;
   */git/ref/tags/*) echo "(HTTP 404)" >&2; exit 1;;
   */compare/*) echo ahead;;
-  POST) printf '%s' "$SOURCE_SHA" > "$TEST_STATE";;
+  --method)
+    if [[ -n "$RACE_SHA" ]]; then printf '%s' "$RACE_SHA" > "$TEST_STATE"; exit 1; fi
+    printf '%s' "$SOURCE_SHA" > "$TEST_STATE";;
   *) exit 1;;
 esac
 `, { mode: 0o755 });
-    const run = (source, main, operation) => spawnSync("bash", ["-euc", 'source "$1"; ' + operation, "bash", script], {
+    const run = (source, main, operation, race = "") => spawnSync("bash", ["-euc", 'source "$1"; ' + operation, "bash", script], {
       env: { ...process.env, PATH: root + ":" + process.env.PATH, SOURCE_SHA: source, MAIN_SHA: main,
-        GITHUB_REPOSITORY: "fixture/repo", VERSION: "1.1.0", TEST_STATE: join(root, "anchor") },
+        GITHUB_REPOSITORY: "fixture/repo", VERSION: "1.1.0", TEST_STATE: join(root, "anchor"), RACE_SHA: race },
     }).status;
     assert.equal(run(a, a, 'verify_authorized_source; ensure_tag "$(anchor_tag)"'), 0);
     assert.equal(run(a, b, 'verify_authorized_source; ensure_tag "$(anchor_tag)"'), 0);
     assert.notEqual(run(b, b, 'verify_authorized_source'), 0);
+    rmSync(join(root, 'anchor'));
+    assert.equal(run(a, a, 'ensure_tag "$(anchor_tag)"', a), 0);
+    rmSync(join(root, 'anchor'));
+    assert.notEqual(run(a, a, 'ensure_tag "$(anchor_tag)"', b), 0);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

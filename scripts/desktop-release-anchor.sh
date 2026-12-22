@@ -38,7 +38,8 @@ ensure_tag() {
   local current
   current=$(tag_sha "$1") || return 1
   if [[ -z "$current" ]]; then
-    gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$1" -f sha="$SOURCE_SHA" --silent || return 1
+    # A sibling publisher may win the cross-platform anchor race. Only its exact source may continue.
+    gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$1" -f sha="$SOURCE_SHA" --silent || true
     current=$(tag_sha "$1") || return 1
   fi
   [[ "$current" == "$SOURCE_SHA" ]]
