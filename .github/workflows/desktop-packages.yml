@@ -68,7 +68,12 @@ jobs:
         run: |
           set -euo pipefail
           pnpm tauri icon src-tauri/icons/zhiye.svg
-          pnpm tauri build --ci --no-sign --bundles "$BUNDLE"
+          if [ "$BUNDLE" = deb ]; then
+            # Debian control Package permits ASCII only; retain the Chinese application window title.
+            pnpm tauri build --ci --no-sign --bundles deb --config '{"productName":"Zhiye"}'
+          else
+            pnpm tauri build --ci --no-sign --bundles "$BUNDLE"
+          fi
       - name: Verify and stage the amd64 Debian package
         if: matrix.platform == 'linux'
         run: |
@@ -80,13 +85,14 @@ jobs:
           mkdir -p release-assets unpacked
           installer="release-assets/Zhiye_${version}_amd64.deb"
           cp "${files[0]}" "$installer"
+          test "$(dpkg-deb -f "$installer" Package)" = zhiye
           test "$(dpkg-deb -f "$installer" Architecture)" = amd64
           test "$(dpkg-deb -f "$installer" Version)" = "$version"
           dpkg-deb -x "$installer" unpacked
           test ! -e unpacked/usr/bin/node
           test "$(unpacked/usr/bin/zhiye-node --version)" = v24.19.0
           find unpacked/usr/lib -type f -path '*/runtime/dist/index.html' | grep .
-          find unpacked/usr/lib -type f -path '*/runtime/dist-server/*' | grep . >/dev/null
+          find unpacked/usr/lib -type f -path '*/runtime/dist-server/server/index.js' | grep .
           sudo apt-get install -y "$PWD/$installer"
           xvfb-run -a /usr/bin/zhiye >/dev/null & launcher=$!
           sleep 12
