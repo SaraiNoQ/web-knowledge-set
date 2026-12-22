@@ -3174,6 +3174,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (aiSettingsOpen || safetyOpen || diagnosticsOpen) { await applyLibraryView("all"); return; }
     if (window.matchMedia("(max-width: 820px)").matches && selectedIdRef.current) {
       if (!await closeDocument()) return;
+      setHomeDirectoryOpen(true);
       setLibraryCollapsed(false);
     } else setLibraryCollapsed((value) => !value);
   };
@@ -4671,8 +4672,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             const heading = readerPanelRef.current?.querySelector<HTMLElement>(`[data-heading-offset="${offset}"]`);
             if (heading) {
               const toolbar = readerPanelRef.current?.querySelector<HTMLElement>(".editor-toolbar");
-              heading.style.scrollMarginTop = `${(toolbar?.getBoundingClientRect().height ?? 0) + 12}px`;
-              heading.scrollIntoView({ block: "start" });
+              const pane = heading.closest<HTMLElement>(".preview-pane");
+              if (pane && pane.scrollHeight > pane.clientHeight) {
+                const top = Math.max(pane.getBoundingClientRect().top, toolbar?.getBoundingClientRect().bottom ?? 0);
+                pane.scrollTop += heading.getBoundingClientRect().top - top - 12;
+              } else {
+                heading.style.scrollMarginTop = `${(toolbar?.getBoundingClientRect().height ?? 0) + 12}px`;
+                heading.scrollIntoView({ block: "start" });
+              }
             }
             else markdownEditorRef.current?.jumpTo(offset);
           }} />} />}</div>
