@@ -185,6 +185,29 @@ jobs:
               Get-ChildItem (Split-Path $installed) | Select-Object Name, Length | Format-Table | Out-Host
               $entry = Join-Path (Split-Path $installed) "runtime/dist-server/server/index.js"
               Write-Host "Server entry exists: $(Test-Path $entry)"
+              # Reproduce a failing sidecar startup in fresh data, without printing stdout/READY.
+              $savedData = $env:KB_DATA_DIR
+              $env:KB_DATA_DIR = Join-Path $env:RUNNER_TEMP "zhiye-sidecar-diagnostic-$PID"
+              $env:KB_STATIC_DIR = Join-Path (Split-Path $installed) "runtime/dist"
+              $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Split-Path $installed) "runtime/browsers"
+              $env:KB_DESKTOP = "1"
+              $env:KB_PORT = "0"
+              $env:KB_BOOTSTRAP_TOKEN = ""
+              $env:KB_TRUST_LOCALHOST = "0"
+              $stderr = Join-Path $env:RUNNER_TEMP "zhiye-sidecar-error-$PID.txt"
+              $stdout = Join-Path $env:RUNNER_TEMP "zhiye-sidecar-output-$PID.txt"
+              $diagnostic = Start-Process -FilePath (Join-Path (Split-Path $installed) "zhiye-node.exe") -ArgumentList ('"' + $entry + '"') -RedirectStandardError $stderr -RedirectStandardOutput $stdout -PassThru
+              try {
+                if ($diagnostic.WaitForExit(10000)) { Write-Host "Direct sidecar exit code: $($diagnostic.ExitCode)" }
+                else { Write-Host "Direct sidecar remained running in isolated data." }
+                if (Test-Path $stderr) {
+                  Get-Content $stderr -TotalCount 40 | ForEach-Object { $_ -replace '(?i)(token=)[^\s&]+', '$1[redacted]' } | Out-Host
+                }
+              } finally {
+                if (!$diagnostic.HasExited) { Stop-Process -Id $diagnostic.Id -ErrorAction SilentlyContinue }
+                Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+                $env:KB_DATA_DIR = $savedData
+              }
               throw "Installed app did not start an authenticated loopback service. Sidecar observed: $seenNode ; window handle: $($app.MainWindowHandle)"
             }
             Write-Host "Installed app and bundled child served loopback health and denied unauthorized API. MainWindowHandle (diagnostic only): $($app.MainWindowHandle)"
