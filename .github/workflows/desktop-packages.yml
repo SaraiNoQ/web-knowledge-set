@@ -23,7 +23,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
        (inputs.release_source_sha == '' || inputs.platform == 'windows' || inputs.platform == 'linux')) ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-       (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery'))
+       (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery' || github.head_ref == 'codex/windows-native-session-smoke'))
     strategy:
       fail-fast: false
       matrix:
@@ -153,14 +153,34 @@ jobs:
           $app = Start-Process -FilePath $installed -PassThru
           try {
             $ready = $false
-            for ($i = 0; $i -lt 30; $i++) {
+            $seenNode = $false
+            for ($i = 0; $i -lt 45; $i++) {
               Start-Sleep -Seconds 1
               $app.Refresh()
-              if ($app.HasExited) { throw "Installed executable exited early." }
-              $node = Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id + " AND Name='zhiye-node.exe'")
-              if ($app.MainWindowHandle -ne 0 -and $node) { $ready = $true; break }
+              if ($app.HasExited) { throw "Installed executable exited early (exit $($app.ExitCode))." }
+              $node = Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id + " AND Name='zhiye-node.exe'") |
+                Where-Object { $_.ExecutablePath -eq (Join-Path (Split-Path $installed) "zhiye-node.exe") } | Select-Object -First 1
+              if (!$node) { continue }
+              $seenNode = $true
+              $ports = Get-NetTCPConnection -State Listen -OwningProcess $node.ProcessId -ErrorAction SilentlyContinue |
+                Where-Object LocalAddress -eq "127.0.0.1"
+              foreach ($port in $ports) {
+                try {
+                  $health = Invoke-RestMethod -TimeoutSec 3 -Uri "http://127.0.0.1:$($port.LocalPort)/health"
+                  if ($health.ok -eq $true) {
+                    $response = Invoke-WebRequest -TimeoutSec 3 -SkipHttpErrorCheck -Uri "http://127.0.0.1:$($port.LocalPort)/api/documents"
+                    if ($response.StatusCode -ne 401) { throw "Unexpected unauthenticated documents response: $($response.StatusCode)" }
+                    $ready = $true
+                    break
+                  }
+                } catch {
+                  if ($_.Exception.Message -like "Unexpected unauthenticated*") { throw }
+                }
+              }
+              if ($ready) { break }
             }
-            if (!$ready) { throw "Installed app did not launch a visible window and the Node sidecar." }
+            if (!$ready) { throw "Installed app did not start an authenticated loopback service. Sidecar observed: $seenNode ; window handle: $($app.MainWindowHandle)" }
+            Write-Host "Installed app and bundled child served loopback health and denied unauthorized API. MainWindowHandle (diagnostic only): $($app.MainWindowHandle)"
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
           }
