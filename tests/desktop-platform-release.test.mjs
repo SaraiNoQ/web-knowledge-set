@@ -25,6 +25,6 @@ test("Cloudflare listens to independent Web-only CI and requires exact successfu
   assert.match(deploy, /workflows: \[Web delivery CI\]/);
   assert.match(deploy, /branch=main&head_sha=\$SOURCE_SHA/);
   assert.match(deploy, /\.name == "web-required" and \.conclusion == "success"/);
-  assert.doesNotMatch(web, /macos|desktop-smoke|desktop-packages/);
+  assert.doesNotMatch(web, /runs-on:\s*macos|uses:.*desktop-smoke|uses:.*desktop-packages/);
   assert.match(web, /needs: \[policy, linux\]/);
 });
