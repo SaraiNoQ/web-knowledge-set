@@ -2,7 +2,7 @@ name: Windows and Linux desktop packages
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/independent-platform-delivery]
   workflow_dispatch:
   workflow_call:
     inputs:
