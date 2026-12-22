@@ -156,9 +156,9 @@ This inventory is generated from the locked production dependency metadata. Bund
 | domutils | 3.2.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
 | domutils | 4.0.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
 | entities | 4.5.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
-| entities | 6.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | entities | 7.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | entities | 8.1.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
+| entities | 9.0.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | escape-string-regexp | 5.0.0 | MIT | Sindre Sorhus | https://github.com/sindresorhus/escape-string-regexp#readme |
 | estree-util-is-identifier-name | 3.0.0 | MIT | Titus Wormer | https://github.com/syntax-tree/estree-util-is-identifier-name#readme |
 | extend | 3.0.2 | MIT | Stefan Thomas | https://github.com/justmoon/node-extend#readme |
@@ -258,7 +258,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | object-assign | 4.1.1 | MIT | Sindre Sorhus | https://github.com/sindresorhus/object-assign#readme |
 | package-json-from-dist | 1.0.1 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/package-json-from-dist#readme |
 | parse-entities | 4.0.2 | MIT | Titus Wormer | https://github.com/wooorm/parse-entities#readme |
-| parse5 | 7.3.0 | MIT | Ivan Nikulin | https://parse5.js.org |
+| parse5 | 8.1.1 | MIT | Ivan Nikulin | https://parse5.js.org |
 | path-scurry | 4.1.4 | BlueOak-1.0.0 | Isaac Z. Schlueter | https://github.com/isaacs/path-scurry#readme |
 | pdfjs-dist | 6.4.299 | Apache-2.0 | — | https://mozilla.github.io/pdf.js/ |
 | playwright-core | 1.64.1 | Apache-2.0 | Microsoft Corporation | https://playwright.dev |
@@ -344,7 +344,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | cfb | 0.14.0 | MIT | Matthew D. Steele <mdsteele@alum.mit.edu> | https://github.com/mdsteele/rust-cfb |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | Alex Crichton <alex@alexcrichton.com> | https://github.com/rust-lang/cfg-if |
 | chrono | 0.4.45 | MIT OR Apache-2.0 | — | https://github.com/chronotope/chrono |
-| cookie | 0.18.2 | MIT OR Apache-2.0 | Sergio Benitez <sb@sergio.bz>, Alex Crichton <alex@alexcrichton.com> | https://github.com/SergioBenitez/cookie-rs |
+| cookie | 0.18.4 | MIT OR Apache-2.0 | Sergio Benitez <sb@sergio.bz>, Alex Crichton <alex@alexcrichton.com> | https://github.com/SergioBenitez/cookie-rs |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 | The Servo Project Developers | https://github.com/servo/core-foundation-rs |
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 | The Servo Project Developers | https://github.com/servo/core-foundation-rs |
 | core-foundation | 0.9.4 | MIT OR Apache-2.0 | The Servo Project Developers | https://github.com/servo/core-foundation-rs |
@@ -394,7 +394,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | foreign-types-macros | 0.2.4 | MIT/Apache-2.0 | Steven Fackler <sfackler@gmail.com> | https://github.com/sfackler/foreign-types |
 | foreign-types-shared | 0.3.1 | MIT/Apache-2.0 | Steven Fackler <sfackler@gmail.com> | https://github.com/sfackler/foreign-types |
 | foreign-types | 0.5.0 | MIT/Apache-2.0 | Steven Fackler <sfackler@gmail.com> | https://github.com/sfackler/foreign-types |
-| form_urlencoded | 1.2.2 | MIT OR Apache-2.0 | The rust-url developers | https://github.com/servo/rust-url |
+| form_urlencoded | 1.2.3 | MIT OR Apache-2.0 | The rust-url developers | https://github.com/servo/rust-url |
 | futures-channel | 0.3.34 | MIT OR Apache-2.0 | — | https://github.com/rust-lang/futures-rs |
 | futures-core | 0.3.34 | MIT OR Apache-2.0 | — | https://github.com/rust-lang/futures-rs |
 | futures-io | 0.3.34 | MIT OR Apache-2.0 | — | https://github.com/rust-lang/futures-rs |
@@ -521,7 +521,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com> | https://github.com/serde-rs/serde |
 | serde_derive_internals | 0.29.1 | MIT OR Apache-2.0 | Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com> | https://github.com/serde-rs/serde |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 | Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com> | https://github.com/serde-rs/serde |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 | — | https://github.com/serde-rs/json |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | — | https://github.com/serde-rs/json |
 | serde_repr | 0.1.21 | MIT OR Apache-2.0 | David Tolnay <dtolnay@gmail.com> | https://github.com/dtolnay/serde-repr |
 | serde_spanned | 1.1.2 | MIT OR Apache-2.0 | — | https://github.com/toml-rs/toml |
 | serde_with_macros | 3.24.0 | MIT OR Apache-2.0 | Jonas Bushart | https://github.com/jonasbb/serde_with/ |
@@ -558,7 +558,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | tauri-build | 2.7.4 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/tauri |
 | tauri-codegen | 2.7.4 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/tauri |
 | tauri-macros | 2.7.4 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/tauri |
-| tauri-plugin-deep-link | 2.6.2 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/plugins-workspace |
+| tauri-plugin-deep-link | 2.6.3 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/plugins-workspace |
 | tauri-plugin-dialog | 2.8.3 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/plugins-workspace |
 | tauri-plugin-fs | 2.7.1 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/plugins-workspace |
 | tauri-plugin-shell | 2.5.0 | Apache-2.0 OR MIT | Tauri Programme within The Commons Conservancy | https://github.com/tauri-apps/plugins-workspace |
@@ -599,7 +599,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | typenum | 1.20.1 | MIT OR Apache-2.0 | — | https://github.com/paholg/typenum |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | David Tolnay <dtolnay@gmail.com> | https://github.com/dtolnay/unicode-ident |
 | untrusted | 0.9.0 | ISC | Brian Smith <brian@briansmith.org> | https://github.com/briansmith/untrusted |
-| url | 2.5.8 | MIT OR Apache-2.0 | The rust-url developers | https://github.com/servo/rust-url |
+| url | 2.5.9 | MIT OR Apache-2.0 | The rust-url developers | https://github.com/servo/rust-url |
 | urlpattern | 0.6.0 | MIT | the Deno authors, crowlKats <crowlkats@toaxl.com> | https://github.com/denoland/rust-urlpattern |
 | utf8_iter | 1.0.4 | Apache-2.0 OR MIT | Henri Sivonen <hsivonen@hsivonen.fi> | https://github.com/hsivonen/utf8_iter |
 | uuid | 1.29.0 | Apache-2.0 OR MIT | Ashley Mannix<ashleymannix@live.com.au>, Dylan DPC<dylan.dpc@gmail.com>, Hunar Roop Kahlon<hunar.roop@gmail.com> | https://github.com/uuid-rs/uuid |

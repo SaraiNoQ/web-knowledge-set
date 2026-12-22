@@ -79,7 +79,7 @@ jobs:
           cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Exercise macOS URL and file entry points
-        run: scripts/macos-desktop-smoke.sh
+        run: bash scripts/macos-desktop-smoke.sh
       - name: Upload packaged macOS app
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

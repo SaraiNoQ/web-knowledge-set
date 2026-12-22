@@ -532,7 +532,7 @@ pub fn run() {
                 return Ok(());
             }
 
-            let command = match app.shell().sidecar("node") {
+            let command = match app.shell().sidecar("zhiye-node") {
                 Ok(command) => {
                     let mut command = command
                         .arg(server_entry)

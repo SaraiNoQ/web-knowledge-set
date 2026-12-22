@@ -43,6 +43,8 @@ cpSync(join(root, "docs", "THIRD_PARTY_NOTICES.md"), join(runtime, "legal", "THI
 cpSync(join(root, "THIRD_PARTY_LICENSES.txt"), join(runtime, "legal", "THIRD_PARTY_LICENSES.txt"));
 
 const nodeLicense = [
+  join(dirname(process.execPath), "LICENSE"),
+  join(dirname(process.execPath), "LICENSE.txt"),
   join(dirname(dirname(process.execPath)), "LICENSE"),
   join(dirname(process.execPath), "..", "node_modules", `node-${process.platform}-${process.arch}`, "LICENSE"),
 ].find(existsSync);
@@ -63,4 +65,4 @@ const target = execFileSync(rustc, ["--print", "host-tuple"], {
   encoding: "utf8",
 }).trim();
 
-cpSync(process.execPath, join(binaries, `node-${target}${extension}`));
+cpSync(process.execPath, join(binaries, `zhiye-node-${target}${extension}`));

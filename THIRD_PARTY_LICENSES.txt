@@ -250,7 +250,7 @@ limitations under the License.
 
 ================================================================================
 SHA-256: 0e57eeaccc07eadeb2c7f720ab2601ef37e02fbc6a86cd6667caf7bf5c614de6
-Provided by: css-select@7.0.0, css-what@8.0.0, domelementtype@2.3.0, domelementtype@3.0.0, domhandler@5.0.3, domhandler@6.0.1, domutils@3.2.2, domutils@4.0.2, entities@4.5.0, entities@6.0.1, entities@7.0.1, entities@8.1.0, nth-check@3.0.1
+Provided by: css-select@7.0.0, css-what@8.0.0, domelementtype@2.3.0, domelementtype@3.0.0, domhandler@5.0.3, domhandler@6.0.1, domutils@3.2.2, domutils@4.0.2, entities@4.5.0, entities@7.0.1, entities@8.1.0, entities@9.0.0, nth-check@3.0.1
 --------------------------------------------------------------------------------
 Copyright (c) Felix Böhm
 All rights reserved.
@@ -2041,7 +2041,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: 2c01a01133de3c6dddb991ed3793725513ace5b8a3f1581dd040c83a3da7337f
-Provided by: parse5@7.3.0
+Provided by: parse5@8.1.1
 --------------------------------------------------------------------------------
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
 
@@ -2340,7 +2340,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: 30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652
-Provided by: adler2@2.0.1, anyhow@1.0.104, atomic-waker@1.1.2, camino@1.2.6, cargo-platform@0.1.9, cargo_metadata@0.19.2, displaydoc@0.2.7, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, fastrand@2.5.0, itoa@1.0.18, once_cell@1.21.4, pin-project-lite@0.2.17, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustix@1.1.5, rustversion@1.0.23, semver@1.0.28, serde-untagged@0.1.9, serde@1.0.229, serde_core@1.0.229, serde_derive@1.0.229, serde_derive_internals@0.29.1, serde_json@1.0.154, serde_repr@0.1.21, servo_arc@0.4.3, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27, zmij@1.0.23
+Provided by: adler2@2.0.1, anyhow@1.0.104, atomic-waker@1.1.2, camino@1.2.6, cargo-platform@0.1.9, cargo_metadata@0.19.2, displaydoc@0.2.7, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, fastrand@2.5.0, itoa@1.0.18, once_cell@1.21.4, pin-project-lite@0.2.17, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustix@1.1.5, rustversion@1.0.23, semver@1.0.28, serde-untagged@0.1.9, serde@1.0.229, serde_core@1.0.229, serde_derive@1.0.229, serde_derive_internals@0.29.1, serde_json@1.0.157, serde_repr@0.1.21, servo_arc@0.4.3, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27, zmij@1.0.23
 --------------------------------------------------------------------------------
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2418,7 +2418,7 @@ SOFTWARE.
 
 ================================================================================
 SHA-256: 33ed9a8ecf556f161ec5d7e8761712f404d082bf9eeb8f6085d43517b5938be4
-Provided by: form_urlencoded@1.2.2
+Provided by: form_urlencoded@1.2.3
 --------------------------------------------------------------------------------
 Copyright (c) 2013-2016 The rust-url developers
 
@@ -3489,7 +3489,7 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 47c8d25246e6cb7b53b7992247a5f3bd181ef782526b19e220ad7e7e05797ae0
-Provided by: cookie@0.18.2
+Provided by: cookie@0.18.4
 --------------------------------------------------------------------------------
 Copyright (c) 2017 Sergio Benitez
 Copyright (c) 2014 Alex Crichton
@@ -4183,7 +4183,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
-Provided by: @tauri-apps/api@2.12.4, fdeflate@0.3.7, miniz_oxide@0.8.9, miniz_oxide@0.9.1, num-conv@0.2.2, pdfjs-dist@6.4.299, pin-project-lite@0.2.17, raw-window-handle@0.6.2, simdutf8@0.1.5, speech-rule-engine@5.0.0-rc.4, sync_wrapper@1.0.2, tauri-build@2.7.4, tauri-codegen@2.7.4, tauri-macros@2.7.4, tauri-plugin-deep-link@2.6.2, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-single-instance@2.5.4, tauri-plugin-updater@2.14.0, tauri-plugin@2.7.2, tauri-runtime-wry@2.12.3, tauri-runtime@2.12.2, tauri-utils@2.10.2, tauri@2.12.5, time-core@0.1.9, time-macros@0.2.32, time@0.3.55
+Provided by: @tauri-apps/api@2.12.4, fdeflate@0.3.7, miniz_oxide@0.8.9, miniz_oxide@0.9.1, num-conv@0.2.2, pdfjs-dist@6.4.299, pin-project-lite@0.2.17, raw-window-handle@0.6.2, simdutf8@0.1.5, speech-rule-engine@5.0.0-rc.4, sync_wrapper@1.0.2, tauri-build@2.7.4, tauri-codegen@2.7.4, tauri-macros@2.7.4, tauri-plugin-deep-link@2.6.3, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-single-instance@2.5.4, tauri-plugin-updater@2.14.0, tauri-plugin@2.7.2, tauri-runtime-wry@2.12.3, tauri-runtime@2.12.2, tauri-utils@2.10.2, tauri@2.12.5, time-core@0.1.9, time-macros@0.2.32, time@0.3.55
 --------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -7132,7 +7132,7 @@ limitations under the License.
 
 ================================================================================
 SHA-256: 7a8093fb4a93f23e2bc9081b53b6187ea14a1c9303e513184726d8cdcbfa418a
-Provided by: idna@1.1.0, percent-encoding@2.3.2, url@2.5.8
+Provided by: idna@1.1.0, percent-encoding@2.3.2, url@2.5.9
 --------------------------------------------------------------------------------
 Copyright (c) 2013-2025 The rust-url developers
 
@@ -7729,7 +7729,7 @@ SOFTWARE.
 
 ================================================================================
 SHA-256: 85ad950cce8752f716dbf49be95b2639172cb49f291336d57f1fdc9989e38179
-Provided by: anyhow@1.0.104, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, itoa@1.0.18, libc@0.2.191, osakit@0.3.1, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustversion@1.0.23, semver@1.0.28, serde-untagged@0.1.9, serde@1.0.229, serde_core@1.0.229, serde_derive@1.0.229, serde_derive_internals@0.29.1, serde_json@1.0.154, serde_repr@0.1.21, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27
+Provided by: anyhow@1.0.104, dtoa@1.0.11, dyn-clone@1.0.20, erased-serde@0.4.10, itoa@1.0.18, libc@0.2.191, osakit@0.3.1, proc-macro2@1.0.107, quote@1.0.47, ref-cast-impl@1.0.27, ref-cast@1.0.27, rustc-hash@2.1.3, rustversion@1.0.23, semver@1.0.28, serde-untagged@0.1.9, serde@1.0.229, serde_core@1.0.229, serde_derive@1.0.229, serde_derive_internals@0.29.1, serde_json@1.0.157, serde_repr@0.1.21, syn@2.0.119, syn@3.0.9, thiserror-impl@2.0.21, thiserror@2.0.21, typeid@1.0.3, unicode-ident@1.0.27
 --------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004
@@ -8296,7 +8296,7 @@ SOFTWARE.
 
 ================================================================================
 SHA-256: 89ff9689dcf9dd53968785d05a26f7898bb169dbfcada8d032b3e68cf0d55607
-Provided by: @tauri-apps/api@2.12.4, tauri-build@2.7.4, tauri-codegen@2.7.4, tauri-macros@2.7.4, tauri-plugin-deep-link@2.6.2, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-updater@2.14.0, tauri-plugin@2.7.2, tauri-runtime-wry@2.12.3, tauri-runtime@2.12.2, tauri-utils@2.10.2, tauri@2.12.5
+Provided by: @tauri-apps/api@2.12.4, tauri-build@2.7.4, tauri-codegen@2.7.4, tauri-macros@2.7.4, tauri-plugin-deep-link@2.6.3, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-updater@2.14.0, tauri-plugin@2.7.2, tauri-runtime-wry@2.12.3, tauri-runtime@2.12.2, tauri-utils@2.10.2, tauri@2.12.5
 --------------------------------------------------------------------------------
 MIT License
 
@@ -8454,7 +8454,7 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 SHA-256: 954f335b8baf5e1a5748b3a1bf6eeb2ec0b28ae19813f02063d64be005765a76
-Provided by: atomic-waker@1.1.2, autocfg@1.5.1, base64@0.21.7, base64@0.22.1, base64@0.23.1, bitflags@1.3.2, bitflags@2.13.2, bs58@0.5.1, camino@1.2.6, cc@1.10.0, cfg-if@1.0.5, core-foundation-sys@0.8.7, core-foundation@0.10.1, core-foundation@0.9.4, core-graphics-types@0.2.0, core-graphics@0.25.0, crossbeam-channel@0.5.17, crossbeam-utils@0.8.23, displaydoc@0.2.7, equivalent@1.0.3, errno@0.3.14, fastrand@2.5.0, filetime@0.2.29, find-msvc-tools@0.1.15, flate2@1.1.10, fnv@1.0.7, form_urlencoded@1.2.2, glob@0.3.4, hashbrown@0.12.3, hashbrown@0.17.1, heck@0.5.0, html5ever@0.39.0, httparse@1.10.1, hyper-rustls@0.27.10, idna@1.1.0, idna_adapter@1.2.2, indexmap@1.9.3, indexmap@2.14.2, keyboard-types@0.8.3, lock_api@0.4.14, log@0.4.34, markup5ever@0.39.0, mime@0.3.17, muda@0.20.0, num-traits@0.2.19, once_cell@1.21.4, parking_lot@0.12.5, parking_lot_core@0.9.12, percent-encoding@2.3.2, png@0.18.1, regex-automata@0.4.18, regex-syntax@0.8.11, regex@1.13.1, rustc_version@0.4.1, rustix@1.1.5, rustls@0.23.46, scopeguard@1.2.0, security-framework-sys@2.17.0, security-framework@3.7.0, serde_with@3.24.0, serde_with_macros@3.24.0, servo_arc@0.4.3, smallvec@1.16.4, socket2@0.6.5, stable_deref_trait@1.2.1, string_cache@0.9.0, string_cache_codegen@0.6.1, system-configuration-sys@0.6.0, system-configuration@0.7.0, tar@0.4.46, tempfile@3.27.0, tendril@0.5.1, tray-icon@0.25.1, url@2.5.8, uuid@1.29.0, version_check@0.9.5, web_atoms@0.2.6, window-vibrancy@0.8.1, wry@0.57.1, xattr@1.6.1
+Provided by: atomic-waker@1.1.2, autocfg@1.5.1, base64@0.21.7, base64@0.22.1, base64@0.23.1, bitflags@1.3.2, bitflags@2.13.2, bs58@0.5.1, camino@1.2.6, cc@1.10.0, cfg-if@1.0.5, core-foundation-sys@0.8.7, core-foundation@0.10.1, core-foundation@0.9.4, core-graphics-types@0.2.0, core-graphics@0.25.0, crossbeam-channel@0.5.17, crossbeam-utils@0.8.23, displaydoc@0.2.7, equivalent@1.0.3, errno@0.3.14, fastrand@2.5.0, filetime@0.2.29, find-msvc-tools@0.1.15, flate2@1.1.10, fnv@1.0.7, form_urlencoded@1.2.3, glob@0.3.4, hashbrown@0.12.3, hashbrown@0.17.1, heck@0.5.0, html5ever@0.39.0, httparse@1.10.1, hyper-rustls@0.27.10, idna@1.1.0, idna_adapter@1.2.2, indexmap@1.9.3, indexmap@2.14.2, keyboard-types@0.8.3, lock_api@0.4.14, log@0.4.34, markup5ever@0.39.0, mime@0.3.17, muda@0.20.0, num-traits@0.2.19, once_cell@1.21.4, parking_lot@0.12.5, parking_lot_core@0.9.12, percent-encoding@2.3.2, png@0.18.1, regex-automata@0.4.18, regex-syntax@0.8.11, regex@1.13.1, rustc_version@0.4.1, rustix@1.1.5, rustls@0.23.46, scopeguard@1.2.0, security-framework-sys@2.17.0, security-framework@3.7.0, serde_with@3.24.0, serde_with_macros@3.24.0, servo_arc@0.4.3, smallvec@1.16.4, socket2@0.6.5, stable_deref_trait@1.2.1, string_cache@0.9.0, string_cache_codegen@0.6.1, system-configuration-sys@0.6.0, system-configuration@0.7.0, tar@0.4.46, tempfile@3.27.0, tendril@0.5.1, tray-icon@0.25.1, url@2.5.9, uuid@1.29.0, version_check@0.9.5, web_atoms@0.2.6, window-vibrancy@0.8.1, wry@0.57.1, xattr@1.6.1
 --------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004
@@ -11518,7 +11518,7 @@ SOFTWARE.
 
 ================================================================================
 SHA-256: c859d211879e327ddaf0d0956e4e4e09b0c18bdbd895b033d5be627f0af3b64f
-Provided by: cookie@0.18.2
+Provided by: cookie@0.18.4
 --------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004
@@ -13931,7 +13931,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 ================================================================================
 SHA-256: eb8a6c84630461b352badcab1dbe5d0168c56d377358b2b8c86b51003272d5ef
-Provided by: @tauri-apps/plugin-updater@2.14.0, tauri-plugin-deep-link@2.6.2, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-single-instance@2.5.4, tauri-plugin-updater@2.14.0
+Provided by: @tauri-apps/plugin-updater@2.14.0, tauri-plugin-deep-link@2.6.3, tauri-plugin-dialog@2.8.3, tauri-plugin-fs@2.7.1, tauri-plugin-shell@2.5.0, tauri-plugin-single-instance@2.5.4, tauri-plugin-updater@2.14.0
 --------------------------------------------------------------------------------
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
