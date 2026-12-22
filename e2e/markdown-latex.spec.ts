@@ -13,7 +13,7 @@ test("LaTeX switches engines, renders in split view, and can be disabled", async
   const open = () => page.locator(".library-directory").getByRole("button", { name: "LaTeX 渲染回归", exact: true }).click();
   const settings = () => page.getByRole("button", { name: "设置", exact: true }).click();
   const back = () => page.getByRole("button", { name: "返回列表" }).click();
-  const engine = page.getByLabel("LaTeX 渲染引擎");
+  const engine = page.getByRole("combobox", { name: "LaTeX 渲染引擎", exact: true });
   const enabled = page.getByRole("checkbox", { name: "渲染 LaTeX 公式" });
   await page.goto("/");
   await open();
@@ -21,7 +21,8 @@ test("LaTeX switches engines, renders in split view, and can be disabled", async
   await expect(page.locator('.markdown-preview .latex-block[data-latex-engine="katex"] mfrac')).toHaveCount(1);
   await settings();
   await expect(enabled).toBeChecked();
-  await engine.selectOption("mathjax");
+  await engine.click();
+  await page.getByRole("option", { name: "MathJax", exact: true }).click();
   await back();
   await open();
   await expect(page.locator('.markdown-preview .latex-block[data-latex-engine="mathjax"] mfrac')).toBeVisible();
@@ -33,7 +34,7 @@ test("LaTeX switches engines, renders in split view, and can be disabled", async
   await open();
   await expect(page.locator('.markdown-preview [data-latex-engine="mathjax"] msup')).toHaveCount(1);
   await settings();
-  await expect(engine).toHaveValue("mathjax");
+  await expect(engine).toHaveText("MathJax");
   await enabled.uncheck();
   await expect(engine).toBeDisabled();
   await back();

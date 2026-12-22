@@ -27,14 +27,24 @@ test("topic question reaches the real service transport and opens its returned c
 test("manual duplicate governance preserves both original records and can undo the merge",async({page,request})=>{
   const state=await request.get("/api/documents"),headers={Origin:"http://127.0.0.1:4174","X-Zhiye-Data-Epoch":state.headers()["x-zhiye-data-epoch"]},suffix=Date.now();
   const names=[`治理保留${suffix}`,`治理来源${suffix}`],docs:Array<{id:string}>=[];
-  const body=`The repeated study paragraph discusses shared graph representations and reliable evidence for corpus ${suffix}. `.repeat(6);
-  for(const title of names){const {document}=await(await request.post("/api/documents",{headers,data:{title}})).json();await request.patch(`/api/documents/${document.id}`,{headers,data:{revision:document.revision,markdown:body}});docs.push(document);}
+  // The production scanner caps results per page. Use 96 unique tokens, not
+  // repetitive boilerplate that competes with unrelated fixtures in the full suite.
+  const body = Array.from({ length: 96 }, (_, index) => `research${suffix}token${index}`).join(" ");
+  for (const title of names) {
+    const created = await request.post("/api/documents", { headers, data: { title } });
+    expect(created.ok()).toBe(true);
+    const { document } = await created.json();
+    const updated = await request.patch(`/api/documents/${document.id}`, { headers, data: { revision: document.revision, markdown: body } });
+    expect(updated.ok()).toBe(true);
+    docs.push(document);
+  }
   await page.goto("/");await page.getByRole("button",{name:"研究",exact:true}).click();const workspace=page.getByRole("region",{name:"研究工作台"});
   await workspace.getByRole("button",{name:"治理",exact:true}).click();
   const candidate=workspace.locator(".study-duplicate-list > li").filter({hasText:names[0]}).filter({hasText:names[1]});
   const more = workspace.getByRole("button", { name: "继续检查", exact: true });
   const progress = workspace.getByRole("status").filter({ hasText: /已检查/ });
   // The shared full-suite library can put an otherwise valid pair on a later scan page.
+  await expect(workspace.getByText("正在比较资料内容…")).toHaveCount(0);
   for (let pageIndex = 0; pageIndex < 12 && !await candidate.isVisible(); pageIndex++) {
     await expect(progress).toBeVisible();
     await expect(workspace.getByText("正在比较资料内容…")).toHaveCount(0);
