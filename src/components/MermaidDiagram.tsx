@@ -70,7 +70,7 @@ export function MermaidDiagram({ source, fallback, offset, onNavigateSource }: {
 
   if (allowed && result?.source === source && result.image) {
     return <div ref={host} className="mermaid-diagram" data-source-offset={offset}>
-      <CachedImage key={source} src={result.image} alt="Mermaid 图表" onError={() => setResult({ source })} />
+      <CachedImage key={source} src={result.image} alt="Mermaid 图表" eager onError={() => setResult({ source })} />
       {offset !== undefined && onNavigateSource && <IconButton className="mermaid-source-jump" label="跳到 Mermaid 源码" onClick={() => onNavigateSource(offset)}>
         <WorkspaceIcon name="locate" size={17} />
       </IconButton>}

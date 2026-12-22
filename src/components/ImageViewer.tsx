@@ -4,12 +4,12 @@ import { Modal } from "./ui/Modal";
 import { Button, IconButton } from "./ui/Controls";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 
-export function CachedImage({ src, alt = "", onError }: { src: string; alt?: string; onError: () => void }) {
+export function CachedImage({ src, alt = "", onError, eager = false }: { src: string; alt?: string; onError: () => void; eager?: boolean }) {
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   return <span className="offline-image">
     <Button type="button" className="image-viewer-trigger" aria-label={`查看图片：${alt || "正文图片"}`} disabled={!loaded} onClick={() => setOpen(true)}>
-      <img src={src} alt={alt} loading="lazy" onLoad={() => setLoaded(true)} onError={onError} />
+      <img src={src} alt={alt} loading={eager ? "eager" : "lazy"} onLoad={() => setLoaded(true)} onError={onError} />
     </Button>
     {open && <ImageViewer src={src} alt={alt} onClose={() => setOpen(false)} />}
   </span>;
