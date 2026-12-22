@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Range } from "../src/components/ui/Controls";
+import { Button, Range } from "../src/components/ui/Controls";
 
 test("shared range derives and clamps progress for every range scale", () => {
   for (const [min, max, value, expected] of [[0.3, 0.9, 0.6, 50], [0, 50, 10, 20], [0, 200, 100, 50], [0, 50, -5, 0], [0, 50, 60, 100], [1, 1, 1, 0]]) {
@@ -29,4 +29,12 @@ test("visible app controls use shared components; native internals and file inpu
     }
   }
   visit("src");
+});
+
+test("shared bookshelf button retains accessibility and styling hooks", () => {
+  const html = renderToStaticMarkup(createElement(Button, { className: "home-color", "aria-pressed": true, variant: "ghost", disabled: true }, "配色"));
+  assert.match(html, /type="button"/);
+  assert.match(html, /class="[^"]*ui-button--ghost[^"]*home-color/);
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /disabled=""/);
 });

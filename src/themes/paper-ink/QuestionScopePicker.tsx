@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../api";
-import { Button, Input } from "../../components/ui/Controls";
+import { Button, Checkbox, Input } from "../../components/ui/Controls";
 import { WorkspaceIcon } from "../../components/ui/WorkspaceIcon";
 import { MAX_SELECTED_ARTICLES, type QuestionScope } from "../../../shared/question-scope";
 import type { DocumentListResponse } from "../../../shared/types";
@@ -81,7 +81,7 @@ export function QuestionScopePicker({ scope, onChange, disabled, title }: {
         <label><WorkspaceIcon name="search" size={14}/><Input ref={search} value={query} aria-label="搜索文章标题" placeholder="搜索文章标题" onChange={e => { setQuery(e.target.value); setPage(1); }} /></label>
         <div className="ink-scope-items">
           {error ? <p role="alert">{error}</p> : !result ? <p role="status">正在查找…</p> : !result.items.length ? <p>没有匹配的文章</p> : result.items.map(item =>
-            <label key={item.id}><input type="checkbox" checked={selected.includes(item.id)} disabled={!selected.includes(item.id) && selected.length >= MAX_SELECTED_ARTICLES}
+            <label key={item.id}><Checkbox checked={selected.includes(item.id)} disabled={!selected.includes(item.id) && selected.length >= MAX_SELECTED_ARTICLES}
               onChange={e => onChange(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />
               <span>{item.title || "未命名文章"}</span></label>)}
         </div>

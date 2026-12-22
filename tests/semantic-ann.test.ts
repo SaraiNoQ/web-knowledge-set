@@ -32,16 +32,21 @@ test("ANN compression rejects invalid/unsupported vectors and keeps deterministi
 });
 
 test("schema21 upgrades without changing research notes or original semantic vectors", () => {
-  const directory = mkdtempSync(join(tmpdir(), "zhiye-ann-upgrade-")); let db = openDatabase(directory);
+  const directory = mkdtempSync(join(tmpdir(), "zhiye-ann-upgrade-")); let db: ReturnType<typeof openDatabase> | undefined;
   try {
+    db = openDatabase(directory);
     const document = db.createArticle("Existing research");
     db.sql.prepare("INSERT INTO study_topics VALUES('topic','Existing topic','retain synthesis',3,'now','now')").run();
     db.sql.prepare("INSERT INTO semantic_indexes(document_id,source_hash,model,format_version,state,vector_json,updated_at) VALUES(?,?,'model','semantic-text-v1','ready','[1,0]','now')").run(document.id, "f".repeat(64));
-    db.sql.exec("DROP TABLE semantic_ann; DELETE FROM schema_migrations WHERE version=22;"); db.close(); db = openDatabase(directory);
+    // Reconstruct an actual v21 schema: later home migrations must be pending too.
+    db.sql.exec("DROP TABLE home_presentations; DROP TABLE home_covers; DROP TABLE home_settings; DROP TABLE semantic_ann; DELETE FROM schema_migrations WHERE version>21;");
+    db.close();
+    db = undefined;
+    db = openDatabase(directory);
     assert.equal(db.getDocument(document.id)?.title, "Existing research"); assert.equal(db.sql.prepare("SELECT note FROM study_topics").get()?.note, "retain synthesis");
     assert.equal(db.sql.prepare("SELECT vector_json FROM semantic_indexes").get()?.vector_json, "[1,0]"); assert.equal(db.sql.prepare("SELECT COUNT(*) AS n FROM semantic_ann").get()?.n, 0);
     assert.deepEqual(db.sql.prepare("PRAGMA foreign_key_check").all(), []);
-  } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }
+  } finally { db?.close(); rmSync(directory, { recursive: true, force: true }); }
 });
 
 for (const cloud of [false, true]) test(`ANN backfill is bounded, rejects races and cascades invalidation (${cloud ? "D1" : "local"})`, async () => {
