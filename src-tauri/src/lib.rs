@@ -304,6 +304,11 @@ fn data_url(html: &str) -> String {
 fn show_startup_error(app: &tauri::AppHandle, title: &str, message: &str, details: &str) {
     #[cfg(debug_assertions)]
     external::write_smoke_error(app, details);
+    #[cfg(windows)]
+    let expand_smoke_diagnostics = std::env::var("ZHIYE_WINDOWS_INSTALL_SMOKE").as_deref() == Ok("1");
+    #[cfg(not(windows))]
+    let expand_smoke_diagnostics = false;
+    let details_open = if expand_smoke_diagnostics { " open" } else { "" };
     let title = escape_html(title);
     let message = escape_html(message);
     let details = escape_html(if details.trim().is_empty() {
@@ -335,7 +340,7 @@ fn show_startup_error(app: &tauri::AppHandle, title: &str, message: &str, detail
     <small>织页启动诊断</small>
     <h1>{title}</h1>
     <p>{message}</p>
-    <details><summary>查看技术信息</summary><pre>{details}</pre></details>
+    <details{details_open}><summary>查看技术信息</summary><pre>{details}</pre></details>
   </main>
 </body>
 </html>"#
