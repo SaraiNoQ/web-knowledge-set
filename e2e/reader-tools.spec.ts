@@ -22,7 +22,11 @@ for (const narrow of [false, true]) test(`reader tools ${narrow ? "mobile" : "de
   await expect(directory).toBeVisible();
   await directory.getByRole("button", { name: title, exact: true }).click();
   const readMode = page.getByRole("button", { name: "预览", exact: true });
-  if (await readMode.isVisible()) await readMode.click();
+  if (!narrow) {
+    await readMode.click();
+    await expect(page.getByLabel("Markdown 编辑器")).toHaveCount(0);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  } else if (await readMode.isVisible()) await readMode.click();
   const body = page.locator(".reader-main .markdown-preview p").filter({ hasText: "before selected words after" });
   await expect(body).toBeVisible();
   await body.evaluate((element) => { const node = element.firstChild!; const range = document.createRange(); range.setStart(node, 7); range.setEnd(node, 21); const selection = getSelection()!; selection.removeAllRanges(); selection.addRange(range); element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
