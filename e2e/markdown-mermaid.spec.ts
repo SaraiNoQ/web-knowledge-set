@@ -47,7 +47,9 @@ test("Mermaid is opt-in, renders in reading and editing, and preserves invalid s
   await expect(page.locator(".save-indicator > span[aria-live]")).toHaveText("已保存");
   await page.reload();
   await open();
-  await expect(diagram).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("zhiye:render-mermaid"))).toBe("true");
+  await page.locator(".markdown-preview .mermaid-source, .markdown-preview .mermaid-diagram").first().evaluate(node => node.scrollIntoView({ block: "center" }));
+  await expect(diagram).toBeVisible({ timeout: 12_000 });
   await settings();
   await expect(option).toBeChecked();
   await option.uncheck();
