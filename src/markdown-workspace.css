@@ -46,7 +46,7 @@
 .editor-shell .compact-document-head .markdown-style-select { width: 70px; min-width: 70px; max-width: 70px; flex: 0 0 70px; }
 .save-indicator .editor-stats { margin-left: 0; color: var(--ink-faint); letter-spacing: 0; }
 .compact-document-head .document-actions > * { order: 0; }
-.compact-document-head .mode-switch.ui-segmented { flex: 0 0 210px; width: 210px; height: var(--control-height-compact); padding: 2px; }
+.compact-document-head .mode-switch.ui-segmented { flex: 0 0 auto; width: 110px; height: var(--control-height-compact); padding: 2px; }
 .editor-shell .compact-document-head .mode-switch.ui-segmented > button.ui-button { height: 28px; min-height: 28px; padding-block: 0; }
 .compact-document-head .mode-switch .ui-segmented-surface { inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--segment-count)); }
 .pane-label-overlay { position: sticky; top: 0; z-index: 2; height: 0; flex: 0 0 0; pointer-events: none; }
@@ -123,3 +123,46 @@
 .markdown-preview .latex-formula math {
   font-size: 1em;
 }
+
+/* A single quiet control strip, with the color sheet outside clipping ancestors. */
+.markdown-toolbar-host .markdown-format-toolbar { gap: 4px; }
+.markdown-format-toolbar .markdown-tool-group { flex: none; border: 1px solid var(--line); padding: 2px; border-radius: 9px; background: var(--paper); }
+.markdown-format-toolbar .markdown-history-tools { margin-left: 0; }
+.markdown-format-toolbar .ui-select, .markdown-format-toolbar .markdown-tool-dropdown { min-height: 32px; border: 0; border-radius: 6px; }
+.markdown-format-toolbar .ui-select { background: transparent; }
+.markdown-marker-dot { inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--editor-highlight-color, #fff18a); border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent); }
+.markdown-marker-shortcut { color: var(--vermilion-dark); }
+.markdown-highlight-palette {
+  position: fixed; inset: 0 auto auto 0; z-index: 2000; width: min(232px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px); overflow: auto; padding: 12px; box-sizing: border-box;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 13px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .22);
+}
+.markdown-palette-heading { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+.markdown-palette-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.markdown-palette-color {
+  min-width: 0; height: 38px; border-radius: 7px; border: 1px solid #25221830;
+  background: var(--editor-highlight-color); color: #252218; cursor: pointer; font: 600 13px/1 var(--font-sans);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.markdown-palette-color:hover { transform: translateY(-2px); box-shadow: 0 3px 7px #0003; }
+.markdown-palette-color:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.markdown-palette-clear { margin-top: 8px; width: 100%; }
+.editor-highlight--amber { --editor-highlight-color: #ffdf7d; }
+.editor-highlight--coral { --editor-highlight-color: #ffb5a6; }
+.editor-highlight--lime { --editor-highlight-color: #e0ef9b; }
+.editor-highlight--mint { --editor-highlight-color: #a8e9cf; }
+.editor-highlight--cyan { --editor-highlight-color: #aae9ee; }
+.editor-highlight--lavender { --editor-highlight-color: #d9c8ff; }
+.editor-highlight--rose { --editor-highlight-color: #f8b6cf; }
+@media (pointer: coarse) {
+  .markdown-format-toolbar .ui-button, .markdown-format-toolbar .ui-select, .markdown-palette-color { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .markdown-palette-color { transition: none; }
+  .markdown-palette-color:hover { transform: none; }
+}
+
+.editor-shell .mode-switch.ui-segmented { flex: 0 0 auto; width: 110px; }
+.editor-shell .mode-switch svg, .markdown-marker-shortcut svg { display: block; flex: none; }
+.markdown-palette-color[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #252218; }

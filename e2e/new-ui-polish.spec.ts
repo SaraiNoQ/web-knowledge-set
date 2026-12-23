@@ -138,3 +138,47 @@ test("new reading UI keeps covers, keyboard tabs and editor usable across sizes"
   await expect(shelf.getByRole("button", { name: "导入文章", exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+for (const theme of ["default", "paper-ink"] as const) {
+  test(`home books open without moving the grid and picker rows align (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(theme => localStorage.setItem("zhiye.interfaceTheme", theme), theme);
+    await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+    await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+    await page.route(/\/api\/home(?:\?|$)/, route => route.fulfill({ json: { revision: 1, items: cards, total: cards.length, libraryTotal: cards.length, page: 1, folders: [] } }));
+    await page.goto("/");
+    const shelf = page.getByRole("region", { name: "首页书架" });
+    const book = shelf.getByRole("button", { name: `阅读： ${titles[0]}`, exact: true });
+    await expect(book).toHaveAttribute("title", titles[0]!);
+    await expect(book.locator(".home-book-meta")).toContainText(cards[0]!.folderName);
+    await expect(book.locator(".home-book-meta time")).toBeVisible();
+    await expect(book.locator(":scope > *")).toHaveCount(2);
+    const cover = book.locator(".article-cover");
+    const bounds = await book.boundingBox();
+    await expect(cover).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+    await book.hover();
+    await expect(cover).toHaveCSS("transform", /^matrix3d\(/);
+    expect(await book.boundingBox()).toEqual(bounds);
+    await page.mouse.move(1, 1);
+    await shelf.getByRole("button", { name: "布置首页", exact: true }).focus();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      if (await book.evaluate(el => el === document.activeElement)) break;
+    }
+    await expect(book).toBeFocused();
+    await expect(cover).toHaveCSS("transform", /^matrix3d\(/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(cover).toHaveCSS("transform", "none");
+
+    const arrange = shelf.getByRole("button", { name: "布置首页", exact: true });
+    await arrange.click();
+    const editor = page.getByRole("region", { name: "首页布置" });
+    const rows = editor.locator(".home-article-list > li");
+    await expect(rows).toHaveCount(cards.length);
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const positions = await rows.evaluateAll(els => els.map(el => [".home-mini-cover", ".home-article-select strong", ".home-article-select small"].map(selector => el.querySelector(selector)!.getBoundingClientRect().left)));
+      for (const pos of positions) pos.forEach((x, i) => expect(Math.abs(x - positions[0]![i]!)).toBeLessThanOrEqual(1));
+    }
+  });
+}
