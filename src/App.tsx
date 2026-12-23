@@ -4046,9 +4046,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         const reader = readerPanelRef.current?.querySelector(".reader-main");
         // Suspense can mount CodeMirror after the preview appears. Wait for
         // both surfaces so mounting the editor cannot clear the native range.
-        const editorPending = Boolean(reader?.querySelector(".editor-pane")) && !markdownEditorRef.current;
+        const editorPending = Boolean(reader?.querySelector(".editor-pane")) && !markdownEditorRef.current?.isReady();
         const preview = reader?.querySelector(".markdown-preview");
-        const surfaceReady = anchor.source === "editor" ? Boolean(markdownEditorRef.current)
+        const surfaceReady = anchor.source === "editor" ? Boolean(markdownEditorRef.current?.isReady())
           : anchor.source === "preview" ? Boolean(preview && !preview.hasAttribute("data-markdown-pending"))
           : true;
         const ready = selectedIdRef.current === id && context?.id === id &&

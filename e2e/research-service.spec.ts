@@ -59,7 +59,19 @@ for (const silentWorker of [false, true]) test(`topic question reaches the real 
   await expect(question.getByLabel("专题回答")).toContainText(text);
   await question.getByRole("button",{name:title,exact:true}).click();
   await expect(page.getByLabel("Markdown 编辑器")).toContainText(text);
-  await expect.poll(() => page.evaluate(() => getSelection()?.toString()), { timeout: silentWorker ? 12_000 : 5_000 }).toBe(text);
+  try {
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString()), { timeout: silentWorker ? 12_000 : 5_000 }).toBe(text);
+  } catch (error) {
+    console.error("Citation readiness", await page.evaluate(() => ({
+      status: [...document.querySelectorAll('[role="alert"], [role="status"]')].map(node => node.textContent),
+      activeClass: document.activeElement?.className,
+      selectionParent: window.getSelection()?.anchorNode?.parentElement?.className,
+      preview: Boolean(document.querySelector(".markdown-preview")),
+      pending: Boolean(document.querySelector("[data-markdown-pending]")),
+      editor: Boolean(document.querySelector(".cm-content")),
+    })));
+    throw error;
+  }
   if (silentWorker) expect(workerLoads).toBeGreaterThan(0);
 });
 
