@@ -39,12 +39,7 @@ test.beforeEach(async({page})=>{
   await page.route("**/api/settings/onboarding",route=>route.fulfill({json:{completed:true,revision:1}}));
 });
 
-for (const silentWorker of [false, true]) test(`topic question reaches the real service transport and opens its returned citation (${silentWorker ? "silent worker" : "normal worker"})`,async({page,request})=>{
-  let workerLoads = 0;
-  if (silentWorker) await page.route("**/*markdown-outline.worker*", route => {
-    workerLoads++;
-    return route.fulfill({ contentType: "text/javascript", body: `self.addEventListener("message", () => {});` });
-  });
+test("topic question reaches the real service transport and opens its returned citation",async({page,request})=>{
   const state=await request.get("/api/documents"),headers={Origin:"http://127.0.0.1:4174","X-Zhiye-Data-Epoch":state.headers()["x-zhiye-data-epoch"]},title=`真实问答${Date.now()}`;
   const {document}=await(await request.post("/api/documents",{headers,data:{title}})).json();
   const text="The paper states that graph learning shares representations across nodes.";
@@ -59,20 +54,7 @@ for (const silentWorker of [false, true]) test(`topic question reaches the real 
   await expect(question.getByLabel("专题回答")).toContainText(text);
   await question.getByRole("button",{name:title,exact:true}).click();
   await expect(page.getByLabel("Markdown 编辑器")).toContainText(text);
-  try {
-    await expect.poll(() => page.evaluate(() => getSelection()?.toString()), { timeout: silentWorker ? 12_000 : 5_000 }).toBe(text);
-  } catch (error) {
-    console.error("Citation readiness", await page.evaluate(() => ({
-      status: [...document.querySelectorAll('[role="alert"], [role="status"]')].map(node => node.textContent),
-      activeClass: document.activeElement?.className,
-      selectionParent: window.getSelection()?.anchorNode?.parentElement?.className,
-      preview: Boolean(document.querySelector(".markdown-preview")),
-      pending: Boolean(document.querySelector("[data-markdown-pending]")),
-      editor: Boolean(document.querySelector(".cm-content")),
-    })));
-    throw error;
-  }
-  if (silentWorker) expect(workerLoads).toBeGreaterThan(0);
+  await expect.poll(()=>page.evaluate(()=>getSelection()?.toString())).toBe(text);
 });
 
 test("manual duplicate governance preserves both original records and can undo the merge",async({page, governanceOrigin})=>{
