@@ -465,6 +465,12 @@ const previewComponents: Components = {
     img: PreviewImage,
 };
 
+const MarkdownMarkup = memo(function MarkdownMarkup({ source, annotate, parsed }: { source: string; annotate: boolean; parsed: (() => void) | null }) {
+  return <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={annotate ? [previewSourcePositions] : []}
+    remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight, ...(parsed ? [parsed] : [])]}
+    components={previewComponents}>{source}</ReactMarkdown>;
+});
+
 const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, assets = EMPTY_DOCUMENT_ASSETS, onNavigateSource }: { markdown: string; sourceUrl: string; assets?: DocumentAsset[]; onNavigateSource?: (offset: number, preview: string) => void }) {
   // CodeMirror represents every line break as one LF in its position space.
   const sourceMarkdown = useMemo(() => onNavigateSource ? markdown.replace(/\r\n?/gu, "\n") : markdown, [markdown, onNavigateSource]);
@@ -512,7 +518,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) canNavigate(offset, sourceMarkdown);
   } : undefined}>
-    {displayAnalysis === undefined ? <p role="status">正在更新预览…</p> : <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight, ...(parsedSource ? [parsedSource] : [])]} components={previewComponents}>{displaySource}</ReactMarkdown>}
+    {displayAnalysis === undefined ? <p role="status">正在更新预览…</p> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} parsed={parsedSource} />}
   </article></PreviewRenderContext.Provider></PreviewAssets.Provider>;
 });
 
