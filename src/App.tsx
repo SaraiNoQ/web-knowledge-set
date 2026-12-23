@@ -4041,7 +4041,17 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         const context=readerTools.getSnapshot().context;
         if(context?.id===id&&context.blockedReason)return;
         if(anchor.source==="editor"&&currentDocRef.current?.id===id&&!markdownEditorRef.current){setMode("edit");if(cloudMode||desktopRuntime||paperInk)setCloudEditing(true);}
-        const ready=selectedIdRef.current===id&&context?.id===id&&context?.revision===currentDocRef.current?.revision&&currentDocRef.current?.id===id&&document.querySelector(".reader-main")&&(anchor.source!=="editor"||markdownEditorRef.current);
+        const reader = readerPanelRef.current?.querySelector(".reader-main");
+        // Suspense can mount CodeMirror after the preview appears. Wait for
+        // both surfaces so mounting the editor cannot clear the native range.
+        const editorPending = Boolean(reader?.querySelector(".editor-pane")) && !markdownEditorRef.current;
+        const preview = reader?.querySelector(".markdown-preview");
+        const surfaceReady = anchor.source === "editor" ? Boolean(markdownEditorRef.current)
+          : anchor.source === "preview" ? Boolean(preview && !preview.hasAttribute("data-markdown-pending"))
+          : true;
+        const ready = selectedIdRef.current === id && context?.id === id &&
+          context.revision === currentDocRef.current?.revision && currentDocRef.current?.id === id &&
+          reader && !editorPending && surfaceReady;
         if(!ready){if(attempts++<300)window.requestAnimationFrame(()=>void locate());else toast.error("来源尚未加载完成，请稍后再打开引用。");return;}
         if(!await revealReaderAnchor(anchor))toast.error("引用原文无法唯一定位，请核对来源是否已修改。");
       };window.requestAnimationFrame(()=>void locate());
