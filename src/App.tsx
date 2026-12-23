@@ -1101,12 +1101,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   }, [selectedId, Boolean(draft), cloudEditing, immersiveActive, libraryCollapsed, mode, derivedOpen, aiSettingsOpen, safetyOpen, diagnosticsOpen, guideOpen]);
 
   const longPreviewAllowed = !longArticle || longPreviewDocumentId === currentDoc?.id;
-  const hasArticle = currentDoc?.kind === "article" && currentDoc.id === selectedId;
-  const outlineReadsSaved = webArticleMode && !cloudEditing || inkWorkspace && !cloudEditing && !dirty && !metadataDirty;
-  const splitAnalyzed = Boolean(hasArticle && !outlineReadsSaved && !currentDoc?.deletedAt && mode === "split" && longPreviewAllowed);
-  const outlineRawSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : deferredDraftMarkdown) : "";
-  const outlineSource = splitAnalyzed ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
-  const analysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed));
+
 
   useEffect(() => {
     const refresh = (event: Event) => {
@@ -1143,6 +1138,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const metadataDirty = Boolean(sourceMetadata && currentDoc && !sourceMetadataEqual(sourceMetadata, currentDoc));
+  const hasArticle = currentDoc?.kind === "article" && currentDoc.id === selectedId;
+  const outlineReadsSaved = webArticleMode && !cloudEditing || inkWorkspace && !cloudEditing && !dirty && !metadataDirty;
+  const splitAnalyzed = Boolean(hasArticle && !outlineReadsSaved && !currentDoc?.deletedAt && mode === "split" && longPreviewAllowed);
+  const outlineRawSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : deferredDraftMarkdown) : "";
+  const outlineSource = splitAnalyzed ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
+  const analysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed));
   const metadataDirtyRef = useRef(metadataDirty);
   metadataDirtyRef.current = metadataDirty;
   const hasUnsavedChanges = dirty || metadataDirty || paperDirty || studyDirty || homeDirty;
