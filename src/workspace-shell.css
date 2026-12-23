@@ -273,7 +273,7 @@
 .reading-number { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 200px; min-width: 0; min-height: 40px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper-light); box-shadow: none; transition: border-color 140ms; }
 .reading-number:focus-within { border-color: var(--vermilion); background: var(--paper); }
 .reading-number input[type="number"] { transition: none; width: auto; min-width: 0; flex: 1; min-height: 24px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); text-align: right; font: 500 var(--font-readable)/1.4 var(--font-sans); font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
-.reading-number span { min-width: 20px; color: var(--ink-soft); font-size: var(--font-caption); }
+.reading-number span { min-width: 20px; color: var(--ink); font-size: var(--font-caption); transition: none; }
 .reading-control .ui-range { grid-column: 1 / -1; }
 .reading-text-preview { margin-block: 24px; padding-block: 24px; color: var(--ink); background: var(--paper-light); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .reading-text-preview > strong { font-size: 1.1em; font-weight: 500; }

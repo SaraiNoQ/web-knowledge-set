@@ -518,7 +518,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) canNavigate(offset, sourceMarkdown);
   } : undefined}>
-    {displayAnalysis === undefined ? <p role="status">正在更新预览…</p> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} parsed={parsedSource} />}
+    {displayAnalysis === undefined ? <div role="status">正在更新预览…</div> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} parsed={parsedSource} />}
   </article></PreviewRenderContext.Provider></PreviewAssets.Provider>;
 });
 
