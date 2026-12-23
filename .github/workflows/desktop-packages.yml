@@ -2,7 +2,7 @@ name: Windows and Linux desktop packages
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/independent-platform-delivery]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -23,7 +23,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
        (inputs.release_source_sha == '' || inputs.platform == 'windows' || inputs.platform == 'linux')) ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-       (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery'))
+       (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery' || github.head_ref == 'codex/windows-native-session-smoke'))
     strategy:
       fail-fast: false
       matrix:
@@ -150,17 +150,104 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Silent installer failed: $($setup.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA "织页/zhiye.exe"
           if (!(Test-Path $installed)) { throw "Installed executable missing: $installed" }
+          $env:ZHIYE_WINDOWS_INSTALL_SMOKE = '1'
           $app = Start-Process -FilePath $installed -PassThru
           try {
             $ready = $false
-            for ($i = 0; $i -lt 30; $i++) {
+            $seenNode = $false
+            for ($i = 0; $i -lt 45; $i++) {
               Start-Sleep -Seconds 1
               $app.Refresh()
-              if ($app.HasExited) { throw "Installed executable exited early." }
-              $node = Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id + " AND Name='zhiye-node.exe'")
-              if ($app.MainWindowHandle -ne 0 -and $node) { $ready = $true; break }
+              if ($app.HasExited) { throw "Installed executable exited early (exit $($app.ExitCode))." }
+              $node = Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id + " AND Name='zhiye-node.exe'") |
+                Where-Object { $_.ExecutablePath -eq (Join-Path (Split-Path $installed) "zhiye-node.exe") } | Select-Object -First 1
+              if (!$node) { continue }
+              $seenNode = $true
+              $ports = Get-NetTCPConnection -State Listen -OwningProcess $node.ProcessId -ErrorAction SilentlyContinue |
+                Where-Object LocalAddress -eq "127.0.0.1"
+              foreach ($port in $ports) {
+                try {
+                  $health = Invoke-RestMethod -TimeoutSec 3 -Uri "http://127.0.0.1:$($port.LocalPort)/health"
+                  if ($health.ok -eq $true) {
+                    $response = Invoke-WebRequest -TimeoutSec 3 -SkipHttpErrorCheck -Uri "http://127.0.0.1:$($port.LocalPort)/api/documents"
+                    if ($response.StatusCode -ne 401) { throw "Unexpected unauthenticated documents response: $($response.StatusCode)" }
+                    $ready = $true
+                    break
+                  }
+                } catch {
+                  if ($_.Exception.Message -like "Unexpected unauthenticated*") { throw }
+                }
+              }
+              if ($ready) { break }
             }
-            if (!$ready) { throw "Installed app did not launch a visible window and the Node sidecar." }
+            if (!$ready) {
+              Write-Host "Installed app title: $($app.MainWindowTitle)"
+              # Read the diagnostic UI exposed by the application, not speculative host metadata.
+              Add-Type -AssemblyName UIAutomationClient
+              Add-Type -AssemblyName UIAutomationTypes
+              if ($app.MainWindowHandle -ne 0) {
+                $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+                try {
+                  $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                    Where-Object { $_.Current.Name -eq "查看技术信息" } | Select-Object -First 1 | ForEach-Object {
+                      $pattern = $null
+                      if ($_.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
+                      elseif ($_.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
+                      else {
+                        # Chromium's native details control may expose neither pattern.
+                        Add-Type -TypeDefinition @"
+            using System.Runtime.InteropServices;
+            public class ZhiyeSmokeMouse {
+              [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+              [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);
+            }
+          "@
+                        $rect = $_.Current.BoundingRectangle
+                        if (!$rect.IsEmpty) {
+                          [ZhiyeSmokeMouse]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2)) | Out-Null
+                          [ZhiyeSmokeMouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+                          [ZhiyeSmokeMouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+                        }
+                      }
+                    }
+                  Start-Sleep -Milliseconds 300
+                  $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                    Select-Object -First 40 | ForEach-Object {
+                      $name = $_.Current.Name
+                      if ($name) { Write-Host ($name -replace '(?i)(token=)[^\s&]+', '$1[redacted]') }
+                    }
+                } catch { Write-Host "Windows UI diagnostic unavailable: $($_.Exception.GetType().Name)" }
+              }
+              Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $app.Id) | Select-Object Name, ProcessId, ExecutablePath | Format-Table | Out-Host
+              Get-ChildItem (Split-Path $installed) | Select-Object Name, Length | Format-Table | Out-Host
+              $entry = Join-Path (Split-Path $installed) "runtime/dist-server/server/index.js"
+              Write-Host "Server entry exists: $(Test-Path $entry)"
+              # Reproduce a failing sidecar startup in fresh data, without printing stdout/READY.
+              $savedData = $env:KB_DATA_DIR
+              $env:KB_DATA_DIR = Join-Path $env:RUNNER_TEMP "zhiye-sidecar-diagnostic-$PID"
+              $env:KB_STATIC_DIR = Join-Path (Split-Path $installed) "runtime/dist"
+              $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Split-Path $installed) "runtime/browsers"
+              $env:KB_DESKTOP = "1"
+              $env:KB_PORT = "0"
+              $env:KB_BOOTSTRAP_TOKEN = ""
+              $env:KB_TRUST_LOCALHOST = "0"
+              $stderr = Join-Path $env:RUNNER_TEMP "zhiye-sidecar-error-$PID.txt"
+              $stdout = Join-Path $env:RUNNER_TEMP "zhiye-sidecar-output-$PID.txt"
+              $diagnostic = Start-Process -FilePath (Join-Path (Split-Path $installed) "zhiye-node.exe") -ArgumentList ('"' + $entry + '"') -RedirectStandardError $stderr -RedirectStandardOutput $stdout -PassThru
+              try {
+                if ($diagnostic.WaitForExit(10000)) { Write-Host "Direct sidecar exit code: $($diagnostic.ExitCode)" }
+                else { Write-Host "Direct sidecar remained running in isolated data." }
+                if (Test-Path $stderr) {
+                  Get-Content $stderr -TotalCount 40 | ForEach-Object { $_ -replace '(?i)(token=)[^\s&]+', '$1[redacted]' } | Out-Host
+                }
+              } finally {
+                if (!$diagnostic.HasExited) { Stop-Process -Id $diagnostic.Id -ErrorAction SilentlyContinue }
+                Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+                $env:KB_DATA_DIR = $savedData
+              }
+              throw "Installed app did not start an authenticated loopback service. Sidecar observed: $seenNode ; window handle: $($app.MainWindowHandle)"
+            }
+            Write-Host "Installed app and bundled child served loopback health and denied unauthorized API. MainWindowHandle (diagnostic only): $($app.MainWindowHandle)"
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
           }

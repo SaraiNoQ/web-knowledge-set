@@ -24,6 +24,9 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-updater = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "ba98bfadc4c868c9a7e1a226c83af528e1f11b89" }
 uuid = { version = "1", features = ["v4"] }
 
+[target.'cfg(windows)'.dependencies]
+dunce = "1.0.5"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 tauri-plugin-dialog = "2"

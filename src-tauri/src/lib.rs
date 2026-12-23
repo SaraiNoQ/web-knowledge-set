@@ -517,7 +517,25 @@ pub fn run() {
             }
 
             let runtime_dir = resource_dir.join("runtime");
-            let server_entry = runtime_dir.join("dist-server/server/index.js");
+            let server_entry = runtime_dir
+                .join("dist-server")
+                .join("server")
+                .join("index.js");
+            // Tauri may return a verbatim Windows resource directory. Node's
+            // entry-point resolver needs a conventional drive-absolute path.
+            #[cfg(windows)]
+            let server_entry = match dunce::canonicalize(&server_entry) {
+                Ok(path) => path,
+                Err(error) => {
+                    show_startup_error(
+                        app.handle(),
+                        "本地服务不可用",
+                        "织页未找到随应用提供的本地服务入口。请重新安装应用。",
+                        &error.to_string(),
+                    );
+                    return Ok(());
+                }
+            };
             let static_dir = runtime_dir.join("dist");
             let browsers_dir = runtime_dir.join("browsers");
 

@@ -5534,6 +5534,7 @@ name = "zhiye"
 version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
+ "dunce",
  "minisign-verify 0.2.5",
  "security-framework",
  "serde",
