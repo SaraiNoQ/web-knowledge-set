@@ -46,7 +46,11 @@ for (const blocked of [false, true]) test(`knowledge map stays responsive with 1
   await page.route("**/assets/semantic-graph-worker-*.js", async route => {
     workerLoads++;
     const response = await route.fetch();
-    await route.fulfill({ response, body: `
+    // The local test server has its own CSP. Mirror the scoped Cloudflare
+    // Worker policy here; the Cloudflare response itself is unit-tested.
+    const headers = response.headers();
+    if (!blocked) headers["content-security-policy"] = headers["content-security-policy"]?.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'") ?? "script-src 'self' 'wasm-unsafe-eval'";
+    await route.fulfill({ response, headers, body: `
       const OriginalInstance = WebAssembly.Instance;
       WebAssembly.Instance = new Proxy(OriginalInstance, {
         construct(target, args) {
