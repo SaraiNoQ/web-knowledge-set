@@ -1,3 +1,5 @@
+import { useMarkdownAnalysis } from "./use-markdown-analysis";
+import type { Processor } from "unified";
 import { BrandMark } from "./components/BrandMark";
 import { DocumentHistory } from "./reader-tools/DocumentHistory";
 import { loadSidebarPreferences, saveSidebarPreferences } from "./reader-tools/sidebar-preferences";
@@ -466,6 +468,17 @@ const previewComponents: Components = {
 const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, assets = EMPTY_DOCUMENT_ASSETS, onNavigateSource }: { markdown: string; sourceUrl: string; assets?: DocumentAsset[]; onNavigateSource?: (offset: number, preview: string) => void }) {
   // CodeMirror represents every line break as one LF in its position space.
   const sourceMarkdown = useMemo(() => onNavigateSource ? markdown.replace(/\r\n?/gu, "\n") : markdown, [markdown, onNavigateSource]);
+  const analysis = useMarkdownAnalysis(sourceMarkdown, Boolean(onNavigateSource));
+  const [recent, setRecent] = useState<{ source: string; analysis: typeof analysis }>();
+  useEffect(() => { if (analysis !== undefined) setRecent({ source: sourceMarkdown, analysis }); }, [analysis, sourceMarkdown]);
+  const displayAnalysis = analysis === undefined ? recent?.analysis : analysis;
+  const displaySource = analysis === undefined ? recent?.source ?? sourceMarkdown : sourceMarkdown;
+  const canNavigate = analysis !== undefined ? onNavigateSource : undefined;
+  const parsedSource = useMemo(() => displayAnalysis ? function useParsedMarkdown(this: Processor) {
+    // Keep ReactMarkdown's remark/rehype pipeline and URL sanitization. Clone so
+    // its transforms cannot mutate the shared worker result or outline.
+    this.parser = () => structuredClone(displayAnalysis.tree);
+  } : null, [analysis]);
   const renderMermaid = useContext(MermaidEnabled);
   const latex = useContext(LatexSettings);
   const assetsBySource = useMemo(() => {
@@ -486,8 +499,8 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
   }, [assets]);
 
   const context = useMemo(() => ({ sourceUrl, bySource: assetsBySource, byHash: assetsByHash }), [sourceUrl, assetsBySource, assetsByHash]);
-  const renderContext = useMemo(() => ({ renderMermaid, latex, sourceMarkdown, sourceUrl, onNavigateSource }), [renderMermaid, latex, sourceMarkdown, sourceUrl, onNavigateSource]);
-  return <PreviewAssets.Provider value={context}><PreviewRenderContext.Provider value={renderContext}><article className="markdown-preview" onClick={onNavigateSource ? (event) => {
+  const renderContext = useMemo(() => ({ renderMermaid, latex, sourceMarkdown: displaySource, sourceUrl, onNavigateSource: canNavigate }), [renderMermaid, latex, displaySource, sourceUrl, canNavigate]);
+  return <PreviewAssets.Provider value={context}><PreviewRenderContext.Provider value={renderContext}><article className="markdown-preview" onClick={canNavigate ? (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = event.target;
     if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, video, audio, [role=button]")) return;
@@ -497,9 +510,9 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const source = target.closest<HTMLElement>("[data-source-offset]");
     if (!source || !event.currentTarget.contains(source)) return;
     const offset = Number(source.dataset.sourceOffset);
-    if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) onNavigateSource(offset, sourceMarkdown);
+    if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) canNavigate(offset, sourceMarkdown);
   } : undefined}>
-    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight]} components={previewComponents}>{sourceMarkdown}</ReactMarkdown>
+    {displayAnalysis === undefined ? <p role="status">正在更新预览…</p> : <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight, ...(parsedSource ? [parsedSource] : [])]} components={previewComponents}>{displaySource}</ReactMarkdown>}
   </article></PreviewRenderContext.Provider></PreviewAssets.Provider>;
 });
 
@@ -4485,7 +4498,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
                 <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
                   {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={<p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={organizationSaving || savePhase === "saving"} /></Suspense></section>}
-                  {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
+                  {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview key={currentDoc.id} markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
                 </div>
               </div> : <>
                 <div className="pane-label">READ ONLY · MARKDOWN</div>
@@ -4630,7 +4643,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                   </div>
                   <section className="trash-preview" aria-label="回收站文档预览">
                     <div className="pane-label">READ ONLY</div>
-                    {!longPreviewAllowed ? <StatePanel kind="empty" title="长文预览已暂停"><Button type="button" onClick={() => setLongPreviewDocumentId(currentDoc.id)}>打开预览</Button></StatePanel> : draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} /> : <StatePanel kind="empty" title="暂无正文" />}
+                    {!longPreviewAllowed ? <StatePanel kind="empty" title="长文预览已暂停"><Button type="button" onClick={() => setLongPreviewDocumentId(currentDoc.id)}>打开预览</Button></StatePanel> : draft.markdown.trim() ? <MarkdownPreview key={currentDoc.id} markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} /> : <StatePanel kind="empty" title="暂无正文" />}
                   </section>
                 </div>
               ) : activeCapture ? (
@@ -4667,7 +4680,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                   {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
                   <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
                     {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={<p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => { if (!closeAttemptRef.current) setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={editorLocked} /></Suspense></section>}
-                    {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文">写下正文，即可查看排版效果。</StatePanel>}</section>}
+                    {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview key={currentDoc.id} markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文">写下正文，即可查看排版效果。</StatePanel>}</section>}
                   </div>
                 </div></>
               )}

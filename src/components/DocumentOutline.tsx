@@ -1,49 +1,15 @@
-import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
-import type { OutlineHeading } from "../markdown-outline";
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
+import { markdownOutline, type OutlineHeading } from "../markdown-outline";
+import { useMarkdownAnalysis } from "../use-markdown-analysis";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { Button, IconButton } from "./ui/Controls";
 
 export function DocumentOutline({ markdown, onNavigate, onClose, embedded = false, ink = false }: { markdown: string; onNavigate: (offset: number) => void; onClose: () => void; embedded?: boolean; ink?: boolean }) {
   const deferred = useDeferredValue(markdown);
-  const [resolved, setResolved] = useState<{ markdown: string; headings: OutlineHeading[] }>();
-  const workerRef = useRef<Worker | null>(null);
-  const revision = useRef(0);
-  useEffect(() => () => { workerRef.current?.terminate(); workerRef.current = null; }, []);
-  useEffect(() => {
-    const id = ++revision.current;
-    let cancelled = false;
-    const publish = (headings: OutlineHeading[]) => {
-      if (!cancelled && revision.current === id) setResolved({ markdown: deferred, headings });
-    };
-    const fallback = () => {
-      void import("../markdown-outline").then(({ markdownOutline }) => {
-        if (!cancelled && revision.current === id) publish(markdownOutline(deferred));
-      }).catch(() => publish([]));
-    };
-    if (!deferred.trim()) { publish([]); return; }
-    try {
-      const worker = workerRef.current ??= new Worker(new URL("../markdown-outline.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = (event: MessageEvent<{ id: number; headings?: OutlineHeading[] }>) => {
-        if (event.data.id !== id) return;
-        if (event.data.headings) publish(event.data.headings);
-        else fallback();
-      };
-      worker.onerror = () => { worker.terminate(); if (workerRef.current === worker) workerRef.current = null; fallback(); };
-      // Drop transient source snapshots from rapid edits before starting parser work.
-      const timer = window.setTimeout(() => {
-        try { worker.postMessage({ id, markdown: deferred }); } catch { fallback(); }
-      }, 70);
-      return () => {
-        cancelled = true;
-        window.clearTimeout(timer);
-      };
-    } catch {
-      fallback();
-      return () => { cancelled = true; };
-    }
-  }, [deferred]);
-  // Never offer navigation offsets from a previous source document.
-  const headings = resolved?.markdown === markdown ? resolved.headings : [];
+  const source = deferred;
+  const analysis = useMarkdownAnalysis(source);
+  const fallbackHeadings = useMemo(() => analysis === null ? markdownOutline(source) : [], [analysis, source]);
+  const headings = deferred === markdown ? analysis?.headings ?? fallbackHeadings : [];
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => { setCollapsed(new Set()); setActive(null); }, [deferred]);
@@ -88,6 +54,6 @@ export function DocumentOutline({ markdown, onNavigate, onClose, embedded = fals
           {row(heading, headings[index + 1]?.depth > heading.depth)}
         </li>
     )}</ul>}
-  </nav> : markdown.trim() && resolved?.markdown !== markdown ? <p className="outline-empty" role="status">正在更新大纲…</p> : ink ? null : <p className="outline-empty">添加文章标题后，这里会显示大纲。</p>;
+  </nav> : markdown.trim() && (deferred !== markdown || analysis === undefined) ? <p className="outline-empty" role="status">正在更新大纲…</p> : ink ? null : <p className="outline-empty">添加文章标题后，这里会显示大纲。</p>;
   return embedded ? content : <aside id="document-tools" className="document-tools" aria-label="右侧功能区"><header><h2>大纲</h2><IconButton label="收起大纲" onClick={onClose}><WorkspaceIcon name="close" size={17} /></IconButton></header>{content}</aside>;
 }
