@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 const shapes = {
+  editorSplit: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M12 5v14M6 9h3m-3 4h3m6-4h3m-3 4h3" /></>,
+  editorReturn: <path d="m8 7-5 5 5 5m-5-5h13a4 4 0 0 0 4-4V6" />,
   shuffle: <path d="M3 6h3c5 0 5 12 11 12h4l-3-3m3 3-3 3M3 18h3c2 0 3-2 4-3M14 9c1-2 2-3 4-3h3l-3-3m3 3-3 3" />,
   book: <><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0 0 4h13M4 5v15M17 18v4M8 3v15M11 8h5" /></>,
   check: <path d="m5 12 4.5 4.5L19 7" />,
