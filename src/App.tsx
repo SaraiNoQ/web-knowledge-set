@@ -1022,9 +1022,16 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   useEffect(() => {
     setShowBackToTitle(false);
     if (!selectedId || !currentDoc?.id) return;
-    const update = () => setShowBackToTitle((documentHeadRef.current?.getBoundingClientRect().top ?? 1) < -240);
-    const frame = window.requestAnimationFrame(update);
-    window.addEventListener("scroll", update, true);
+    let frame = 0;
+    const update = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        setShowBackToTitle((documentHeadRef.current?.getBoundingClientRect().top ?? 1) < -240);
+      });
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true, capture: true });
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update, true);
@@ -1091,13 +1098,20 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   useLayoutEffect(() => {
     const grid = editorGridRef.current;
     if (!grid) return;
-    const update = () => grid.style.setProperty("--editor-top", `${Math.max(0, grid.getBoundingClientRect().top)}px`);
-    update();
+    let frame = 0;
+    let lastTop: number | undefined;
+    const measure = () => {
+      frame = 0;
+      const top = Math.max(0, grid.getBoundingClientRect().top);
+      if (top !== lastTop) { lastTop = top; grid.style.setProperty("--editor-top", `${top}px`); }
+    };
+    const update = () => { if (!frame) frame = window.requestAnimationFrame(measure); };
+    measure();
     const observer = new ResizeObserver(update);
     if (grid.parentElement?.parentElement) observer.observe(grid.parentElement.parentElement);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, { passive: true, capture: true });
-    return () => { observer.disconnect(); window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); };
+    return () => { window.cancelAnimationFrame(frame); observer.disconnect(); window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); };
   }, [selectedId, Boolean(draft), cloudEditing, immersiveActive, libraryCollapsed, mode, derivedOpen, aiSettingsOpen, safetyOpen, diagnosticsOpen, guideOpen]);
 
   const longPreviewAllowed = !longArticle || longPreviewDocumentId === currentDoc?.id;
