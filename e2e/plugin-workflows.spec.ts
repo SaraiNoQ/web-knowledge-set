@@ -43,6 +43,10 @@ test("approved external package runs outside DOM, enforces permissions, and keep
   await page.screenshot({ path: info.outputPath("plugin-settings-desktop.png") }); await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: info.outputPath("plugin-settings-mobile.png") }); await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "返回列表", exact: true }).click(); await page.getByRole("button", { name: title, exact: true }).click();
+  // Local articles initially open in split edit mode. Reader commands belong to pure preview.
+  await page.getByRole("button", { name: "预览", exact: true }).click();
+  await expect(page.getByLabel("Markdown 编辑器")).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   const paragraph = page.locator(".reader-main .markdown-preview p").first(); await paragraph.evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
   await page.getByRole("toolbar", { name: "选区操作" }).getByRole("button", { name: "示例阅读插件", exact: true }).click();
   const tool = page.getByRole("dialog", { name: "示例阅读插件", exact: true }); await expect(tool).toContainText("插件就绪 1.0.0");
@@ -86,6 +90,10 @@ test("external RPC rejects undeclared capabilities and missing selection tokens 
   page.on("request", (request) => { if (/\/api\/reader-tools\/documents\/[^/]+\/(?:translate|annotations)$/u.test(new URL(request.url()).pathname) && request.method() === "POST") writes += 1; });
   await page.goto("/"); await settings(page); await install(page, bundle("1.0.0", false, script, ["selection.read"])); await expect(page.getByRole("checkbox", { name: "启用 示例阅读插件", exact: true })).toBeChecked();
   await page.getByRole("button", { name: "返回列表", exact: true }).click(); await page.getByRole("button", { name: title, exact: true }).click();
+  // Local articles initially open in split edit mode. Reader commands belong to pure preview.
+  await page.getByRole("button", { name: "预览", exact: true }).click();
+  await expect(page.getByLabel("Markdown 编辑器")).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await page.locator(".reader-main .markdown-preview p").first().evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
   await page.getByRole("toolbar", { name: "选区操作" }).getByRole("button", { name: "示例阅读插件", exact: true }).click();
   const tool = page.getByRole("dialog", { name: "示例阅读插件", exact: true }); await tool.getByRole("button", { name: "校验权限", exact: true }).click();

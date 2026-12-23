@@ -20,6 +20,10 @@ test.beforeEach(async ({ page, request }) => {
   const { document } = await (await request.post("/api/documents", { headers, data: { title } })).json();
   expect((await request.patch(`/api/documents/${document.id}`, { headers, data: { revision: document.revision, markdown: "knowledge map improves reading.\n\nThe second selected passage." } })).ok()).toBe(true);
   await page.goto("/"); await page.getByRole("button", { name: title, exact: true }).click();
+  // Local articles initially open in split edit mode. Reader commands belong to pure preview.
+  await page.getByRole("button", { name: "预览", exact: true }).click();
+  await expect(page.getByLabel("Markdown 编辑器")).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await selectParagraph(page); await page.getByRole("toolbar", { name: "选区操作" }).getByRole("button", { name: "翻译", exact: true }).click();
 });
 
