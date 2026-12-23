@@ -96,13 +96,16 @@ function resultFromTop(entries: SemanticVectorEntry[], top: Candidate[][]): Sema
   return { edges, neighbors };
 }
 
-function buildGraphState(input: SemanticVectorEntry[]): SemanticGraphState {
+export type SemanticBatchScorer = (vectors: Float32Array[], pairs: number) => ((left: number, right: number) => number) | undefined;
+
+function buildGraphState(input: SemanticVectorEntry[], scorer?: SemanticBatchScorer): SemanticGraphState {
   const { entries, normalized } = normalizeEntries(input);
   if (!entries.length) return { entries, normalized: new Map(), graph: { edges: [], neighbors: {} } };
   const top = Array.from({ length: entries.length }, () => [] as Candidate[]);
+  const batch = scorer?.(normalized, entries.length * (entries.length - 1) / 2);
   for (let left = 0; left < entries.length; left += 1) {
     for (let right = left + 1; right < entries.length; right += 1) {
-      const value = score(normalized[left]!, normalized[right]!);
+      const value = batch?.(left, right) ?? score(normalized[left]!, normalized[right]!);
       keepTop(top[left]!, { index: right, score: value }, entries, SEMANTIC_GRAPH_NEIGHBORS);
       keepTop(top[right]!, { index: left, score: value }, entries, SEMANTIC_GRAPH_NEIGHBORS);
     }
@@ -114,8 +117,8 @@ function buildGraphState(input: SemanticVectorEntry[]): SemanticGraphState {
   };
 }
 
-export function createSemanticGraphState(input: SemanticVectorEntry[]) {
-  return buildGraphState(input);
+export function createSemanticGraphState(input: SemanticVectorEntry[], scorer?: SemanticBatchScorer) {
+  return buildGraphState(input, scorer);
 }
 
 export function computeSemanticGraph(input: SemanticVectorEntry[]): SemanticGraphResult {

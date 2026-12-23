@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("knowledge map stays responsive with 1000 documents and 1024-dimension vectors", async ({ page }) => {
+for (const blocked of [false, true]) test(`knowledge map stays responsive with 1000 vectors (${blocked ? "JS fallback" : "WASM SIMD"})`, async ({ page }) => {
   test.setTimeout(90_000);
   const count = 1_000;
   const dimension = 1_024;
@@ -41,6 +41,45 @@ test("knowledge map stays responsive with 1000 documents and 1024-dimension vect
     return route.fulfill({ json: { items, total: items.length, nextCursor: null } });
   });
 
+  let simdCalls = 0, workerLoads = 0;
+  await page.exposeFunction("recordGraphWasmBatch", () => { simdCalls++; });
+  await page.route("**/assets/semantic-graph-worker-*.js", async route => {
+    workerLoads++;
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `
+      const OriginalInstance = WebAssembly.Instance;
+      WebAssembly.Instance = new Proxy(OriginalInstance, {
+        construct(target, args) {
+          ${blocked ? 'throw new WebAssembly.CompileError("WASM blocked");' : `
+          const instance = Reflect.construct(target, args);
+          return { exports: { memory: instance.exports.memory, batch(...values) {
+            if (!globalThis.graphBatchObserved) {
+              globalThis.graphBatchObserved = true;
+              postMessage({ testSimdBatch: true });
+            }
+            return instance.exports.batch(...values);
+          } } };
+          `}
+        }
+      });
+      ${await response.text()}
+    ` });
+  });
+  await page.addInitScript(() => {
+    const Base = Worker;
+    globalThis.Worker = class extends Base {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!String(url).includes("semantic-graph-worker-")) return;
+        this.addEventListener("message", (event) => {
+          if (event.data?.testSimdBatch) {
+            event.stopImmediatePropagation();
+            void (window as unknown as { recordGraphWasmBatch: () => Promise<void> }).recordGraphWasmBatch();
+          }
+        });
+      }
+    };
+  });
   await page.goto("/");
   const deferSetup = page.getByRole("button", { name: "稍后设置" });
   await expect(deferSetup.or(page.getByLabel("网页链接"))).toBeVisible();
@@ -67,6 +106,9 @@ test("knowledge map stays responsive with 1000 documents and 1024-dimension vect
 
   const graphStart = await page.evaluate(() => performance.now());
   await expect(page.locator(".map-semantic-status")).toHaveCount(0, { timeout: 10_000 });
+  expect(workerLoads).toBeGreaterThan(0);
+  if (blocked) expect(simdCalls).toBe(0);
+  else await expect.poll(() => simdCalls).toBeGreaterThan(0);
   const graphMs = await page.evaluate((start) => performance.now() - start, graphStart);
   expect(graphMs, `1000 × 1024 similarity calculation took ${graphMs.toFixed(1)}ms`).toBeLessThan(5_000);
   const canvas = page.locator(".map-canvas-inner canvas");

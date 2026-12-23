@@ -549,6 +549,13 @@ export async function handleRequest(request: Request, env: CloudEnv) {
     const asset = await env.ASSETS.fetch(request);
     const headers = new Headers(asset.headers);
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+    // Permit WASM compilation only for the immutable semantic Worker bundle.
+    // HTML, API responses, and all other scripts keep their original policy.
+    if (asset.ok && /^\/assets\/semantic-graph-worker-[a-zA-Z0-9_-]+\.js$/u.test(url.pathname) &&
+        /^(?:text|application)\/(?:javascript|ecmascript)(?:;|$)/iu.test(headers.get("Content-Type") ?? "")) {
+      headers.set("Content-Security-Policy", SECURITY_HEADERS["Content-Security-Policy"]
+        .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"));
+    }
     return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
   } catch (error) {
     const failure = error instanceof CloudHttpError ? error : new CloudHttpError(500, "INTERNAL_ERROR", "Request failed");
