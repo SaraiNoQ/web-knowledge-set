@@ -16,7 +16,7 @@ import {
   type Tooltip,
 } from "@codemirror/view";
 import { INLINE_FORMATS, inlineFormat, inlineFormatActive, blockFormat, insertFormat, type BlockFormat, type InsertFormat } from "../markdown-commands";
-import { IconButton, Select } from "./ui/Controls";
+import { Button, IconButton, Select } from "./ui/Controls";
 import { sourceAnchorRange, type SourceAnchor } from "../../shared/reader-tools";
 
 import { publishEditorSelection, clearEditorSelection } from "../reader-tools/selection";
@@ -130,11 +130,11 @@ function HighlightPalette({ disabled, color, onChoose }: { disabled: boolean; co
   }, [open, disabled]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   return <>
-    <button type="button" ref={trigger} className="ui-button ui-button--ghost ui-button--compact markdown-tool-dropdown"
-      aria-label="文字背景色" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
+    <Button type="button" ref={trigger} variant="ghost" density="compact" className="markdown-tool-dropdown"
+      aria-label="高亮：文字背景色" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
       onClick={() => open ? close() : setOpen(true)}>
       <span className={`markdown-marker-dot editor-highlight--${color}`} aria-hidden="true" />高亮<span aria-hidden="true">⌄</span>
-    </button>
+    </Button>
     {open && !disabled && createPortal(<div id={id} ref={panel} className="markdown-highlight-palette" role="dialog" aria-label="文字背景色"
       onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current) setOpen(false); }}
       onKeyDown={(event) => {
@@ -150,11 +150,11 @@ function HighlightPalette({ disabled, color, onChoose }: { disabled: boolean; co
       <div className="markdown-palette-heading">文字背景</div>
       <div className="markdown-palette-grid">
         {(Object.entries(HIGHLIGHT_COLORS) as [HighlightColor, string][]).map(([swatch, label]) =>
-          <button key={swatch} type="button" className={`markdown-palette-color editor-highlight--${swatch}`} aria-label={label} aria-pressed={color === swatch} title={label}
-            onClick={() => { close(false); onChoose(swatch); }}><span aria-hidden="true">Aa</span></button>)}
+          <Button key={swatch} type="button" variant="ghost" density="compact" className={`markdown-palette-color editor-highlight--${swatch}`} aria-label={label} aria-pressed={color === swatch} title={label}
+            onClick={() => { close(false); onChoose(swatch); }}><span aria-hidden="true">Aa</span></Button>)}
       </div>
-      <button type="button" className="ui-button ui-button--ghost ui-button--compact markdown-palette-clear"
-        onClick={() => { close(false); onChoose("clear"); }}>清除高亮</button>
+      <Button type="button" variant="ghost" density="compact" className="markdown-palette-clear"
+        onClick={() => { close(false); onChoose("clear"); }}>清除高亮</Button>
     </div>, document.body)}
   </>;
 }

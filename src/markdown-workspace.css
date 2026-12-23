@@ -166,3 +166,15 @@
 .editor-shell .mode-switch.ui-segmented { flex: 0 0 auto; width: 110px; }
 .editor-shell .mode-switch svg, .markdown-marker-shortcut svg { display: block; flex: none; }
 .markdown-palette-color[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #252218; }
+
+/* Swatches retain their own pigment instead of the shared ghost surface. */
+@media (forced-colors: none) {
+  button.ui-button.ui-button--ghost.markdown-palette-color,
+  button.ui-button.ui-button--ghost.markdown-palette-color:hover:not(:disabled) {
+    background: var(--editor-highlight-color);
+    color: #252218;
+    border-color: #25221830;
+  }
+  button.ui-button.markdown-palette-color[aria-pressed="true"],
+  button.ui-button.markdown-palette-color[aria-pressed="true"]:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #252218; }
+}

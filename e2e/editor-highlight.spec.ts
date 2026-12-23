@@ -13,7 +13,7 @@ test("editor colors, recolors and clears selected text without changing neighbor
   await editor.fill("电源输入(24V50A)");
   await editor.press("ControlOrMeta+Home");
   for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowRight");
-  const select = page.getByRole("button", { name: "文字背景色", exact: true });
+  const select = page.getByRole("button", { name: "高亮：文字背景色", exact: true });
   const choose = async (name: string) => {
     await select.click();
     await page.getByRole("dialog", { name: "文字背景色" }).getByRole("button", { name, exact: true }).click();

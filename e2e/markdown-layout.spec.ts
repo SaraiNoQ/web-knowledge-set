@@ -55,7 +55,10 @@ for (const cloud of [false, true]) test(`Markdown toolbar and floating pane labe
     await expect(head.getByRole("group", { name: "编辑器显示模式", exact: true })).toHaveCount(0);
     await expect(head.locator(".document-actions > button").first()).toHaveText("编辑");
     await head.getByRole("button", { name: "编辑", exact: true }).click();
-    await expect(head.locator(".document-actions > button").first()).toHaveText("返回阅读");
+    const returnToReading = head.getByRole("button", { name: "返回阅读", exact: true });
+    await expect(returnToReading).toHaveAttribute("title", "返回阅读");
+    await expect(returnToReading.locator("svg")).toHaveCount(1);
+    await expect(returnToReading).toHaveText("");
     await expect(actions.getByRole("combobox", { name: "页面风格", exact: true })).toBeVisible();
     const status = page.locator(".editor-toolbar .save-indicator");
     await expect(status.locator(":scope > span[aria-live]")).toHaveText("已同步");
@@ -121,8 +124,10 @@ for (const cloud of [false, true]) test(`Markdown toolbar and floating pane labe
       const modes = (await head.locator(".mode-switch").boundingBox())!;
       expect(back.y).toBeGreaterThanOrEqual(header.y);
       expect(back.y + back.height).toBeLessThanOrEqual(header.y + header.height);
-      if (width <= 560) expect(modes.y + modes.height).toBeLessThanOrEqual(back.y);
-      else expect(modes.x + modes.width).toBeLessThanOrEqual(back.x);
+      // Compact icons can sit together on narrow screens or wrap when space is insufficient.
+      const modesAbove = modes.y + modes.height <= back.y;
+      const modesBefore = modes.x + modes.width <= back.x;
+      expect(width <= 560 ? modesAbove || modesBefore : modesBefore).toBe(true);
     }
     await page.screenshot({ path: `/tmp/zhiye-md-layout-${cloud}-${width}.png` });
   }
