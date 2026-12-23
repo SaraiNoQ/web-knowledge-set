@@ -51,7 +51,18 @@ test("editor colors, recolors and clears selected text without changing neighbor
   await choose("清除高亮");
   await expect(editor).toHaveText("电源输入(24V50A)");
   await expect(preview.locator("mark")).toHaveCount(0);
+  await expect(select.locator(".markdown-marker-dot")).toHaveCSS("background-color", "rgb(217, 200, 255)");
+  await page.getByRole("button", { name: "添加高亮", exact: true }).click();
+  await expect(preview.locator("mark.editor-highlight--lavender")).toHaveText("电源输入");
   await choose("橙色");
+  await choose("清除高亮");
+  await editor.press("ControlOrMeta+Shift+h");
+  await expect(preview.locator("mark.editor-highlight--orange")).toHaveText("电源输入");
+  const split = page.getByRole("button", { name: "边写边看", exact: true });
+  await expect(split).toHaveAttribute("title", "边写边看");
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await expect(split.locator("svg")).toHaveCount(1);
+  await expect(split).toHaveText("");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator(".save-indicator > span[aria-live]")).toHaveText("已保存");
   await page.reload();
