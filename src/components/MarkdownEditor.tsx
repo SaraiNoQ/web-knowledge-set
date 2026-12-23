@@ -24,6 +24,16 @@ import { publishEditorSelection, clearEditorSelection } from "../reader-tools/se
 import { api } from "../api";
 import { prepareEditorImage } from "../editor-image";
 
+const setHighlightColor = StateEffect.define<HighlightColor>();
+const highlightColor = StateField.define<HighlightColor>({
+  create: () => "yellow",
+  update: (color, transaction) => {
+    for (const effect of transaction.effects) if (effect.is(setHighlightColor)) return effect.value;
+    return color;
+  },
+});
+const markerSvg = "M7 15l8-9 4 4-8 9H7v-4Zm-3 6h16";
+
 const showFormats = StateEffect.define<boolean>();
 const formatsVisible = StateField.define<boolean>({
   create: () => false,
@@ -69,16 +79,24 @@ const selectionFormats = showTooltip.computeN([formatsVisible, "selection", Edit
       marker.className = "ui-button ui-button--ghost ui-button--compact ui-icon-button markdown-marker-shortcut";
       marker.setAttribute("aria-label", "添加高亮");
       marker.title = "添加高亮（⌘ / Ctrl+Shift+H）";
-      marker.textContent = "▰";
-      marker.addEventListener("mousedown", (event) => event.preventDefault());
-      marker.addEventListener("click", () => applyHighlight("yellow")(view));
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(key, value);
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", markerSvg);
+      svg.append(path);
+      marker.append(svg);
+      marker.addEventListener("pointerdown", (event) => event.preventDefault());
+      marker.addEventListener("click", () => {
+        applyHighlight(view.state.field(highlightColor))(view);
+        view.focus();
+      });
       dom.append(marker);
       return { dom };
     },
   } satisfies Tooltip];
 });
 
-function HighlightPalette({ disabled, onChoose }: { disabled: boolean; onChoose: (color: HighlightColor | "clear") => void }) {
+function HighlightPalette({ disabled, color, onChoose }: { disabled: boolean; color: HighlightColor; onChoose: (color: HighlightColor | "clear") => void }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -115,7 +133,7 @@ function HighlightPalette({ disabled, onChoose }: { disabled: boolean; onChoose:
     <button type="button" ref={trigger} className="ui-button ui-button--ghost ui-button--compact markdown-tool-dropdown"
       aria-label="文字背景色" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
       onClick={() => open ? close() : setOpen(true)}>
-      <span className="markdown-marker-dot" aria-hidden="true" />高亮<span aria-hidden="true">⌄</span>
+      <span className={`markdown-marker-dot editor-highlight--${color}`} aria-hidden="true" />高亮<span aria-hidden="true">⌄</span>
     </button>
     {open && !disabled && createPortal(<div id={id} ref={panel} className="markdown-highlight-palette" role="dialog" aria-label="文字背景色"
       onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current) setOpen(false); }}
@@ -131,9 +149,9 @@ function HighlightPalette({ disabled, onChoose }: { disabled: boolean; onChoose:
       }}>
       <div className="markdown-palette-heading">文字背景</div>
       <div className="markdown-palette-grid">
-        {(Object.entries(HIGHLIGHT_COLORS) as [HighlightColor, string][]).map(([color, label]) =>
-          <button key={color} type="button" className={`markdown-palette-color editor-highlight--${color}`} aria-label={label} title={label}
-            onClick={() => { close(false); onChoose(color); }}><span aria-hidden="true">Aa</span></button>)}
+        {(Object.entries(HIGHLIGHT_COLORS) as [HighlightColor, string][]).map(([swatch, label]) =>
+          <button key={swatch} type="button" className={`markdown-palette-color editor-highlight--${swatch}`} aria-label={label} aria-pressed={color === swatch} title={label}
+            onClick={() => { close(false); onChoose(swatch); }}><span aria-hidden="true">Aa</span></button>)}
       </div>
       <button type="button" className="ui-button ui-button--ghost ui-button--compact markdown-palette-clear"
         onClick={() => { close(false); onChoose("clear"); }}>清除高亮</button>
@@ -192,6 +210,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   const picker = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<{ controller: AbortController; position: number } | null>(null);
   const [imageStatus, setImageStatus] = useState<{ message: string; error?: boolean }>();
+  const [selectedHighlight, setSelectedHighlight] = useState<HighlightColor>("yellow");
   const [imageBusy, setImageBusy] = useState(false);
   const uploadImageRef = useRef<(file: File) => void>(() => undefined);
 
@@ -282,6 +301,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           markdown(),
           placeholder("开始记录… 支持 Markdown，可选中文字设置格式"),
           formatsVisible,
+          highlightColor,
           selectionFormats,
           editorHighlights,
           EditorView.domEventHandlers({
@@ -296,7 +316,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             },
             focus: (_event, view) => { view.dispatch({ effects: showFormats.of(true) }); },
             blur: (event, view) => {
-              if (!(event.relatedTarget instanceof Node) || !view.dom.contains(event.relatedTarget)) view.dispatch({ effects: showFormats.of(false) });
+              if (!(event.relatedTarget instanceof Node) || !view.dom.contains(event.relatedTarget) && !(event.relatedTarget instanceof Element && event.relatedTarget.closest(".markdown-selection-toolbar"))) view.dispatch({ effects: showFormats.of(false) });
             },
           }),
           EditorView.lineWrapping,
@@ -309,7 +329,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             spellcheck: "true",
           }),
           keymap.of([
-            { key: "Mod-Shift-h", run: applyHighlight("yellow") },
+            { key: "Mod-Shift-h", run: (view) => applyHighlight(view.state.field(highlightColor))(view) },
             ...INLINE_FORMATS.map((item) => ({ key: item.key, run: inlineFormat(item.id) })),
             { key: "Escape", run: (view) => { if (!view.state.field(formatsVisible) || view.state.selection.main.empty) return false; view.dispatch({ effects: showFormats.of(false) }); return true; } },
             ...defaultKeymap, ...historyKeymap, indentWithTab,
@@ -381,7 +401,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       </Select></div>
       <div className="markdown-tool-group">
         {INLINE_FORMATS.map((item) => <IconButton key={item.id} label={item.label} title={`${item.label}（${item.key.replace("Mod-", "⌘ / Ctrl+")}）`} aria-pressed={tools.active.includes(item.id)} disabled={readOnly} onMouseDown={(event) => event.preventDefault()} onClick={() => run(inlineFormat(item.id))}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg></IconButton>)}
-      <HighlightPalette disabled={readOnly} onChoose={(color) => runFromMenu(applyHighlight(color))} /></div>
+      <HighlightPalette disabled={readOnly} color={selectedHighlight} onChoose={(color) => {
+        if (color !== "clear") {
+          setSelectedHighlight(color);
+          viewRef.current?.dispatch({ effects: setHighlightColor.of(color) });
+        }
+        runFromMenu(applyHighlight(color));
+      }} /></div>
       <div className="markdown-tool-group">
       <Select density="compact" aria-label="插入 Markdown" value="" disabled={readOnly} onChange={(event) => {
         const id = event.target.value;

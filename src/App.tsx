@@ -4446,8 +4446,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
                 <div className="document-actions">
                   <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
-                  {cloudEditing && <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览" }))} onChange={(value) => { if (longArticle && value !== "edit") setLongPreviewDocumentId(currentDoc.id); setMode(value); }} />}
-                  <Button type="button" className="primary-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}>{cloudEditing ? "返回阅读" : "编辑"}</Button>
+                  {cloudEditing && <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览", icon: <WorkspaceIcon name={value === "edit" ? "edit" : value === "split" ? "editorSplit" : "book"} size={17} /> }))} onChange={(value) => { if (longArticle && value !== "edit") setLongPreviewDocumentId(currentDoc.id); setMode(value); }} />}
+                  {cloudEditing
+                    ? <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>
+                    : <Button type="button" className="primary-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}>编辑</Button>}
                   <Button type="button" className={`favorite-button ${currentDoc.favorite ? "is-active" : ""}`} aria-pressed={currentDoc.favorite} onClick={() => void toggleFavorite()} disabled={organizationLocked || metadataDirty}><WorkspaceIcon name="star" size={17} />{currentDoc.favorite ? "取消收藏" : "收藏"}</Button>
                   <Button type="button" className="history-button" onClick={toggleDerived} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen} aria-controls="derived-knowledge">智能助手</Button>
                   <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>
@@ -4488,7 +4490,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             <>
               <Button type="button" className="mobile-back" onClick={closeDocument}><Icon size={16}><path d="m15 18-6-6 6-6" /></Icon>返回列表</Button>
               <header ref={documentHeadRef} className="document-head">
-                {inkWorkspace && cloudEditing && <Button onClick={() => void toggleCloudEditing()}>返回阅读</Button>}
+                {inkWorkspace && cloudEditing && <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>}
                 <div className="document-kicker">
                   <DocumentStatus status={currentDoc.status} favorite={currentDoc.favorite} />
                   {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : <span>本地文章</span>}
@@ -4646,7 +4648,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               ) : (
                 <>{!longPreviewAllowed && <div className="notice warning" role="status"><strong>长文模式</strong><span>长文已暂停预览，可手动打开。</span></div>}<div className="editor-workbench">
                   <div className="editor-toolbar">
-                    <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览" }))} onChange={(value) => { if (longArticle && value !== "edit") setLongPreviewDocumentId(currentDoc.id); setMode(value); }} />
+                    <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览", icon: <WorkspaceIcon name={value === "edit" ? "edit" : value === "split" ? "editorSplit" : "book"} size={17} /> }))} onChange={(value) => { if (longArticle && value !== "edit") setLongPreviewDocumentId(currentDoc.id); setMode(value); }} />
                     <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
                     <div className="markdown-toolbar-host" ref={setMarkdownToolbarHost} />
                     <div className={`save-indicator save-${saveState}`}><span aria-live="polite">{saveState === "saving" ? <><Spinner />正在保存</> : saveState === "saved" ? "已保存" : saveState === "error" ? "保存失败" : saveState === "conflict" ? "版本有变" : dirty ? "未保存" : "已同步"}</span><span className="editor-stats">{draft.markdown.length.toLocaleString("zh-CN")} 字符</span></div>
