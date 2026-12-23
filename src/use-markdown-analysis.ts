@@ -2,14 +2,17 @@ import { useEffect, useState } from "react";
 import type { MarkdownTree, OutlineHeading } from "./markdown-outline";
 
 interface Analysis { tree: MarkdownTree; headings: OutlineHeading[] }
-interface Pending { id: number; source: string; resolve: (result: Analysis | null) => void }
+const superseded = Symbol("superseded");
+type Result = Analysis | null | typeof superseded;
+const CACHE_MAX_CHARS = 250_000;
+interface Pending { id: number; source: string; resolve: (result: Result) => void }
 let worker: Worker | undefined;
 let sequence = 0;
 let active: Pending | undefined;
 let queued: Pending | undefined;
 let timer: number | undefined;
 let cached: { source: string; data: Analysis } | undefined;
-let shared: { source: string; result: Promise<Analysis | null> } | undefined;
+let shared: { source: string; result: Promise<Result> } | undefined;
 
 function reset() {
   worker?.terminate(); worker = undefined;
@@ -29,7 +32,7 @@ function send() {
         if (!active || active.id !== event.data.id) return;
         window.clearTimeout(timer);
         const data = event.data.document;
-        if (data) cached = { source: active.source, data };
+        if (data && active.source.length <= CACHE_MAX_CHARS) cached = { source: active.source, data };
         active.resolve(data ?? null);
         active = undefined;
         send();
@@ -39,15 +42,17 @@ function send() {
     timer = window.setTimeout(reset, 8_000);
   } catch { reset(); }
 }
-function analyze(source: string): Promise<Analysis | null> {
+function analyze(source: string): Promise<Result> {
   if (cached?.source === source) return Promise.resolve(cached.data);
   if (shared?.source === source) return shared.result;
-  const result = new Promise<Analysis | null>(resolve => {
-    queued?.resolve(null);
+  const result = new Promise<Result>(resolve => {
+    queued?.resolve(superseded);
     queued = { id: ++sequence, source, resolve };
     send();
   });
-  shared = { source, result };
+  const record = { source, result };
+  shared = record;
+  void result.then(() => { if (shared === record) shared = undefined; });
   return result;
 }
 
@@ -58,7 +63,7 @@ export function useMarkdownAnalysis(source: string, enabled = true): Analysis | 
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void analyze(source).then(data => { if (current) setLast({ source, data }); });
+    void analyze(source).then(data => { if (current && data !== superseded) setLast({ source, data }); });
     return () => { current = false; };
   }, [source, enabled]);
   if (!enabled) return null;

@@ -484,7 +484,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     // Keep ReactMarkdown's remark/rehype pipeline and URL sanitization. Clone so
     // its transforms cannot mutate the shared worker result or outline.
     this.parser = () => structuredClone(displayAnalysis.tree);
-  } : null, [analysis]);
+  } : null, [displayAnalysis]);
   const renderMermaid = useContext(MermaidEnabled);
   const latex = useContext(LatexSettings);
   const assetsBySource = useMemo(() => {
@@ -506,7 +506,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
 
   const context = useMemo(() => ({ sourceUrl, bySource: assetsBySource, byHash: assetsByHash }), [sourceUrl, assetsBySource, assetsByHash]);
   const renderContext = useMemo(() => ({ renderMermaid, latex, sourceMarkdown: displaySource, sourceUrl, onNavigateSource: canNavigate }), [renderMermaid, latex, displaySource, sourceUrl, canNavigate]);
-  return <PreviewAssets.Provider value={context}><PreviewRenderContext.Provider value={renderContext}><article className="markdown-preview" onClick={canNavigate ? (event) => {
+  return <PreviewAssets.Provider value={context}><PreviewRenderContext.Provider value={renderContext}><article className="markdown-preview" data-markdown-pending={analysis === undefined || undefined} onClick={canNavigate ? (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = event.target;
     if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, video, audio, [role=button]")) return;
@@ -4696,8 +4696,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             ? <DocumentHistory key={currentDoc.id} documentId={currentDoc.id} currentRevision={currentDoc.revision}
               disabled={editorLocked || importing || hasUnsavedChanges || saveState === "saving" || Boolean(conflict || remoteDraftConflict)}
               restoring={restoringRevision} onRestore={restoreRevision} /> : undefined}
-            outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? (webArticleMode && !cloudEditing ? currentDoc.markdown : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
+            outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={currentDoc?.kind === "article" && currentDoc.id === selectedId ? ((webArticleMode || inkWorkspace) && !cloudEditing ? currentDoc.markdown : mode !== "preview" ? (draft?.markdown ?? currentDoc.markdown).replace(/\r\n?/gu, "\n") : draft?.markdown ?? currentDoc.markdown) : ""} onClose={closeTools} onNavigate={(offset) => {
             const heading = readerPanelRef.current?.querySelector<HTMLElement>(`[data-heading-offset="${offset}"]`);
+            if (heading?.closest("[data-markdown-pending]")) {
+              markdownEditorRef.current?.jumpTo(offset);
+              return;
+            }
             if (heading) {
               const toolbar = readerPanelRef.current?.querySelector<HTMLElement>(".editor-toolbar");
               const pane = heading.closest<HTMLElement>(".preview-pane");
