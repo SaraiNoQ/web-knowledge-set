@@ -23,23 +23,19 @@ export function DocumentOutline({ markdown, onNavigate, onClose, embedded = fals
     if (!deferred.trim()) { publish([]); return; }
     try {
       const worker = workerRef.current ??= new Worker(new URL("../markdown-outline.worker.ts", import.meta.url), { type: "module" });
-      let pending = false;
       worker.onmessage = (event: MessageEvent<{ id: number; headings?: OutlineHeading[] }>) => {
         if (event.data.id !== id) return;
-        pending = false;
         if (event.data.headings) publish(event.data.headings);
         else fallback();
       };
       worker.onerror = () => { worker.terminate(); if (workerRef.current === worker) workerRef.current = null; fallback(); };
       // Drop transient source snapshots from rapid edits before starting parser work.
       const timer = window.setTimeout(() => {
-        pending = true;
         try { worker.postMessage({ id, markdown: deferred }); } catch { fallback(); }
       }, 70);
       return () => {
         cancelled = true;
         window.clearTimeout(timer);
-        if (pending && workerRef.current === worker) { worker.terminate(); workerRef.current = null; }
       };
     } catch {
       fallback();
@@ -92,6 +88,6 @@ export function DocumentOutline({ markdown, onNavigate, onClose, embedded = fals
           {row(heading, headings[index + 1]?.depth > heading.depth)}
         </li>
     )}</ul>}
-  </nav> : ink ? null : <p className="outline-empty">添加文章标题后，这里会显示大纲。</p>;
+  </nav> : markdown.trim() && resolved?.markdown !== markdown ? <p className="outline-empty" role="status">正在更新大纲…</p> : ink ? null : <p className="outline-empty">添加文章标题后，这里会显示大纲。</p>;
   return embedded ? content : <aside id="document-tools" className="document-tools" aria-label="右侧功能区"><header><h2>大纲</h2><IconButton label="收起大纲" onClick={onClose}><WorkspaceIcon name="close" size={17} /></IconButton></header>{content}</aside>;
 }

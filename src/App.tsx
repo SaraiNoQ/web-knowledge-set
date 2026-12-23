@@ -432,7 +432,7 @@ const previewComponents: Components = {
           Array.isArray(child.properties.className) && child.properties.className.includes("math-display")) {
         const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
         const position = node?.position;
-        const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$\n" + source + "\n$";
+        const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$$\n" + source + "\n$$";
         return <LatexFormula source={source} literal={literal} display engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} />;
       }
       if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
