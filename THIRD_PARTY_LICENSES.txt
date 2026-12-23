@@ -250,7 +250,7 @@ limitations under the License.
 
 ================================================================================
 SHA-256: 0e57eeaccc07eadeb2c7f720ab2601ef37e02fbc6a86cd6667caf7bf5c614de6
-Provided by: css-select@7.0.0, css-what@8.0.0, domelementtype@2.3.0, domelementtype@3.0.0, domhandler@5.0.3, domhandler@6.0.1, domutils@3.2.2, domutils@4.0.2, entities@4.5.0, entities@7.0.1, entities@8.1.0, entities@9.0.0, nth-check@3.0.1
+Provided by: css-select@7.0.0, css-what@8.0.0, domelementtype@3.0.0, domhandler@6.0.1, domutils@4.1.2, entities@8.1.0, entities@9.0.0, nth-check@3.0.1
 --------------------------------------------------------------------------------
 Copyright (c) Felix Böhm
 All rights reserved.
@@ -1181,7 +1181,7 @@ THE SOFTWARE.
 
 ================================================================================
 SHA-256: 204cfa747341660e4da64cd23e8c876c6b20279d247f48564993d3fc4a2eab47
-Provided by: htmlparser2@10.1.0
+Provided by: htmlparser2@12.0.0
 --------------------------------------------------------------------------------
 Copyright 2010, 2011, Chris Winberry <chris@winberry.net>. All rights reserved.
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -5602,22 +5602,6 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-SHA-256: 64e7ffb82fa757eeb7388cab7c57f8708cd1c8ae50d985eac290f0e508e1b7c0
-Provided by: dom-serializer@2.0.0
---------------------------------------------------------------------------------
-License
-
-(The MIT License)
-
-Copyright (c) 2014 The cheeriojs contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the 'Software'), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-================================================================================
 SHA-256: 65314a6c96683f76f7495709bb0ddecb4eaa6fa244b28f23c4812ef8e5524066
 Provided by: aho-corasick@1.1.5, byteorder@1.5.0, jiff-core@0.1.1, jiff@0.2.38, memchr@2.8.3, same-file@1.0.6, walkdir@2.5.0
 --------------------------------------------------------------------------------
@@ -8948,7 +8932,7 @@ Apache License
 
 ================================================================================
 SHA-256: 9c1f43e3cca4d37ecf4ab002a88e51fbb9eab21b025e2ac680707ee0670de091
-Provided by: dom-serializer@3.1.1
+Provided by: dom-serializer@3.2.0
 --------------------------------------------------------------------------------
 Copyright © 2022 The Cheerio contributors
 
