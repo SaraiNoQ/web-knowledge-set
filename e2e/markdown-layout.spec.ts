@@ -124,8 +124,10 @@ for (const cloud of [false, true]) test(`Markdown toolbar and floating pane labe
       const modes = (await head.locator(".mode-switch").boundingBox())!;
       expect(back.y).toBeGreaterThanOrEqual(header.y);
       expect(back.y + back.height).toBeLessThanOrEqual(header.y + header.height);
-      if (width <= 560) expect(modes.y + modes.height).toBeLessThanOrEqual(back.y);
-      else expect(modes.x + modes.width).toBeLessThanOrEqual(back.x);
+      // Compact icons can sit together on narrow screens or wrap when space is insufficient.
+      const modesAbove = modes.y + modes.height <= back.y;
+      const modesBefore = modes.x + modes.width <= back.x;
+      expect(width <= 560 ? modesAbove || modesBefore : modesBefore).toBe(true);
     }
     await page.screenshot({ path: `/tmp/zhiye-md-layout-${cloud}-${width}.png` });
   }

@@ -131,7 +131,7 @@ function HighlightPalette({ disabled, color, onChoose }: { disabled: boolean; co
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   return <>
     <Button type="button" ref={trigger} variant="ghost" density="compact" className="markdown-tool-dropdown"
-      aria-label="文字背景色" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
+      aria-label="高亮：文字背景色" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
       onClick={() => open ? close() : setOpen(true)}>
       <span className={`markdown-marker-dot editor-highlight--${color}`} aria-hidden="true" />高亮<span aria-hidden="true">⌄</span>
     </Button>
