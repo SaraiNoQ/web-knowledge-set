@@ -4035,7 +4035,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       } else if(!await selectDocument(id, !anchor))return;
       if(!anchor)return;
       if(anchor.source==="editor"){setMode("edit");if(cloudMode||desktopRuntime||paperInk)setCloudEditing(true);}
-      const navigation=navigationGenerationRef.current;let attempts=0;
+      const navigation = navigationGenerationRef.current;
+      // Allow an unresponsive Markdown worker to hit its 8-second fallback first.
+      const deadline = performance.now() + 12_000;
       const locate=async()=>{
         if(navigationGenerationRef.current!==navigation)return;
         const context=readerTools.getSnapshot().context;
@@ -4052,7 +4054,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         const ready = selectedIdRef.current === id && context?.id === id &&
           context.revision === currentDocRef.current?.revision && currentDocRef.current?.id === id &&
           reader && !editorPending && surfaceReady;
-        if(!ready){if(attempts++<300)window.requestAnimationFrame(()=>void locate());else toast.error("来源尚未加载完成，请稍后再打开引用。");return;}
+        if (!ready) {
+          if (performance.now() < deadline) window.requestAnimationFrame(() => void locate());
+          else toast.error("来源尚未加载完成，请稍后再打开引用。");
+          return;
+        }
         if(!await revealReaderAnchor(anchor))toast.error("引用原文无法唯一定位，请核对来源是否已修改。");
       };window.requestAnimationFrame(()=>void locate());
     }catch(error){toast.error(userErrorFrom(error,"无法打开引用来源，请重试。"));}
