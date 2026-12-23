@@ -1,11 +1,53 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
-import { markdownOutline, type OutlineHeading } from "../markdown-outline";
+import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import type { OutlineHeading } from "../markdown-outline";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { Button, IconButton } from "./ui/Controls";
 
 export function DocumentOutline({ markdown, onNavigate, onClose, embedded = false, ink = false }: { markdown: string; onNavigate: (offset: number) => void; onClose: () => void; embedded?: boolean; ink?: boolean }) {
   const deferred = useDeferredValue(markdown);
-  const headings = useMemo(() => markdownOutline(deferred), [deferred]);
+  const [resolved, setResolved] = useState<{ markdown: string; headings: OutlineHeading[] }>();
+  const workerRef = useRef<Worker | null>(null);
+  const revision = useRef(0);
+  useEffect(() => () => { workerRef.current?.terminate(); workerRef.current = null; }, []);
+  useEffect(() => {
+    const id = ++revision.current;
+    let cancelled = false;
+    const publish = (headings: OutlineHeading[]) => {
+      if (!cancelled && revision.current === id) setResolved({ markdown: deferred, headings });
+    };
+    const fallback = () => {
+      void import("../markdown-outline").then(({ markdownOutline }) => {
+        if (!cancelled && revision.current === id) publish(markdownOutline(deferred));
+      }).catch(() => publish([]));
+    };
+    if (!deferred.trim()) { publish([]); return; }
+    try {
+      const worker = workerRef.current ??= new Worker(new URL("../markdown-outline.worker.ts", import.meta.url), { type: "module" });
+      let pending = false;
+      worker.onmessage = (event: MessageEvent<{ id: number; headings?: OutlineHeading[] }>) => {
+        if (event.data.id !== id) return;
+        pending = false;
+        if (event.data.headings) publish(event.data.headings);
+        else fallback();
+      };
+      worker.onerror = () => { worker.terminate(); if (workerRef.current === worker) workerRef.current = null; fallback(); };
+      // Drop transient source snapshots from rapid edits before starting parser work.
+      const timer = window.setTimeout(() => {
+        pending = true;
+        try { worker.postMessage({ id, markdown: deferred }); } catch { fallback(); }
+      }, 70);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+        if (pending && workerRef.current === worker) { worker.terminate(); workerRef.current = null; }
+      };
+    } catch {
+      fallback();
+      return () => { cancelled = true; };
+    }
+  }, [deferred]);
+  // Never offer navigation offsets from a previous source document.
+  const headings = resolved?.markdown === markdown ? resolved.headings : [];
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => { setCollapsed(new Set()); setActive(null); }, [deferred]);

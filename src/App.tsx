@@ -78,12 +78,13 @@ import { useReaderContext } from "./reader-tools/useReaderContext";
 import { readerTools } from "./reader-tools/runtime";
 import { PaperLandscape } from "./themes/paper-ink/PaperLandscape";
 import { MarkdownStyleSelect } from "./components/MarkdownStyleSelect";
-import { MarkdownEditor, type MarkdownEditorHandle } from "./components/MarkdownEditor";
+import type { MarkdownEditorHandle } from "./components/MarkdownEditor";
 import { LibrarySearch } from "./components/LibrarySearch";
 import { QuickActions } from "./components/QuickActions";
 import { Onboarding } from "./components/Onboarding";
 import { PaperReader } from "./components/PaperReader";
 import { DocumentDirectoryRow, LibraryDirectory, type MoveDocumentTarget } from "./components/LibraryDirectory";
+const MarkdownEditor = lazy(() => import("./components/MarkdownEditor").then(module => ({ default: module.MarkdownEditor })));
 const KnowledgeMap = lazy(() => import("./components/KnowledgeMap"));
 const StudyWorkspace = lazy(() => import("./study/StudyWorkspace").then((module) => ({default:module.StudyWorkspace})));
 import { DocumentTabs, type OpenDocumentTab } from "./components/DocumentTabs";
@@ -419,6 +420,49 @@ function previewSourcePositions() {
 const MermaidEnabled = createContext(false);
 const LatexSettings = createContext(DEFAULT_LATEX_PREFERENCE);
 
+const PreviewRenderContext = createContext<{ renderMermaid: boolean; latex: typeof DEFAULT_LATEX_PREFERENCE; sourceMarkdown: string; sourceUrl: string; onNavigateSource?: (offset: number, preview: string) => void }>({ renderMermaid: false, latex: DEFAULT_LATEX_PREFERENCE, sourceMarkdown: "", sourceUrl: "" });
+const previewComponents: Components = {
+    ...headingComponents,
+    input: ({ node: _node, type: _type, ...props }) => <Checkbox {...props} aria-label={props.checked ? "已完成任务" : "未完成任务"} />,
+    pre: function PreviewCodeBlock({ node, ...props }) {
+      const { renderMermaid, latex, sourceMarkdown, onNavigateSource } = useContext(PreviewRenderContext);
+      const fallback = <pre {...props} tabIndex={0} />;
+      const child = node?.children.length === 1 ? node.children[0] : undefined;
+      if (child?.type === "element" && child.tagName === "code" &&
+          Array.isArray(child.properties.className) && child.properties.className.includes("math-display")) {
+        const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
+        const position = node?.position;
+        const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$\n" + source + "\n$";
+        return <LatexFormula source={source} literal={literal} display engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} />;
+      }
+      if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
+          !Array.isArray(child.properties.className) || !child.properties.className.includes("language-mermaid")) return fallback;
+      const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
+      return source ? <MermaidDiagram source={source} fallback={fallback} offset={onNavigateSource ? node?.position?.start.offset : undefined}
+        onNavigateSource={onNavigateSource ? offset => onNavigateSource(offset, sourceMarkdown) : undefined} /> : fallback;
+    },
+    code: function PreviewCode({ node, ...props }) {
+      const { latex, sourceMarkdown, onNavigateSource } = useContext(PreviewRenderContext);
+      if (Array.isArray(node?.properties.className) && node.properties.className.includes("math-inline")) {
+        const source = node.children.map(part => part.type === "text" ? part.value : "").join("");
+        const position = node.position;
+        const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$" + source + "$";
+        return <LatexFormula source={source} literal={literal} display={false} engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} />;
+      }
+      return <code {...props} />;
+    },
+    table: ({ node: _node, ...props }) => <table {...props} tabIndex={0} />,
+    a: function PreviewLink({ node, href, children, ...props }) {
+      const { sourceUrl } = useContext(PreviewRenderContext);
+      if (node?.children.some((child) => child.type === "element" && child.tagName === "img")) return <span>{children}</span>;
+      const safeHref = resolveLink(href, sourceUrl);
+      if (!safeHref) return <span {...props}>{children}</span>;
+      const external = !safeHref.startsWith("#");
+      return <a {...props} href={safeHref} target={external ? "_blank" : undefined} rel={external ? "noreferrer noopener" : undefined}>{children}</a>;
+    },
+    img: PreviewImage,
+};
+
 const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, assets = EMPTY_DOCUMENT_ASSETS, onNavigateSource }: { markdown: string; sourceUrl: string; assets?: DocumentAsset[]; onNavigateSource?: (offset: number, preview: string) => void }) {
   // CodeMirror represents every line break as one LF in its position space.
   const sourceMarkdown = useMemo(() => onNavigateSource ? markdown.replace(/\r\n?/gu, "\n") : markdown, [markdown, onNavigateSource]);
@@ -442,45 +486,8 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
   }, [assets]);
 
   const context = useMemo(() => ({ sourceUrl, bySource: assetsBySource, byHash: assetsByHash }), [sourceUrl, assetsBySource, assetsByHash]);
-  const components = useMemo<Components>(() => ({
-    ...headingComponents,
-    input: ({ node: _node, type: _type, ...props }) => <Checkbox {...props} aria-label={props.checked ? "已完成任务" : "未完成任务"} />,
-    pre: ({ node, ...props }) => {
-      const fallback = <pre {...props} tabIndex={0} />;
-      const child = node?.children.length === 1 ? node.children[0] : undefined;
-      if (child?.type === "element" && child.tagName === "code" &&
-          Array.isArray(child.properties.className) && child.properties.className.includes("math-display")) {
-        const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
-        const position = node?.position;
-        const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$$\n" + source + "\n$$";
-        return <LatexFormula source={source} literal={literal} display engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} />;
-      }
-      if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
-          !Array.isArray(child.properties.className) || !child.properties.className.includes("language-mermaid")) return fallback;
-      const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
-      return source ? <MermaidDiagram source={source} fallback={fallback} offset={onNavigateSource ? node?.position?.start.offset : undefined}
-        onNavigateSource={onNavigateSource ? offset => onNavigateSource(offset, sourceMarkdown) : undefined} /> : fallback;
-    },
-    code: ({ node, ...props }) => {
-      if (Array.isArray(node?.properties.className) && node.properties.className.includes("math-inline")) {
-        const source = node.children.map(part => part.type === "text" ? part.value : "").join("");
-        const position = node.position;
-        const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$" + source + "$";
-        return <LatexFormula source={source} literal={literal} display={false} engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} />;
-      }
-      return <code {...props} />;
-    },
-    table: ({ node: _node, ...props }) => <table {...props} tabIndex={0} />,
-    a: ({ node, href, children, ...props }) => {
-      if (node?.children.some((child) => child.type === "element" && child.tagName === "img")) return <span>{children}</span>;
-      const safeHref = resolveLink(href, sourceUrl);
-      if (!safeHref) return <span {...props}>{children}</span>;
-      const external = !safeHref.startsWith("#");
-      return <a {...props} href={safeHref} target={external ? "_blank" : undefined} rel={external ? "noreferrer noopener" : undefined}>{children}</a>;
-    },
-    img: PreviewImage,
-  }), [sourceUrl, renderMermaid, latex, sourceMarkdown, onNavigateSource]);
-  return <PreviewAssets.Provider value={context}><article className="markdown-preview" onClick={onNavigateSource ? (event) => {
+  const renderContext = useMemo(() => ({ renderMermaid, latex, sourceMarkdown, sourceUrl, onNavigateSource }), [renderMermaid, latex, sourceMarkdown, sourceUrl, onNavigateSource]);
+  return <PreviewAssets.Provider value={context}><PreviewRenderContext.Provider value={renderContext}><article className="markdown-preview" onClick={onNavigateSource ? (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = event.target;
     if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, video, audio, [role=button]")) return;
@@ -492,8 +499,8 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) onNavigateSource(offset, sourceMarkdown);
   } : undefined}>
-    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight]} components={components}>{sourceMarkdown}</ReactMarkdown>
-  </article></PreviewAssets.Provider>;
+    <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={onNavigateSource ? [previewSourcePositions] : []} remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight]} components={previewComponents}>{sourceMarkdown}</ReactMarkdown>
+  </article></PreviewRenderContext.Provider></PreviewAssets.Provider>;
 });
 
 function captureDuration(value: number | null) {
@@ -4477,7 +4484,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
                 {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
                 <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
-                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={organizationSaving || savePhase === "saving"} /></section>}
+                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={<p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={organizationSaving || savePhase === "saving"} /></Suspense></section>}
                   {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
                 </div>
               </div> : <>
@@ -4659,7 +4666,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
                   {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
                   <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
-                    {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => { if (!closeAttemptRef.current) setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={editorLocked} /></section>}
+                    {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={<p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => { if (!closeAttemptRef.current) setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={editorLocked} /></Suspense></section>}
                     {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文">写下正文，即可查看排版效果。</StatePanel>}</section>}
                   </div>
                 </div></>
