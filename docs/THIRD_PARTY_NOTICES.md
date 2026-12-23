@@ -147,16 +147,10 @@ This inventory is generated from the locked production dependency metadata. Bund
 | defuddle | 0.19.5 | MIT | kepano | https://github.com/kepano/defuddle |
 | dequal | 2.0.3 | MIT | Luke Edwards | https://github.com/lukeed/dequal#readme |
 | devlop | 1.1.0 | MIT | Titus Wormer | https://github.com/wooorm/devlop#readme |
-| dom-serializer | 2.0.0 | MIT | Felix Boehm | https://github.com/cheeriojs/dom-serializer#readme |
-| dom-serializer | 3.1.1 | MIT | Felix Boehm | https://github.com/cheeriojs/dom-serializer#readme |
-| domelementtype | 2.3.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domelementtype#readme |
+| dom-serializer | 3.2.0 | MIT | Felix Boehm | https://github.com/cheeriojs/dom-serializer#readme |
 | domelementtype | 3.0.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domelementtype#readme |
-| domhandler | 5.0.3 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domhandler#readme |
 | domhandler | 6.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domhandler#readme |
-| domutils | 3.2.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
-| domutils | 4.0.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
-| entities | 4.5.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
-| entities | 7.0.1 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
+| domutils | 4.1.2 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/domutils#readme |
 | entities | 8.1.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | entities | 9.0.0 | BSD-2-Clause | Felix Boehm | https://github.com/fb55/entities#readme |
 | escape-string-regexp | 5.0.0 | MIT | Sindre Sorhus | https://github.com/sindresorhus/escape-string-regexp#readme |
@@ -180,7 +174,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | hastscript | 9.0.1 | MIT | Titus Wormer | https://github.com/syntax-tree/hastscript#readme |
 | html-escaper | 3.0.3 | MIT | Andrea Giammarchi | https://github.com/WebReflection/html-escaper |
 | html-url-attributes | 3.0.1 | MIT | Titus Wormer | https://github.com/rehypejs/rehype-minify/tree/main#readme |
-| htmlparser2 | 10.1.0 | MIT | Felix Boehm | https://github.com/fb55/htmlparser2#readme |
+| htmlparser2 | 12.0.0 | MIT | Felix Boehm | https://github.com/fb55/htmlparser2#readme |
 | index-array-by | 1.4.2 | MIT | Vasco Asturiano | https://github.com/vasturiano/index-array-by |
 | inline-style-parser | 0.2.7 | MIT | — | https://github.com/remarkablemark/inline-style-parser#readme |
 | internmap | 2.0.3 | ISC | Mike Bostock | https://github.com/mbostock/internmap/ |
