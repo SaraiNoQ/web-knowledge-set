@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { MarkdownTree, OutlineHeading } from "./markdown-outline";
 
-interface Analysis { tree: MarkdownTree; headings: OutlineHeading[] }
+export interface MarkdownAnalysis { tree: MarkdownTree; headings: OutlineHeading[] }
 const superseded = Symbol("superseded");
-type Result = Analysis | null | typeof superseded;
+type Result = MarkdownAnalysis | null | typeof superseded;
 const CACHE_MAX_CHARS = 250_000;
 interface Pending { id: number; source: string; resolve: (result: Result) => void }
 let worker: Worker | undefined;
@@ -11,7 +11,7 @@ let sequence = 0;
 let active: Pending | undefined;
 let queued: Pending | undefined;
 let timer: number | undefined;
-let cached: { source: string; data: Analysis } | undefined;
+let cached: { source: string; data: MarkdownAnalysis } | undefined;
 let shared: { source: string; result: Promise<Result> } | undefined;
 
 function reset() {
@@ -28,7 +28,7 @@ function send() {
       worker = new Worker(new URL("./markdown-outline.worker.ts", import.meta.url), { type: "module" });
       worker.onerror = reset;
       worker.onmessageerror = reset;
-      worker.onmessage = (event: MessageEvent<{ id: number; document?: Analysis }>) => {
+      worker.onmessage = (event: MessageEvent<{ id: number; document?: MarkdownAnalysis }>) => {
         if (!active || active.id !== event.data.id) return;
         window.clearTimeout(timer);
         const data = event.data.document;
@@ -58,8 +58,8 @@ function analyze(source: string): Promise<Result> {
 
 // undefined = pending, null = compatible synchronous fallback.
 // A cancellation or late worker reply cannot install stale source positions.
-export function useMarkdownAnalysis(source: string, enabled = true): Analysis | null | undefined {
-  const [last, setLast] = useState<{ source: string; data: Analysis | null }>();
+export function useMarkdownAnalysis(source: string, enabled = true): MarkdownAnalysis | null | undefined {
+  const [last, setLast] = useState<{ source: string; data: MarkdownAnalysis | null }>();
   useEffect(() => {
     if (!enabled) return;
     let current = true;
