@@ -54,7 +54,8 @@ test("home bookshelf saves selected articles, image and text covers, folder tabs
 
   await expect(shelf).toBeVisible();
   await expect(shelf.getByRole("button", { name: `阅读： ${textArticle.title}`, exact: true }).locator(".article-cover")).toHaveAttribute("data-cover-skin", "arch");
-  await expect(shelf.locator(".home-book-name")).toHaveText([imageArticle.title, textArticle.title]);
+  expect(await shelf.locator(".home-book").evaluateAll(books => books.map(book => book.getAttribute("aria-label")))).toEqual([`阅读： ${imageArticle.title}`, `阅读： ${textArticle.title}`]);
+  await expect(shelf.locator(".home-book .home-book-caption")).toHaveCount(0);
   await expect(shelf.getByRole("button", { name: `阅读： ${hiddenArticle.title}`, exact: true })).toHaveCount(0);
   await expect(shelf.getByRole("tab", { name: hiddenFolder.name, exact: true })).toHaveCount(0);
   await expect(shelf.getByRole("tab", { name: folder.name, exact: true })).toBeVisible();
