@@ -12,3 +12,10 @@ overrides:
 
   # Keep rehype HTML parsing on the upstream denial-of-service fix.
   hast-util-from-html>parse5: 8.1.1
+
+  # Move the LinkeDOM parser to the domutils 4.x-compatible major, rather than
+  # overriding domutils across major versions beneath the old parser.
+  # GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr.
+  linkedom>htmlparser2: 12.0.0
+  htmlparser2>domutils: 4.1.2
+  css-select>domutils: 4.1.2
