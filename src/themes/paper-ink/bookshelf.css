@@ -11,8 +11,7 @@
   & .home-folder-tabs button.ui-button:active {background:var(--row-down);}
   & .home-folder-tabs button:focus-visible {outline-offset:-2px;}
   & .home-book-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:32px clamp(16px,2.3vw,36px);}
-  & .home-book .article-cover {border-radius:2px 5px 5px 2px;box-shadow:0 2px 5px #15251d19;transition:box-shadow 120ms;}
-  & .home-book:hover .article-cover {transform:none;box-shadow:0 0 0 2px var(--ink-soft);}
+  & .home-book .article-cover {border-radius:2px 5px 5px 2px;box-shadow:0 2px 5px #15251d19;}
   & .home-book:active .article-cover {box-shadow:0 0 0 2px var(--ink);}
   & .home-book-meta {margin:11px 0 3px;}
   /* Scale the same artwork on the shelf, in the list, and in the editor.
