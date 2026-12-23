@@ -1369,7 +1369,25 @@ test("imports, restores history, trashes, restores, searches, exports, and block
   if (!await sidebar.isVisible()) await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
   await sidebar.getByRole("button", { name: "历史", exact: true }).click();
   await expect(page.getByRole("heading", { name: "历史版本" })).toBeVisible();
-  const firstRevision = page.getByRole("listitem").filter({ hasText: "第一版正文" });
+  const revisions = await page.evaluate(async () => {
+    const list = await fetch("/api/documents?page=1").then(response => response.json()) as { items: Array<{ id: string }> };
+    return fetch(`/api/documents/${list.items[0].id}/revisions?view=history`).then(response => response.json()) as Promise<{ entries: Array<{ revision: number; preview: string }> }>;
+  });
+  const secondNumber = revisions.entries[0].revision;
+  const firstNumber = revisions.entries.find(entry => entry.preview.includes("第一版正文"))!.revision;
+  const history = sidebar.getByLabel("文章编辑历史");
+  await expect(history.getByText("第一版正文")).toHaveCount(0);
+  await history.getByRole("button", { name: new RegExp(`^版本 ${secondNumber} `) }).click();
+  const workspace = page.getByRole("dialog", { name: "版本历史" });
+  const source = workspace.getByLabel("历史 Markdown 源文");
+  await expect(source.locator(".history-source-added")).toContainText(["# 第二版", "这段文字会被历史恢复替换。"]);
+  await expect(source.locator(".history-source-removed")).toContainText(["# 第一版", "第一版正文"]);
+  await workspace.getByRole("button", { name: new RegExp(`^版本 ${firstNumber} `) }).click();
+  await expect(source).toContainText("第一版正文");
+  await workspace.getByRole("button", { name: "返回文章" }).click();
+  await expect(workspace).toHaveCount(0);
+  await expect(editor).toContainText("这段文字会被历史恢复替换。");
+  const firstRevision = history.getByRole("button", { name: new RegExp(`^版本 ${firstNumber} `) });
   await expect(firstRevision).toBeVisible();
   await page.evaluate(async () => {
     const listResponse = await fetch("/api/documents?page=1");
@@ -1397,8 +1415,9 @@ test("imports, restores history, trashes, restores, searches, exports, and block
     await revisionRestoreGate;
     await route.continue();
   });
-  await firstRevision.getByRole("button", { name: "查看内容" }).click();
-  await firstRevision.getByRole("button", { name: "恢复版本" }).click();
+  await firstRevision.click();
+  await expect(workspace.getByLabel("历史 Markdown 源文")).toContainText("第一版正文");
+  await workspace.getByRole("button", { name: "恢复版本" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "恢复", exact: true }).click();
   await expect.poll(() => revisionRestoreStarted).toBe(true);
   await expect(page.getByLabel("网页链接")).toBeDisabled();
