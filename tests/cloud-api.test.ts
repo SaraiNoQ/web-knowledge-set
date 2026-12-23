@@ -3215,3 +3215,24 @@ test("cloud article is created directly in an existing folder or not created at 
     assert.equal(db.sqlite.prepare("SELECT folder_id FROM cloud_documents").get()?.folder_id, id);
   } finally { db.sqlite.close(); }
 });
+
+test("Cloudflare enables Wasm compilation only on the semantic graph worker JavaScript response", async () => {
+  const env = environment();
+  env.ASSETS = { fetch: async (request) => {
+    const path = new URL(request.url).pathname;
+    return new Response("", { status: path.includes("missing") ? 404 : 200, headers: {
+      "Content-Type": path === "/" || path.includes("html") ? "text/html" : "text/javascript; charset=utf-8",
+    } });
+  } };
+  for (const [path, allowed] of [
+    ["/assets/semantic-graph-worker-a1_Zb-9.js", true], ["/", false],
+    ["/assets/other-worker-ab.js", false], ["/assets/semantic-graph-worker-html.js", false],
+    ["/assets/semantic-graph-worker-missing.js", false], ["/semantic-graph-worker-ab.js", false],
+  ] as const) {
+    const response = await handleRequest(new Request("https://example.test" + path), env);
+    const policy = response.headers.get("Content-Security-Policy") ?? "";
+    assert.equal(policy.includes("'wasm-unsafe-eval'"), allowed, path);
+    assert.ok(!policy.includes("'unsafe-eval'"), path);
+    assert.match(policy, /object-src 'none'/);
+  }
+});
