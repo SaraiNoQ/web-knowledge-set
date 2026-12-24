@@ -1368,7 +1368,8 @@ test("imports, restores history, trashes, restores, searches, exports, and block
   const sidebar = page.getByRole("complementary", { name: "右侧功能区" });
   if (!await sidebar.isVisible()) await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
   await sidebar.getByRole("button", { name: "历史", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "历史版本" })).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "历史版本" })).toHaveCount(0);
+  await expect(sidebar.getByLabel("文章编辑历史").locator(".history-version-row").first()).toBeVisible();
   const revisions = await page.evaluate(async () => {
     const list = await fetch("/api/documents?page=1").then(response => response.json()) as { items: Array<{ id: string }> };
     return fetch(`/api/documents/${list.items[0].id}/revisions?view=history`).then(response => response.json()) as Promise<{ entries: Array<{ revision: number; preview: string }> }>;

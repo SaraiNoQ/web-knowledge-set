@@ -156,7 +156,9 @@ for (const cloud of [false, true]) test(`right outline folds and navigates real 
   await page.getByRole("button", { name: "编辑", exact: true }).click();
   await outline.getByRole("button", { name: "折叠 子标题", exact: true }).click();
   await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill(`前言段落。\n\n${markdown}`);
-  await expect(outline.getByRole("button", { name: "跳级标题", exact: true })).toBeVisible();
+  await expect(outline.getByRole("button", { name: "展开 子标题", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(outline.getByRole("button", { name: "跳级标题", exact: true })).toHaveCount(0);
+  await expect(outline.getByRole("button", { name: "子标题", exact: true })).toBeEnabled();
   await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("# 删除前父级\n\n## 保留子级\n");
   await outline.getByRole("button", { name: "折叠 删除前父级", exact: true }).click();
   await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("## 保留子级\n\n### 保留后代\n");

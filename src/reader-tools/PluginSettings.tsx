@@ -47,7 +47,7 @@ export function PluginSettings() {
     catch (cause) { detail = message(cause); }
     setProbe(null); setError(`${reason} ${detail}`);
   };
-  return <section className="external-plugin-settings" aria-label="第三方插件"><h2>第三方插件</h2>
+  return <section className="external-plugin-settings" aria-label="第三方插件"><h2 className="reading-settings-title">第三方插件</h2>
     <p>导入本地插件包。插件在可终止的后台环境中运行，界面由织页绘制；不能读取整页、访问网络或修改页面样式。</p>
     <p>包和私有设置仅保存在当前浏览器，最多 4 MiB。请单独导出备份；插件保存的摘录属于知识库。</p>
     <div className="reader-tool-actions"><FileSelectButton label="导入插件包" accept=".zip,application/zip" disabled={busy || Boolean(probe)} onChange={(event) => {
