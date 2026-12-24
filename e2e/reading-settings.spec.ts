@@ -102,6 +102,9 @@ test("settings retain AI fields across categories and save the reading margin", 
   await page.screenshot({ path: "/tmp/zhiye-directory-mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await row.locator(".directory-title").click();
+  // The selected-document delete path differs from a background directory delete.
+  await expect(page.locator("#reader-panel .markdown-preview")).toBeVisible();
+  await expect(page.locator("#reader-panel .markdown-preview")).not.toHaveAttribute("data-markdown-pending");
   await row.getByRole("button", { name: /更多操作/ }).click();
   await row.getByRole("button", { name: "删除资料", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除资料", exact: true }).click();

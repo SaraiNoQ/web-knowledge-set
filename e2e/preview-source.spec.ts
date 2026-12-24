@@ -56,6 +56,12 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
   await expect(page.locator(".cm-activeLineGutter")).toHaveText(String(markdown.slice(0, cases[0]!.offset).split("\n").length));
   // Selecting preview text must leave the source caret and focus alone.
   const paragraph = preview.getByText("重复段落。", { exact: true }).last();
+  // A genuine pointer selection leaves CodeMirror's focused contenteditable.
+  // Wait for browser focus transfer before installing the native range.
+  const previewPane = page.getByLabel("Markdown 预览", { exact: true });
+  await previewPane.focus();
+  await expect(editor).not.toBeFocused();
+  const sourceLine = await page.locator(".cm-activeLineGutter").textContent();
   await paragraph.evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -64,6 +70,8 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
     element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("重复段落。");
+  await expect(previewPane).toBeFocused();
+  await expect(page.locator(".cm-activeLineGutter")).toHaveText(sourceLine!);
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
   const link = preview.getByRole("link", { name: "外部链接" });
   await expect(link).toHaveAttribute("href", "https://example.test/");

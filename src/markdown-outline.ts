@@ -8,10 +8,16 @@ const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(rem
 
 export interface OutlineHeading { offset: number; depth: number; title: string; ancestors: number[] }
 
+export type MarkdownTree = ReturnType<typeof parser.parse>;
+export const parseMarkdown = (markdown: string): MarkdownTree => parser.parse(markdown);
+
 export function markdownOutline(markdown: string): OutlineHeading[] {
+  return outlineFromTree(parseMarkdown(markdown));
+}
+
+export function outlineFromTree(tree: MarkdownTree): OutlineHeading[] {
   const headings: OutlineHeading[] = [];
   const parents: OutlineHeading[] = [];
-  const tree = parser.parse(markdown);
   type Node = { type: string; value?: string; alt?: string | null; children?: Node[]; depth?: number; position?: { start: { offset?: number } } };
   const text = (node: Node): string => node.value ?? node.alt ?? node.children?.map(text).join("") ?? "";
   const visit = (node: Node) => {

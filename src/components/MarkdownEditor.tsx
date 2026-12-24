@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -23,6 +23,15 @@ import { publishEditorSelection, clearEditorSelection } from "../reader-tools/se
 
 import { api } from "../api";
 import { prepareEditorImage } from "../editor-image";
+
+const serializedDocs = new WeakMap<Text, string>();
+function editorSource(doc: Text): string {
+  const cached = serializedDocs.get(doc);
+  if (cached !== undefined) return cached;
+  const source = doc.toString();
+  serializedDocs.set(doc, source);
+  return source;
+}
 
 const setHighlightColor = StateEffect.define<HighlightColor>();
 const highlightColor = StateField.define<HighlightColor>({
@@ -202,7 +211,7 @@ const paperTheme = EditorView.theme({
   ".cm-focused": { outline: "none" },
 });
 
-export interface MarkdownEditorHandle { jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
+export interface MarkdownEditorHandle { isReady: () => boolean; jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost, documentId }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -263,18 +272,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
   }, [documentId, readOnly]);
-  useImperativeHandle(ref, () => ({ jumpTo(offset, expectedSource) {
+  useImperativeHandle(ref, () => ({ isReady: () => Boolean(viewRef.current?.contentDOM.isConnected), jumpTo(offset, expectedSource) {
     const view = viewRef.current;
     // Deferred preview can lag behind a local edit. Never apply an old offset
     // to a newer editor document, even before React has observed the edit.
-    if (!view || (expectedSource !== undefined && view.state.doc.toString() !== expectedSource)) return;
+    if (!view || (expectedSource !== undefined && editorSource(view.state.doc) !== expectedSource)) return;
     const position = Math.max(0, Math.min(offset, view.state.doc.length));
     view.dispatch({ selection: { anchor: position }, effects: EditorView.scrollIntoView(position, { y: "start" }) });
     view.focus();
   }, locateAnchor(anchor) {
     const view = viewRef.current;
     if (!view) return false;
-    const range = sourceAnchorRange(view.state.doc.toString(), anchor);
+    const range = sourceAnchorRange(editorSource(view.state.doc), anchor);
     if (!range) return false;
     view.dispatch({ selection: { anchor: range.from, head: range.to }, effects: EditorView.scrollIntoView(range.from, { y: "center" }) });
     view.focus(); return true;
@@ -338,14 +347,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             if (update.docChanged) {
               const upload = uploadRef.current;
               if (upload) upload.position = update.changes.mapPos(upload.position, 1);
-              onChangeRef.current(update.state.doc.toString());
+              onChangeRef.current(editorSource(update.state.doc));
             }
             if (update.docChanged || update.selectionSet) {
               const selection = update.state.selection.main;
               if (selection.empty) clearEditorSelection();
               if (!selection.empty) update.view.requestMeasure({
                 read: (view) => view.coordsAtPos(view.state.selection.main.to),
-                write: (bounds, view) => { const selected = view.state.selection.main; if (!selected.empty && bounds) publishEditorSelection(view.state.doc.toString(), selected.from, selected.to, { left: bounds.left, top: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }); },
+                write: (bounds, view) => { const selected = view.state.selection.main; if (!selected.empty && bounds) publishEditorSelection(editorSource(view.state.doc), selected.from, selected.to, { left: bounds.left, top: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }); },
               });
               const active = INLINE_FORMATS.filter((item) => inlineFormatActive(update.state, item.id)).map((item) => item.id);
               const canUndo = undoDepth(update.state) > 0, canRedo = redoDepth(update.state) > 0;
@@ -376,7 +385,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   // A delayed full-document replacement would reset CodeMirror's selection.
   useLayoutEffect(() => {
     const view = viewRef.current;
-    if (!view || view.state.doc.toString() === value) return;
+    if (!view || editorSource(view.state.doc) === value) return;
     const upload = uploadRef.current;
     if (upload) {
       uploadRef.current = null;

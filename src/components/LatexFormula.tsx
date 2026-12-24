@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import type { LatexEngine } from "../math-preference";
+import { createFormulaCache } from "./latex-render-cache";
 
 const loadRenderer = {
   katex: () => import("./latex-katex"),
@@ -15,6 +16,7 @@ type RenderedFormula = {
 
 const MAX_SOURCE_LENGTH = 8192;
 const MAX_MARKUP_LENGTH = 256_000;
+const formulaCache = createFormulaCache();
 
 export const LatexFormula = memo(function LatexFormula({ source, literal, display, engine, offset }: {
   source: string; literal: string; display: boolean; engine: LatexEngine | null; offset?: number;
@@ -24,10 +26,12 @@ export const LatexFormula = memo(function LatexFormula({ source, literal, displa
   useEffect(() => {
     if (!engine || !withinLimit) return;
     let active = true;
-    loadRenderer[engine]().then(({ renderLatex }) => {
-      if (!active) return;
+    void formulaCache.render({ engine, source, display }, async () => {
+      const { renderLatex } = await loadRenderer[engine]();
       const markup = renderLatex(source, display);
-      setResult({ source, display, engine, markup: markup.length <= MAX_MARKUP_LENGTH ? markup : null });
+      return markup.length <= MAX_MARKUP_LENGTH ? markup : null;
+    }).then(markup => {
+      if (active) setResult({ source, display, engine, markup });
     }).catch(() => {
       if (active) setResult({ source, display, engine, markup: null });
     });

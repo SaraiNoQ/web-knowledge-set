@@ -255,8 +255,7 @@ for (const cloud of [false, true]) {
       if (immersive) await page.getByRole("button", { name: cloud ? "退出全屏" : "退出专注", exact: true }).click();
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    while (await page.getByRole("button", { name: "关闭通知", exact: true }).count()) await page.getByRole("button", { name: "关闭通知", exact: true }).first().click();
-    await page.screenshot({ path: info.outputPath(`workspace-${cloud ? "web" : "local"}.png`) });
+    await page.screenshot({ path: info.outputPath(`workspace-${cloud ? "web" : "local"}.png`), style: `button[aria-label="关闭通知"] { visibility: hidden; }` });
     await page.getByRole("button", { name: "关闭文章：第二篇工作笔记" }).click();
     await expect(tabs.locator(".document-tab-select")).toHaveCount(1);
     await expect(page.getByRole("textbox", { name: "Markdown 编辑器" })).toHaveText("尚未保存的内容。");

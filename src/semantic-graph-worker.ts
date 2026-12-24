@@ -1,3 +1,4 @@
+import { createSemanticSimdScorer } from "./semantic-simd";
 import { appendSemanticGraphState, createSemanticGraphState, semanticVectorKey } from "../shared/semantic-graph.js";
 import type { SemanticGraphResult } from "../shared/semantic-graph.js";
 import type { SemanticGraphState } from "../shared/semantic-graph.js";
@@ -13,6 +14,7 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
   postMessage(message: WorkerResponse): void;
 };
+const scoreBatch = createSemanticSimdScorer();
 let state: SemanticGraphState | null = null;
 
 scope.onmessage = ({ data }) => {
@@ -23,7 +25,7 @@ scope.onmessage = ({ data }) => {
       return;
     }
     if (data.mode === "replace") {
-      state = createSemanticGraphState(data.vectors);
+      state = createSemanticGraphState(data.vectors, scoreBatch);
     } else {
       if (!state || semanticVectorKey(state.entries) !== data.baseKey) {
         scope.postMessage({ requestId: data.requestId, error: "SEMANTIC_GRAPH_BASE_MISMATCH" });
