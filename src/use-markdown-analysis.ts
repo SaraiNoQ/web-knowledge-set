@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MarkdownTree, OutlineHeading } from "./markdown-outline";
 
 export interface MarkdownAnalysis { tree: MarkdownTree; headings: OutlineHeading[] }
@@ -58,14 +58,24 @@ function analyze(source: string): Promise<Result> {
 
 // undefined = pending, null = compatible synchronous fallback.
 // A cancellation or late worker reply cannot install stale source positions.
-export function useMarkdownAnalysis(source: string, enabled = true): MarkdownAnalysis | null | undefined {
+export function useMarkdownAnalysis(source: string, enabled = true, scope = "", debounce = false): MarkdownAnalysis | null | undefined {
   const [last, setLast] = useState<{ source: string; data: MarkdownAnalysis | null }>();
+  const priorScope = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void analyze(source).then(data => { if (current && data !== superseded) setLast({ source, data }); });
-    return () => { current = false; };
-  }, [source, enabled]);
+    const start = () => {
+      if (!current) return;
+      void analyze(source).then(data => { if (current && data !== superseded) setLast({ source, data }); });
+    };
+    // Split preview still shares prompt worker analysis. Only coalesce an
+    // outline-only edit; switching documents always loads immediately.
+    const delay = debounce && priorScope.current === scope && cached?.source !== source;
+    priorScope.current = scope;
+    const scheduled = delay ? window.setTimeout(start, 240) : undefined;
+    if (!delay) start();
+    return () => { current = false; if (scheduled !== undefined) window.clearTimeout(scheduled); };
+  }, [source, enabled, scope, debounce]);
   if (!enabled) return null;
   if (cached?.source === source) return cached.data;
   return last?.source === source ? last.data : undefined;

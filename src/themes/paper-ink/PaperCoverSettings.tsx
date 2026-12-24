@@ -33,7 +33,7 @@ export function PaperCoverSettings() {
     <section className="ink-book-settings" aria-labelledby="ink-book-title">
       <CoverPlates />
       <header>
-        <h2 id="ink-book-title">书封设计</h2>
+        <h2 className="reading-settings-title" id="ink-book-title">书封设计</h2>
         <Button
           variant="ghost"
           density="compact"

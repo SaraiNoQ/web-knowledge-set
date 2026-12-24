@@ -41,7 +41,7 @@ export function SidebarSettings({ value, onChange, cloud }: {
   };
 
   return <section className="sidebar-settings" aria-labelledby="sidebar-settings-title">
-    <h2 id="sidebar-settings-title">右侧边栏</h2>
+    <h2 className="reading-settings-title" id="sidebar-settings-title">右侧边栏</h2>
     <div className="sidebar-layout-card" aria-labelledby="sidebar-layout-title">
       <header className="sidebar-layout-heading">
         <h3 id="sidebar-layout-title">显示与排序</h3>

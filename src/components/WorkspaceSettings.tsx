@@ -10,7 +10,8 @@ import { InterfaceThemeSelect } from "./ThemeToggle";
 import { MarkdownStyleSelect } from "./MarkdownStyleSelect";
 import { AiSettings } from "./AiSettings";
 import { TweetVideoSettings } from "./TweetVideoSettings";
-import { Button, Checkbox, Select, Input, Range } from "./ui/Controls";
+import { Button, Checkbox, Select, Input, Range, IconButton } from "./ui/Controls";
+import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { ReaderToolSettings } from "../reader-tools/ReaderSidebar";
 import { DEFAULT_READING_MARGIN, normalizeReadingMargin, saveReadingMargin, DEFAULT_READING_TEXT, READING_FONTS, READING_STYLES, normalizeReadingText, saveReadingText, saveRestoreReadingPosition, type ReadingTextSettings } from "../reading-preferences";
 
@@ -24,7 +25,7 @@ function EditorUploadSettings() {
   const [mode, setMode] = useState(loadImageCompression);
   const [storageFailed, setStorageFailed] = useState(false);
   return <section aria-labelledby="editor-upload-settings-title">
-    <h2 id="editor-upload-settings-title">编辑与上传</h2>
+    <h2 className="reading-settings-title" id="editor-upload-settings-title">编辑与上传</h2>
     <div className="reading-setting">
       <div className="reading-control">
         <span id="image-compression-label">图片压缩</span>
@@ -86,7 +87,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
     onRestoreReadingPositionChange(value); setStorageFailed(!saveRestoreReadingPosition(value));
   };
   return <main className="workspace-settings" aria-labelledby="workspace-settings-title">
-    <header><div><h1 id="workspace-settings-title">设置</h1></div><Button onClick={onClose}>返回列表</Button></header>
+    <header className="workspace-settings-heading"><IconButton label="返回列表" className="settings-back" onClick={onClose}><span className="settings-back-arrow"><WorkspaceIcon name="chevron" size={20} /></span></IconButton><h1 id="workspace-settings-title">设置</h1></header>
     <div className="settings-layout">
       <nav className="settings-navigation" aria-label="设置分类">
         <Button type="button" aria-current={section === "reading" ? "page" : undefined} onClick={() => setSection("reading")}>阅读外观</Button>
@@ -98,7 +99,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
       </nav>
       <div className="settings-content">
         <section hidden={section !== "reading"} aria-labelledby="reading-settings-title">
-          <h2 id="reading-settings-title">阅读外观</h2>
+          <h2 className="reading-settings-title" id="reading-settings-title">阅读外观</h2>
           <div ref={readingSettingsRef} className="reading-setting">
             <InterfaceThemeSelect />
             <Checkbox label="渲染 Mermaid 图表" checked={renderMermaid} onChange={(event) => setStorageFailed(!onRenderMermaidChange(event.target.checked))} />

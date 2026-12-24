@@ -1155,9 +1155,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const hasArticle = currentDoc?.kind === "article" && currentDoc.id === selectedId;
   const outlineReadsSaved = webArticleMode && !cloudEditing || inkWorkspace && !cloudEditing && !dirty && !metadataDirty;
   const splitAnalyzed = Boolean(hasArticle && !outlineReadsSaved && !currentDoc?.deletedAt && mode === "split" && longPreviewAllowed);
+  const outlineEditsSource = !outlineReadsSaved && (mode === "edit" || splitAnalyzed);
   const outlineRawSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : deferredDraftMarkdown) : "";
-  const outlineSource = splitAnalyzed ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
-  const analysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed));
+  const outlineSource = outlineEditsSource ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
+  const outlineLiveSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : draft?.markdown ?? "") : "";
+  const normalizedLiveSource = outlineEditsSource ? outlineLiveSource.replace(/\r\n?/gu, "\n") : outlineLiveSource;
+  const analysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed), hasArticle ? currentDoc.id : "", !outlineReadsSaved && !splitAnalyzed);
   const metadataDirtyRef = useRef(metadataDirty);
   metadataDirtyRef.current = metadataDirty;
   const hasUnsavedChanges = dirty || metadataDirty || paperDirty || studyDirty || homeDirty;
@@ -4503,7 +4506,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 {inkWorkspace && titleEdit?.id === currentDoc.id && renderTitleControl(true)}
                 <div className="document-kicker">
                   <DocumentStatus status={currentDoc.status} favorite={currentDoc.favorite} />
-                  {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : <span>本地文章</span>}
+                  {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : !inkWorkspace && <span>本地文章</span>}
                   <span>{formatDate(currentDoc.updatedAt)}</span>
                 </div>
 
@@ -4514,8 +4517,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                     ? <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>
                     : <Button type="button" className="primary-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}>编辑</Button>}
                   <Button type="button" className={`favorite-button ${currentDoc.favorite ? "is-active" : ""}`} aria-pressed={currentDoc.favorite} onClick={() => void toggleFavorite()} disabled={organizationLocked || metadataDirty}><WorkspaceIcon name="star" size={17} />{currentDoc.favorite ? "取消收藏" : "收藏"}</Button>
-                  <Button type="button" className="history-button" onClick={toggleDerived} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen} aria-controls="derived-knowledge">智能助手</Button>
-                  <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>
+                  {!inkWorkspace && <Button type="button" className="history-button" onClick={toggleDerived} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen} aria-controls="derived-knowledge">智能助手</Button>}
+                  {!inkWorkspace && <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>}
                 </div>
               </header>}
               <section className={cloudEditing ? "cloud-article-body" : "preview-pane cloud-reader"} aria-label={cloudEditing ? "文章编辑区域" : "Markdown 预览"}>
@@ -4556,7 +4559,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 {inkWorkspace && cloudEditing && <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>}
                 <div className="document-kicker">
                   <DocumentStatus status={currentDoc.status} favorite={currentDoc.favorite} />
-                  {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : <span>本地文章</span>}
+                  {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : !inkWorkspace && <span>本地文章</span>}
                   <span>{formatDate(currentDoc.updatedAt)}</span>
                   {currentDoc.archivedAt && <span className="archive-stamp">已归档</span>}
                 </div>
@@ -4595,8 +4598,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                   <Button type="button" className="history-button" onClick={toggleCollectionManager} disabled={closing} aria-expanded={collectionsOpen} aria-controls="collection-manager">分类管理</Button>
                   <Button type="button" className="history-button" onClick={toggleQuality} disabled={closing || currentDoc.status !== "ready"} aria-expanded={qualityOpen} aria-controls="capture-quality">内容检查</Button>
                   <Button type="button" className="history-button" onClick={toggleCaptureHistory} disabled={closing} aria-expanded={captureHistoryOpen} aria-controls="capture-history">收取记录</Button>
-                  <Button type="button" className="history-button" onClick={toggleDerived} disabled={closing} aria-expanded={derivedOpen} aria-controls="derived-knowledge">智能助手</Button>
-                  <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={closing} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>
+                  {!inkWorkspace && <Button type="button" className="history-button" onClick={toggleDerived} disabled={closing} aria-expanded={derivedOpen} aria-controls="derived-knowledge">智能助手</Button>}
+                  {!inkWorkspace && <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={closing} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>}
                   {!currentDoc.deletedAt && (
                     <Button type="button" className="text-button danger" onClick={() => void moveToTrash()} disabled={closing || organizationSaving || Boolean(organizationConflict) || Boolean(remoteDraftConflict) || Boolean(lifecycleAction) || hasUnsavedChanges || saveState === "saving"} title={hasUnsavedChanges || remoteDraftConflict || organizationConflict ? "请先处理当前更改" : undefined}>
                       {lifecycleAction === "delete" ? "正在移除…" : "删除资料"}
@@ -4733,10 +4736,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             ? <DocumentHistory key={currentDoc.id} documentId={currentDoc.id} currentRevision={currentDoc.revision}
               disabled={editorLocked || importing || hasUnsavedChanges || saveState === "saving" || Boolean(conflict || remoteDraftConflict)}
               restoring={restoringRevision} onRestore={restoreRevision} /> : undefined}
-            outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={outlineSource} analysis={analysis} onClose={closeTools} onNavigate={(offset) => {
+            outlineOnly={trashPreview} dockRef={inkWorkspace ? setAssistantDock : undefined} onClose={closeTools} outline={<DocumentOutline embedded ink={inkWorkspace} key={`outline:${selectedId ?? "empty"}`} markdown={outlineSource} analysis={analysis} sourceCurrent={outlineSource === normalizedLiveSource} onClose={closeTools} onNavigate={(offset) => {
+            if (outlineSource !== normalizedLiveSource || analysis === undefined) return;
             const heading = readerPanelRef.current?.querySelector<HTMLElement>(`[data-heading-offset="${offset}"]`);
             if (heading?.closest("[data-markdown-pending]")) {
-              markdownEditorRef.current?.jumpTo(offset);
+              markdownEditorRef.current?.jumpTo(offset, outlineSource);
               return;
             }
             if (heading) {
@@ -4750,7 +4754,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 heading.scrollIntoView({ block: "start" });
               }
             }
-            else markdownEditorRef.current?.jumpTo(offset);
+            else markdownEditorRef.current?.jumpTo(offset, outlineSource);
           }} />} />}</div>
           {showBackToTitle && <div className="reader-floating-actions">
             {(inkRead || (webArticleMode && !cloudEditing && !trashPreview && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt)) &&

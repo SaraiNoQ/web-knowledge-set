@@ -135,7 +135,7 @@ export function SemanticSettingsPanel({ cloud, refreshKey }: { cloud: boolean; r
 
   return (
     <section className="semantic-settings">
-      <header><div><span className="eyebrow">04 · KNOWLEDGE MAP</span><h2>相关资料</h2><p>使用 SiliconFlow。<br />先保存，再测试并开启。</p></div></header>
+      <header><div><span className="eyebrow">04 · KNOWLEDGE MAP</span><h2 className="reading-settings-title">相关资料</h2><p>使用 SiliconFlow。<br />先保存，再测试并开启。</p></div></header>
       {!settings ? <p role={error ? "alert" : "status"}>{error || "正在读取推荐处理状态…"}</p> : <>
         <div className="semantic-settings-grid">
           <div className="semantic-settings-card">

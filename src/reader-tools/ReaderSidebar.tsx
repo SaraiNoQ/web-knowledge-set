@@ -20,7 +20,7 @@ export function ReaderToolSettings() {
   const toast = useToast();
   const ink = useInterfaceTheme() === "paper-ink";
   const [storage] = useState(() => readerToolStorage("translation"));
-  return <section className="reader-tool-settings" aria-label="阅读工具设置"><h2>阅读工具</h2>{builtinReaderTools.map(({ manifest }) => <div key={manifest.id}>
+  return <section className="reader-tool-settings" aria-label="阅读工具设置"><h2 className="reading-settings-title">阅读工具</h2>{builtinReaderTools.map(({ manifest }) => <div className="settings-toggle-row" key={manifest.id}>
     <Checkbox label={manifest.name} description="选择文字后翻译，快捷键 Alt+T。" aria-label={manifest.name} checked={state.enabled.includes(manifest.id)} onChange={(event) => { try { readerTools.enable(manifest.id, event.target.checked); } catch { toast.error("设置已生效，但未能保存。刷新后可能恢复原设置。"); } }} />
     {state.errors[manifest.id] && <p role="status">{state.errors[manifest.id]} <Button onClick={() => readerTools.retry(manifest.id)}>重试</Button></p>}
   </div>)}{ink && <TranslationGlossaryEditor settings storage={storage} />}<PluginSettings /></section>;

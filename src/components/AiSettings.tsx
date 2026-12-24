@@ -290,7 +290,7 @@ export function AiSettings({ cloud = false, semanticRefresh = 0, embedded = fals
   return (
     <section className="ai-settings" aria-labelledby="ai-settings-title">
       <header>
-        <div>{embedded ? <h2 id="ai-settings-title">智能设置</h2> : <h1 id="ai-settings-title">智能设置</h1>}<p>选择平台和模型，手动生成内容。</p></div>
+        <div>{embedded ? <h2 className="reading-settings-title" id="ai-settings-title">智能设置</h2> : <h1 id="ai-settings-title">智能设置</h1>}<p>选择平台和模型，手动生成内容。</p></div>
         {!embedded && <Button type="button" onClick={onClose}>返回列表</Button>}
       </header>
 

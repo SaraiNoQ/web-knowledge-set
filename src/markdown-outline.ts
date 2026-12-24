@@ -32,3 +32,23 @@ export function outlineFromTree(tree: MarkdownTree): OutlineHeading[] {
   visit(tree);
   return headings;
 }
+
+// Identity is structural rather than positional: ordinary body edits can move
+// every heading offset without changing the UI tree. Include ancestor identity,
+// depth, label and occurrence to distinguish equal titles in different branches.
+export interface OutlineEntry extends OutlineHeading { id: string; parentIds: string[] }
+export function outlineEntries(headings: readonly OutlineHeading[]): OutlineEntry[] {
+  const byOffset = new Map<number, string>();
+  const occurrences = new Map<string, number>();
+  return headings.map(heading => {
+    const parentIds = heading.ancestors.map(offset => byOffset.get(offset)!);
+    const segment = JSON.stringify([heading.depth, heading.title]);
+    // The ancestor path is already encoded; never JSON-escape it again.
+    const base = `${parentIds.at(-1) ?? ""}/${segment.length}:${segment}`;
+    const occurrence = (occurrences.get(base) ?? 0) + 1;
+    occurrences.set(base, occurrence);
+    const id = `${base}:${occurrence}`;
+    byOffset.set(heading.offset, id);
+    return { ...heading, id, parentIds };
+  });
+}

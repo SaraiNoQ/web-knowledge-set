@@ -4,7 +4,6 @@
   & .ink-book-settings > header, & .ink-picker-choices > div, & .ink-picker-heading {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
   }
-  & .ink-book-settings h2 { margin: 0; font: 550 clamp(23px, 2vw, 32px)/1.4 var(--font-sans); }
   & .ink-picker-choices { margin: 24px 0; padding-block: 16px; border-block: 1px solid var(--line); display: grid; gap: 13px; }
   & .ink-picker-choices fieldset { width: min(75%, 442px); }
   & .ink-picker-choices .ui-segmented button.ui-button { white-space: nowrap; min-height: 35px; font-size: 13px; }
