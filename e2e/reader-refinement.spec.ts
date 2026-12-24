@@ -92,6 +92,8 @@ test("history pager and diff counters navigate without redundant headers", async
   for (let i = 1; i <= 14; i++) {
     document = await (await request.patch(`/api/documents/${document.id}`, { headers, data: { revision: document.revision, markdown: prefix + `Changed line ${i}\n` + prefix } })).json();
   }
+  // A metadata-only change creates a revision with zero body additions/deletions.
+  document = await (await request.patch(`/api/documents/${document.id}`, { headers, data: { revision: document.revision, tags: ["unchanged-body"] } })).json();
   await page.goto("/");
   await page.locator(".library-directory").getByRole("button", { name: title, exact: true }).click();
   await page.locator(".reader-sidebar").getByRole("button", { name: "历史", exact: true }).click();
@@ -100,6 +102,14 @@ test("history pager and diff counters navigate without redundant headers", async
   const pager = history.getByRole("navigation", { name: "历史分页" });
   await expect(pager.getByText("第 1 页")).toBeVisible();
   await expect(pager.getByRole("button", { name: "较新" })).toBeDisabled();
+  // A failed older-page request keeps the user able to return to page one.
+  await page.route(`**/api/documents/${document.id}/revisions?*`, route =>
+    new URL(route.request().url()).searchParams.has("before") ? route.fulfill({ status: 500, json: {} }) : route.continue());
+  await pager.getByRole("button", { name: "较旧" }).click();
+  await expect(history.getByRole("alert")).toBeVisible();
+  await pager.getByRole("button", { name: "较新" }).click();
+  await expect(history.locator(".history-version-row")).toHaveCount(12);
+  await page.unroute(`**/api/documents/${document.id}/revisions?*`);
   await pager.getByRole("button", { name: "较旧" }).click();
   await expect(pager.getByText("第 2 页")).toBeVisible();
   await expect(pager.getByRole("button", { name: "较新" })).toBeEnabled();
@@ -113,6 +123,11 @@ test("history pager and diff counters navigate without redundant headers", async
   await expect(dialog.locator(".history-comparison-header")).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "版本历史" })).toHaveCount(0);
   const source = dialog.getByRole("region", { name: "历史 Markdown 源文" });
+  await expect(dialog.getByRole("button", { name: "+0 行新增" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "−0 行删除" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "恢复版本" })).toHaveCount(0);
+  await dialog.locator(".history-version-row").nth(1).click();
+  await expect(dialog.getByRole("button", { name: "恢复版本" })).toBeEnabled();
   await dialog.getByRole("button", { name: "+1 行新增" }).click();
   await expect(source.locator(".history-source-added").first()).toBeFocused();
   await expect(source.locator(".history-source-added").first()).toBeInViewport();

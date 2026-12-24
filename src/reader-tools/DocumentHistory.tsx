@@ -121,7 +121,7 @@ export function DocumentHistory({ documentId, currentRevision, disabled, restori
       </li>)}
     </ol>}
     {(trail.length > 1 || loaded && (loaded.before !== null || loaded.page.nextBefore !== null)) && <nav className="history-version-pages" aria-label={inWorkspace ? "版本详情分页" : "历史分页"}>
-      <Button variant="ghost" density="compact" disabled={trail.length <= 1 || !page || Boolean(error)}
+      <Button variant="ghost" density="compact" disabled={trail.length <= 1 || (!page && !error)}
         onClick={() => setTrail(value => value.slice(0, -1))}>
         <span className="history-page-prev"><WorkspaceIcon name="chevron" size={14} /></span>较新
       </Button>
