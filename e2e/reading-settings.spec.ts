@@ -315,14 +315,44 @@ test("web interface theme persists independently of light and dark appearance", 
   await expect(page.locator("html")).not.toHaveAttribute("data-interface-theme", "paper-ink");
 });
 
-test("desktop ignores the web interface theme", async ({ page }) => {
+test("desktop supports the paper ink interface theme", async ({ page }) => {
+  let theme = "paper-ink";
+  await page.route("**/api/settings/desktop-theme", route => {
+    if (route.request().method() === "PUT") theme = route.request().postDataJSON().theme;
+    return route.fulfill({ json: { theme } });
+  });
   await page.addInitScript(() => {
-    localStorage.setItem("zhiye.interfaceTheme", "paper-ink");
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: { invoke: async () => [] } });
   });
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-interface-theme", "paper-ink");
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await expect(page.getByRole("heading", { name: "阅读外观" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "界面主题" })).toHaveCount(0);
+  const select = page.getByRole("combobox", { name: "界面主题" });
+  await select.click();
+  await page.getByRole("option", { name: "默认", exact: true }).click();
+  await expect.poll(() => theme).toBe("default");
+  await page.reload();
   await expect(page.locator("html")).not.toHaveAttribute("data-interface-theme", "paper-ink");
+});
+
+test("desktop first launch only confirms a data location", async ({ page }) => {
+  let completed = false;
+  await page.unroute("**/api/settings/onboarding");
+  await page.route("**/api/settings/onboarding", route => {
+    if (route.request().method() === "PUT") completed = true;
+    return route.fulfill({ json: { completed, revision: Number(completed) } });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: { invoke: async (command: string) => command === "get_data_directory" ? "/example/DATA" : [] } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("dialog", { name: "开始使用织页" })).toBeVisible();
+  await expect(page.getByLabel("当前知识库路径", { exact: true })).toHaveText("/example/DATA");
+  await page.getByRole("button", { name: "使用此位置" }).click();
+  await expect(page.getByRole("dialog", { name: "开始使用织页" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "数据与存储" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "开始使用织页" })).toHaveCount(0);
 });

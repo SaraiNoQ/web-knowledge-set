@@ -1,8 +1,7 @@
 import { BrandMark } from "./BrandMark";
 import { Button } from "./ui/Controls";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { OnboardingState } from "../../shared/types";
 import { api, ApiRequestError } from "../api";
@@ -18,24 +17,28 @@ const steps = [
   { mark: "06", title: "备份须知", eyebrow: "SAFETY FIRST" },
 ] as const;
 
-export function Onboarding({ state, onComplete, onLater, revisit = false }: {
+export function Onboarding({ state, onComplete, onLater, revisit = false, desktopSetup = false }: {
   state: OnboardingState;
   onComplete: (state: OnboardingState) => void;
   onLater: () => void;
   revisit?: boolean;
+  desktopSetup?: boolean;
 }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [restartRequired, setRestartRequired] = useState(false);
   const desktop = "__TAURI_INTERNALS__" in window;
+  const [directory, setDirectory] = useState("");
+  useEffect(() => {
+    if (desktopSetup) void invoke<string>("get_data_directory").then(setDirectory).catch(() => setDirectory("本机默认数据目录"));
+  }, [desktopSetup]);
 
   const chooseDirectory = async () => {
     setBusy(true);
     setError("");
     try {
-      const result = await invoke<{ configured: boolean }>("choose_data_directory");
-      if (result.configured) setRestartRequired(true);
+      const result = await invoke<{ configured: boolean }>("change_data_directory");
+      if (result.configured) onLater();
     } catch (cause) {
       setError(userErrorFrom(cause, "无法选择存放位置，请确认文件夹可用后重试。"));
     } finally {
@@ -70,16 +73,27 @@ export function Onboarding({ state, onComplete, onLater, revisit = false }: {
     }
   };
 
-  const closeForRestart = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await getCurrentWindow().close();
-    } catch (cause) {
-      setError(userErrorFrom(cause, "无法保存退出，请保存工作后重试。"));
-      setBusy(false);
-    }
-  };
+  if (desktopSetup) return <Modal open panel={false} className="onboarding-dialog" title="开始使用织页" dismissible={!busy} onClose={() => void complete()}>
+    <section className="onboarding-page desktop-welcome">
+      <div className="brand"><span className="brand-seal brand-seal--mark"><BrandMark size={44} /></span><span><strong>织页</strong></span></div>
+      <h1>开始阅读</h1>
+      <p>你的 Markdown、网页和离线资源保存在此电脑中，无需登录或恢复备份。</p>
+      <div className="reading-control"><label>数据位置</label><code aria-label="当前知识库路径">{directory || "正在读取…"}</code></div>
+      {error && <p className="onboarding-error" role="alert">{error}</p>}
+      <footer className="onboarding-actions">
+        <Button type="button" disabled={busy} onClick={async () => {
+          setBusy(true); setError("");
+          try {
+            const next = state.completed ? state : await api.saveOnboarding(true, state.revision);
+            await invoke<{ configured: boolean }>("change_data_directory");
+            onComplete(next);
+          } catch (cause) { setError(userErrorFrom(cause, "无法选择存放位置，请使用当前目录或稍后更改。")); }
+          finally { setBusy(false); }
+        }}>自定义位置</Button>
+        <Button type="button" className="primary-button" disabled={busy} onClick={() => void complete()}>使用此位置</Button>
+      </footer>
+    </section>
+  </Modal>;
 
   const page = (
     <section className={`onboarding-page ${revisit ? "is-revisit" : ""}`} aria-labelledby="onboarding-title">
@@ -91,7 +105,7 @@ export function Onboarding({ state, onComplete, onLater, revisit = false }: {
       <div className="onboarding-layout">
         <nav className="onboarding-rail" aria-label="使用指南进度">
           {steps.map((item, index) => (
-            <Button type="button" key={item.mark} aria-current={index === step ? "step" : undefined} onClick={() => setStep(index)} disabled={busy || restartRequired}>
+            <Button type="button" key={item.mark} aria-current={index === step ? "step" : undefined} onClick={() => setStep(index)} disabled={busy}>
               <span>{item.mark}</span><strong>{item.title}</strong>
             </Button>
           ))}
@@ -107,14 +121,8 @@ export function Onboarding({ state, onComplete, onLater, revisit = false }: {
 
           {step === 1 && <>
             <h1 id="onboarding-title">存放位置</h1>
-            {restartRequired ? (
-              <div className="onboarding-restart" role="status">
-                <strong>位置已保存</strong>
-                <p>请先退出织页，再重新打开。<br />首次设置会在新的空知识库中继续。</p>
-                <Button type="button" className="primary-button" onClick={() => void closeForRestart()} disabled={busy}>{busy ? "正在安全退出…" : "保存退出"}</Button>
-              </div>
-            ) : desktop ? <>
-              <p className="onboarding-lead">默认位置由 macOS 管理。<br />更换位置须选择一个空文件夹。<br />首次设置不会搬动已有数据。</p>
+            {desktop ? <>
+              <p className="onboarding-lead">默认采用安装目录旁的 DATA，若不可写则使用系统应用数据目录。<br />更换位置须选择一个空文件夹。<br />更换位置会复制已有资料，原目录保留。</p>
               <Button type="button" className="onboarding-directory" onClick={() => void chooseDirectory()} disabled={busy}>{busy ? "正在打开选择器…" : "选择位置"}<span>↗</span></Button>
               <small>在桌面端选择，完整路径不会传给网页。</small>
             </> : <>
@@ -145,12 +153,12 @@ export function Onboarding({ state, onComplete, onLater, revisit = false }: {
 
           {step === 5 && <>
             <h1 id="onboarding-title">备份须知</h1>
-            <p className="onboarding-lead">在“备份恢复”中管理备份。<br />助手默认关闭，点击生成后才处理。<br />结果单独保存，不改正文。</p>
+            <p className="onboarding-lead">{desktop ? "在“数据与存储”中管理资料。" : "在“备份恢复”中管理备份。"}<br />助手默认关闭，点击生成后才处理。<br />结果单独保存，不改正文。</p>
             <ol className="onboarding-sequence"><li><span>1</span><div><strong>自动备份</strong><p>每日最多一次，默认保留最近 7 份。</p></div></li><li><span>2</span><div><strong>升级前保护</strong><p>数据库迁移前先生成可验证备份。</p></div></li><li><span>3</span><div><strong>AI 需要确认</strong><p>只向所选服务发送本次确认的内容。</p></div></li></ol>
           </>}
 
           {error && <p className="onboarding-error" role="alert">{error}</p>}
-          {!restartRequired && <footer className="onboarding-actions">
+          {<footer className="onboarding-actions">
             <Button type="button" onClick={() => setStep((value) => Math.max(0, value - 1))} disabled={busy || step === 0}>上一步</Button>
             {step < steps.length - 1
               ? <Button type="button" className="primary-button" onClick={() => setStep((value) => value + 1)} disabled={busy}>继续</Button>
@@ -167,7 +175,7 @@ export function Onboarding({ state, onComplete, onLater, revisit = false }: {
       panel={false}
       className="onboarding-dialog"
       title="使用指南"
-      dismissible={!busy && !restartRequired}
+      dismissible={!busy}
       onClose={revisit ? onLater : () => void complete()}
     >
       {page}

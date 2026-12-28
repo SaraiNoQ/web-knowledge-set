@@ -573,6 +573,9 @@ export const api = {
     });
   },
 
+  getDesktopTheme(signal?: AbortSignal) { return request<{ theme: string }>("/api/settings/desktop-theme", { signal }); },
+  saveDesktopTheme(theme: string) { return request<{ theme: string }>("/api/settings/desktop-theme", { method: "PUT", body: JSON.stringify({ theme }) }); },
+
   getAppearance(signal?: AbortSignal) {
     return request<AppearanceSettings>("/api/settings/appearance", { signal });
   },
@@ -928,6 +931,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     });
+  },
+
+  uploadDesktopVideo(video: Blob, signal: AbortSignal) {
+    return request<{ filename: string }>("/api/desktop/videos", { method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: video, signal });
   },
 
   uploadDocumentImage(id: string, image: Blob, signal: AbortSignal) {

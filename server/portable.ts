@@ -693,8 +693,10 @@ export async function stagePortableBundle(database: KnowledgeDatabase, archive: 
       writeFileSync(join(stagingPath,cover.hash),files[`covers/${cover.hash}.png`]!,{mode:0o600,flag:"wx",flush:true});
       stagedHashes.add(cover.hash);
     }
-    const descriptor = openSync(stagingPath, "r");
-    try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+    if (process.platform !== "win32") {
+      const descriptor = openSync(stagingPath, "r");
+      try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+    }
     const readingByDocument = new Map(parsed.documents.map(({ id }) => [id, { documentId: id, annotations: [] as ReadingSnapshot["annotations"], connections: [] as ReadingSnapshot["connections"] }]));
     for (const row of parsed.readingData.annotations) readingByDocument.get(row.documentId)!.annotations.push(row);
     for (const row of parsed.readingData.connections) readingByDocument.get(row.sourceId)!.connections.push(row);
@@ -762,7 +764,9 @@ export function promotePortableAssets(database: KnowledgeDatabase, batchId: stri
     for (const hash of created) rmSync(database.assetFilePath(hash), { force: true });
     throw error;
   }
-  const descriptor = openSync(database.assetsDir, "r");
-  try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+  if (process.platform !== "win32") {
+    const descriptor = openSync(database.assetsDir, "r");
+    try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+  }
   return created;
 }

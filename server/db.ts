@@ -1160,6 +1160,7 @@ function assertDatabaseFile(path: string) {
 }
 
 function syncDirectory(path: string) {
+  if (process.platform === "win32" && process.env.KB_DESKTOP === "1") return;
   const descriptor = openSync(path, "r");
   try {
     fsyncSync(descriptor);
@@ -1638,6 +1639,17 @@ export class KnowledgeDatabase {
       items: rows.map((row) => ({ id: row.id, sourceHash: row.sourceHash, model: row.model, formatVersion: row.formatVersion, vector: JSON.parse(row.vectorJson) as number[] })),
       total, nextCursor: next < total ? String(next) : null,
     };
+  }
+
+  getDesktopTheme(): string {
+    const row = this.sql.prepare("SELECT value FROM app_settings WHERE key = 'desktop-theme'").get() as { value: string } | undefined;
+    return row?.value === '"paper-ink"' ? "paper-ink" : "default";
+  }
+
+  setDesktopTheme(theme: string): string {
+    this.sql.prepare(`INSERT INTO app_settings(key, value, revision, updated_at) VALUES ('desktop-theme', ?, 1, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, revision = app_settings.revision + 1, updated_at = excluded.updated_at`).run(JSON.stringify(theme), now());
+    return this.getDesktopTheme();
   }
 
   getAppearance(): AppearanceSettings {

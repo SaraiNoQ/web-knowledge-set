@@ -1,10 +1,12 @@
+import { importRelativeImages } from "./desktop-relative-images";
+import { prepareEditorImage } from "./editor-image";
 import { useMarkdownAnalysis, type MarkdownAnalysis } from "./use-markdown-analysis";
 import type { Processor } from "unified";
 import { BrandMark } from "./components/BrandMark";
 import { DocumentHistory } from "./reader-tools/DocumentHistory";
 import { loadSidebarPreferences, saveSidebarPreferences } from "./reader-tools/sidebar-preferences";
 import { useReadingHistory } from "./themes/paper-ink/useReadingHistory";
-import { interfaceThemes, useInterfaceTheme } from "./themes/registry";
+import { interfaceThemes, restoreDesktopInterfaceTheme, useInterfaceTheme } from "./themes/registry";
 import { HomeShelf, type HomeViewState } from "./components/HomeShelf";
 import { HomeShelfCache } from "./home-cache";
 import {
@@ -373,6 +375,8 @@ const PreviewAssets = createContext<{ sourceUrl: string; bySource: Map<string, D
 
 function PreviewImage({ src, alt, "data-source-offset": offset }: { src?: string; alt?: string; "data-source-offset"?: number }) {
   const context = useContext(PreviewAssets)!;
+  const localVideo = /^zhiye:\/\/video\/([a-f0-9]{64}\.(?:mp4|webm))$/u.exec(src ?? "");
+  if (localVideo && "__TAURI_INTERNALS__" in window) return <video controls preload="metadata" style={{maxWidth:"100%"}} src={`/api/desktop/videos/${localVideo[1]}`} />;
   const assetHash = assetHashFromUri(src);
   if (assetHash && /^推文视频 [1-4]$/u.test(alt ?? "")) return <TweetVideoPlayer key={assetHash} hash={assetHash} label={alt!} />;
   const source = assetSource(src, context.sourceUrl);
@@ -1062,6 +1066,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       return () => document.removeEventListener("fullscreenchange", syncFullscreen);
     }
     const controller = new AbortController();
+    if (desktopRuntime) void api.getDesktopTheme(controller.signal).then(({theme}) => { if (!controller.signal.aborted) restoreDesktopInterfaceTheme(theme); }).catch(() => undefined);
     void api.getAppearance(controller.signal).then((settings) => {
       if (!controller.signal.aborted) setImmersiveMode(settings.immersiveMode);
     }).catch(() => {
@@ -2478,7 +2483,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     try {
       const kind = fileIntents[0]!.kind;
       if (fileIntents.some((intent) => intent.kind !== kind)) throw new Error("一次只能打开一种导入文件。");
-      if (safetyOpen) throw new Error("请先退出备份恢复界面，再重新打开或拖入文件。");
+      if (safetyOpen) throw new Error("请先退出数据与存储设置，再重新打开或拖入文件。");
       if (kind === "markdown" && (bulkImportOpen || paperImportOpen || paperImportBusy || uploadPreparing)) {
         toast.error("请先完成或关闭当前导入窗口，再重新打开 Markdown 文件。");
         return;
@@ -2493,7 +2498,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           files.push(new File([bytes], intent.name, { type: "application/zip" }));
         } else {
           const value = await invoke<ExternalTextFile>("read_external_text", { token: intent.token });
-          pendingTokens.delete(intent.token);
+          if (kind !== "markdown") pendingTokens.delete(intent.token);
           files.push(new File([value.content], value.name, { type: kind === "bookmarks" ? "text/html" : "text/markdown" }));
         }
       }
@@ -2514,6 +2519,29 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           });
           batchId = preview.id;
           const result = await api.applyImport(preview.id, "skip");
+          // Native imports copy safe sibling images into the library. Existing documents are never overwritten.
+          if (!cloudMode) {
+            let failedImages = 0;
+            for (const item of result.items) {
+              if (item.status !== "created" || !item.documentId) continue;
+              const intent = fileIntents[item.index];
+              if (!intent) continue;
+              const document = await api.getDocument(item.documentId);
+              const converted = await importRelativeImages(document.markdown, async (relative) => {
+                const raw = await invoke<ArrayBuffer | Uint8Array<ArrayBuffer>>("read_external_image", {token: intent.token, relative});
+                const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+                const signal = AbortSignal.timeout(60_000);
+                if (/\.(?:mp4|webm)$/iu.test(relative)) return (await api.uploadDesktopVideo(new Blob([bytes]), signal)).filename;
+                const image = await prepareEditorImage(new File([bytes], relative), signal);
+                return (await api.uploadDocumentImage(document.id, image, signal)).hash;
+              });
+              failedImages += converted.failed;
+              if (converted.markdown !== document.markdown) {
+                await api.updateDocument(document.id, {revision: document.revision, markdown: converted.markdown});
+              }
+            }
+            if (failedImages) toast.error(`${failedImages} 个本地资源未能导入，已保留原始 Markdown 引用。`);
+          }
           setListRefresh((value) => value + 1);
           setHomeRefresh((value) => value + 1);
           void loadCollections();
@@ -4074,7 +4102,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
     return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal brand-seal--mark"><BrandMark size={48} /></span><p>正在打开知识库…</p></main>;
   }
-  if (onboarding !== "unavailable" && !onboarding.completed) {
+  if (!desktopRuntime && onboarding !== "unavailable" && !onboarding.completed) {
     return <Onboarding state={onboarding} onComplete={setOnboarding} onLater={() => undefined} />;
   }
 
@@ -4188,7 +4216,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         <IconButton label="研究" aria-pressed={studyOpen} disabled={closing} onClick={() => {if(!studyOpen)void openStudy();}}><WorkspaceIcon name="paper" /></IconButton>
         <div className="rail-spacer" />
         <IconButton label="使用帮助" disabled={closing} onClick={() => setShortcutHelp(true)}><WorkspaceIcon name="help" /></IconButton>
-        <IconButton label="备份恢复" aria-pressed={safetyOpen} disabled={closing} onClick={() => { setAiSettingsOpen(false); setDiagnosticsOpen(false); setSafetyOpen(true); }}><WorkspaceIcon name="shield" /></IconButton>
+        <IconButton label={desktopRuntime ? "数据与存储" : "备份恢复"} aria-pressed={safetyOpen} disabled={closing} onClick={() => { setAiSettingsOpen(false); setDiagnosticsOpen(false); setSafetyOpen(true); }}><WorkspaceIcon name="shield" /></IconButton>
         <ThemeToggle />
         <IconButton ref={immersiveToggleRef} label={displayModeLabel} aria-pressed={cloudMode ? fullscreen : immersiveMode} aria-disabled={appearanceSaving || closing} onClick={() => void toggleDisplayMode()}><WorkspaceIcon name="immersive" /></IconButton>
         <IconButton label="设置" aria-pressed={aiSettingsOpen} disabled={closing} onClick={() => { setDerivedOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); setAiSettingsOpen(true); }}><WorkspaceIcon name="settings" /></IconButton>
@@ -4196,6 +4224,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
       {offline && <div className="offline-banner" role="status">{cloudMode ? "云端服务当前不可达，请恢复网络后继续。" : "系统报告当前离线；本地阅读、编辑与搜索仍可使用，网页抓取和远程 AI 可能失败。"}</div>}
 
+      {desktopRuntime && !safetyRecovery && initialStartup?.mode !== "recovery" && onboarding !== "unavailable" && !onboarding.completed && <Onboarding
+        state={onboarding} onComplete={setOnboarding} onLater={() => undefined} desktopSetup />}
       {guideOpen && onboarding !== "unavailable" && (
         <Onboarding
           revisit
@@ -4446,7 +4476,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               setDerivedOpen(false);
               setAiSettingsOpen(true);
             }}><WorkspaceIcon name="settings" size={17} />设置</Button>
-            <IconButton label="备份恢复" onClick={() => setSafetyOpen(true)}><WorkspaceIcon name="shield" size={16} /></IconButton>
+            <IconButton label={desktopRuntime ? "数据与存储" : "备份恢复"} onClick={() => setSafetyOpen(true)}><WorkspaceIcon name="shield" size={16} /></IconButton>
             <IconButton label="使用帮助" onClick={() => setShortcutHelp(true)}><WorkspaceIcon name="help" size={16} /></IconButton><ThemeToggle />
           </footer>}
         </aside>

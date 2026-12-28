@@ -2,17 +2,15 @@ name: Desktop installers and release
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
-  pull_request:
-    branches: [main]
+    tags: ['desktop-build-v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish each passing platform after shared validation (false only builds macOS artifacts)
+        description: Publish one verified release (false builds all three without publishing)
         default: false
         type: boolean
       source_sha:
-        description: Full current main SHA or version-pinned main ancestor to package
+        description: Exact full SHA of main or release/desktop-vX.Y.Z branch
         required: true
         type: string
 
@@ -32,40 +30,15 @@ jobs:
 
   build:
     needs: source
-    if: >-
-      !cancelled() && (needs.source.result == 'success' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.publish) ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/desktop-1.1.0-installers'))
     runs-on: macos-15
     timeout-minutes: 90
     outputs:
-      sha: ${{ steps.source.outputs.sha }}
+      sha: ${{ needs.source.outputs.sha }}
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Validate exact source before checkout
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.source.outputs.sha || github.event.pull_request.head.sha || inputs.source_sha }}
-          VALIDATED_SHA: ${{ needs.source.outputs.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            SOURCE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
-          elif [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            test "$GITHUB_REF" = refs/heads/main
-            [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          fi
-          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$VALIDATED_SHA" ]; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SOURCE_SHA"
-          fi
-          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ steps.source.outputs.sha }}
+          ref: ${{ needs.source.outputs.sha }}
           fetch-depth: 1
           persist-credentials: false
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
@@ -85,7 +58,7 @@ jobs:
           const value = desktopReleaseVersion({ version: JSON.parse(read('package.json')).version,
             cargo: read('src-tauri/Cargo.toml'), tauri: JSON.parse(read('src-tauri/tauri.conf.json')),
             info: read('src-tauri/Info.rc.plist'), lock: read('src-tauri/Cargo.lock') },
-            process.env.GITHUB_EVENT_NAME === 'push' ? process.env.GITHUB_REF_NAME : undefined);
+            process.env.GITHUB_EVENT_NAME === 'push' ? process.env.GITHUB_REF_NAME.replace(/^desktop-build-/, '') : undefined);
           const config = JSON.stringify({ bundle: { macOS: { infoPlist: 'Info.rc.plist', bundleVersion: value.bundleVersion } } });
           appendFileSync(process.env.GITHUB_ENV, `VERSION=${value.version}\nBUNDLE_VERSION=${value.bundleVersion}\nTAURI_RELEASE_CONFIG=${config}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${value.version}\n`);
@@ -94,12 +67,25 @@ jobs:
         run: |
           rustup toolchain install 1.97.1 --profile minimal --no-self-update
           rustup default 1.97.1
+      - name: Cache Rust dependency downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: desktop-rust-${{ runner.os }}-${{ runner.arch }}-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Cache Rust dependency compilation
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            src-tauri/target/release/deps
+            src-tauri/target/release/build
+            src-tauri/target/release/.fingerprint
+          key: desktop-compile-release-${{ runner.os }}-${{ runner.arch }}-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json') }}
       - name: Install build dependencies
         run: pnpm install --frozen-lockfile
       - name: Generate desktop icons
         run: pnpm tauri icon src-tauri/icons/zhiye.svg
-      - name: Prepare desktop runtime
-        run: pnpm desktop:prepare
       - name: Build application
         run: pnpm tauri build --ci --no-sign --config "$TAURI_RELEASE_CONFIG" --bundles app
       - name: Ad-hoc sign application and build DMG
@@ -125,6 +111,11 @@ jobs:
           ln -s /Applications dmg-root/Applications
           hdiutil create -volname "织页" -srcfolder dmg-root -ov -format UDZO \
             "src-tauri/target/release/bundle/dmg/Zhiye_${VERSION}_aarch64.dmg"
+      - name: Exercise release application and packaged browser security
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -type d -name '*.app' -print -quit)
+          bash scripts/macos-desktop-smoke.sh "$APP" release
+          node scripts/macos-browser-security-smoke.mjs "$APP/Contents/Resources/runtime"
       - name: Stage release assets and checksums
         run: |
           set -euo pipefail
@@ -136,14 +127,13 @@ jobs:
       - name: Upload verified source artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: zhiye-dmg-${{ steps.source.outputs.sha }}
+          name: zhiye-dmg-${{ needs.source.outputs.sha }}
           path: release-assets/
           if-no-files-found: error
           retention-days: 7
 
 
   source:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.check.outputs.sha }}
@@ -159,18 +149,19 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$SOURCE_SHA" --jq .content | base64 -d | jq -er .version)
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          version=$(jq -er .version package.json)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [ "$GITHUB_EVENT_NAME" = push ]; then test "$GITHUB_REF_NAME" = "v$version"; fi
           export VERSION="$version"
-          bash -euo pipefail -c 'source scripts/desktop-release-anchor.sh; verify_authorized_source'
+          bash -euo pipefail -c 'source scripts/desktop-release-anchor.sh; verify_desktop_dispatch_source'
           printf 'sha=%s\nversion=%s\n' "$SOURCE_SHA" "$version" >> "$GITHUB_OUTPUT"
 
   macos-smoke:
     needs: source
     uses: ./.github/workflows/macos-desktop-smoke.yml
     with:
-      full_validation: true
+      # Shared full-release CI already checks JavaScript dependencies.
+      full_validation: false
       source_sha: ${{ needs.source.outputs.sha }}
 
   windows-build:
@@ -187,32 +178,37 @@ jobs:
       release_source_sha: ${{ needs.source.outputs.sha }}
       platform: linux
 
-  publish-macos:
-    needs: [source, manual-ci, build, macos-smoke]
-    uses: ./.github/workflows/publish-desktop-platform.yml
+  publish:
+    needs: [source, manual-ci, build, macos-smoke, windows-build, linux-build]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: desktop-publish-${{ needs.source.outputs.version }}
+      cancel-in-progress: false
     permissions:
       contents: write
-    with:
-      source: ${{ needs.source.outputs.sha }}
-      version: ${{ needs.source.outputs.version }}
-      platform: macos
-
-  publish-windows:
-    needs: [source, manual-ci, windows-build]
-    uses: ./.github/workflows/publish-desktop-platform.yml
-    permissions:
-      contents: write
-    with:
-      source: ${{ needs.source.outputs.sha }}
-      version: ${{ needs.source.outputs.version }}
-      platform: windows
-
-  publish-linux:
-    needs: [source, manual-ci, linux-build]
-    uses: ./.github/workflows/publish-desktop-platform.yml
-    permissions:
-      contents: write
-    with:
-      source: ${{ needs.source.outputs.sha }}
-      version: ${{ needs.source.outputs.version }}
-      platform: linux
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: ${{ needs.source.outputs.sha }}
+      VERSION: ${{ needs.source.outputs.version }}
+      ARTIFACT_DIR: validated-artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: zhiye-dmg-${{ needs.source.outputs.sha }}
+          path: validated-artifacts/macos
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: zhiye-windows-${{ needs.source.outputs.sha }}
+          path: validated-artifacts/windows
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: zhiye-linux-${{ needs.source.outputs.sha }}
+          path: validated-artifacts/linux
+      - run: bash scripts/publish-desktop-release.sh

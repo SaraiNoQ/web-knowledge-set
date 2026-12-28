@@ -429,19 +429,18 @@ pub fn run() {
     } else {
         builder
     };
-    #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_plugin_dialog::init());
     let app = builder
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             external::take_external_intents,
             external::read_external_text,
+            external::read_external_image,
             external::read_external_binary,
             external::discard_external_tokens,
             keychain::llm_keychain_status,
             keychain::set_llm_api_key,
             keychain::delete_llm_api_key,
-            launcher::choose_data_directory,
             launcher::get_data_directory,
             change_data_directory,
             cancel_staged_data_directory_change,

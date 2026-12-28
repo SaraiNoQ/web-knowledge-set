@@ -3,12 +3,12 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "take_external_intents",
             "read_external_text",
+            "read_external_image",
             "read_external_binary",
             "discard_external_tokens",
             "llm_keychain_status",
             "set_llm_api_key",
             "delete_llm_api_key",
-            "choose_data_directory",
             "get_data_directory",
             "change_data_directory",
             "cancel_staged_data_directory_change",

@@ -9,5 +9,5 @@ export function assetHashFromUri(src: string | undefined) {
 }
 
 export function markdownUrlTransform(url: string) {
-  return assetHashFromUri(url) ? url : defaultUrlTransform(url);
+  return assetHashFromUri(url) || (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && /^zhiye:\/\/video\/[a-f0-9]{64}\.(?:mp4|webm)$/u.test(url)) ? url : defaultUrlTransform(url);
 }

@@ -1,3 +1,4 @@
+import { localVideoPath, storeLocalVideo, videoByteRange, MAX_LOCAL_VIDEO_BYTES } from "./desktop-media.js";
 import { historyBefore } from "../shared/document-history.js";
 import { validQuestionScope } from "../shared/question-scope.js";
 import { HomeError } from "../shared/home.js";
@@ -1195,11 +1196,13 @@ function createWorker(
             flag: "wx",
             flush: true,
           });
-          const snapshotsDescriptor = openSync(db.snapshotsDir, "r");
-          try {
-            fsyncSync(snapshotsDescriptor);
-          } finally {
-            closeSync(snapshotsDescriptor);
+          if (process.platform !== "win32") {
+            const snapshotsDescriptor = openSync(db.snapshotsDir, "r");
+            try {
+              fsyncSync(snapshotsDescriptor);
+            } finally {
+              closeSync(snapshotsDescriptor);
+          }
           }
           db.planCaptureSnapshot(job, snapshotPath);
         }
@@ -1656,6 +1659,17 @@ export function createApp(options: AppOptions) {
 
       if (pathname === "/api/data-safety" && request.method === "GET") {
         sendJson(response, 200, await status());
+        return;
+      }
+
+      if (pathname === "/api/settings/desktop-theme" && (request.method === "GET" || request.method === "PUT")) {
+        if (!options.onDesktopCloseReady) throw new HttpError(404, "NOT_FOUND", "API endpoint not found");
+        if (request.method === "GET") sendJson(response, 200, { theme: requireDatabase().getDesktopTheme() });
+        else {
+          const body = await mutationBody(request);
+          if (body.theme !== "default" && body.theme !== "paper-ink") throw new HttpError(400, "INVALID_APPEARANCE", "Invalid desktop theme");
+          sendJson(response, 200, { theme: requireDatabase().setDesktopTheme(body.theme) });
+        }
         return;
       }
 
@@ -2942,6 +2956,43 @@ export function createApp(options: AppOptions) {
         const task = await derivedTasks.cancel(decodeId(derivedTaskMatch[1]));
         if (!task) throw new HttpError(404, "DERIVED_TASK_NOT_FOUND", "Derived task not found");
         sendJson(response, 200, task);
+        return;
+      }
+
+      if (pathname === "/api/desktop/videos" && request.method === "POST") {
+        if (!options.onDesktopCloseReady) throw new HttpError(404, "NOT_FOUND", "API endpoint not found");
+        const bytes = await readBinary(request, MAX_LOCAL_VIDEO_BYTES);
+        assertDataEpoch(enteringDataEpoch);
+        requireDatabase();
+        let filename: string;
+        try { filename = storeLocalVideo(options.dataDir, bytes); } catch { throw new HttpError(422, "VIDEO_FORMAT_UNSUPPORTED", "Invalid local video"); }
+        sendJson(response, 201, { filename });
+        return;
+      }
+      const videoMatch = pathname.match(/^\/api\/desktop\/videos\/([a-f0-9]{64}\.(?:mp4|webm))$/u);
+      if (videoMatch && (request.method === "GET" || request.method === "HEAD")) {
+        if (!options.onDesktopCloseReady) throw new HttpError(404, "NOT_FOUND", "API endpoint not found");
+        requireDatabase();
+        let path: string;
+        try { path = localVideoPath(options.dataDir, videoMatch[1]!); }
+        catch { throw new HttpError(404, "ASSET_NOT_FOUND", "Local video not found"); }
+        const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          const stat = await file.stat();
+          if (!stat.isFile() || stat.size > MAX_LOCAL_VIDEO_BYTES || stat.size < 1) throw new HttpError(422, "ASSET_INVALID", "Invalid video file");
+          let range: {start:number;end:number} | null;
+          try { range = videoByteRange(request.headers.range, stat.size); }
+          catch { response.writeHead(416, { "Content-Range": `bytes */${stat.size}`, ...securityHeaders() }); response.end(); await file.close(); return; }
+          const start = range?.start ?? 0, end = range?.end ?? stat.size - 1;
+          response.writeHead(range ? 206 : 200, {
+            "Content-Type": path.endsWith(".mp4") ? "video/mp4" : "video/webm", "Content-Length": end-start+1,
+            "Accept-Ranges": "bytes", "Cross-Origin-Resource-Policy": "same-origin",
+            ...(range ? { "Content-Range": `bytes ${start}-${end}/${stat.size}` } : {}),
+            "Cache-Control": "private, max-age=31536000, immutable", ...securityHeaders(),
+          });
+          if (request.method === "HEAD") { await file.close(); response.end(); }
+          else file.createReadStream({ start, end, autoClose: true }).on("error", error => response.destroy(error)).pipe(response);
+        } catch (error) { await file.close().catch(() => undefined); throw error; }
         return;
       }
 

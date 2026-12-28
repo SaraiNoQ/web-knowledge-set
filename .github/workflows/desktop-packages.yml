@@ -1,8 +1,6 @@
 name: Windows and Linux desktop packages
 
 on:
-  pull_request:
-    branches: [main, codex/independent-platform-delivery]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -19,11 +17,8 @@ permissions:
 jobs:
   installers:
     if: >-
-      (github.event_name == 'push' && github.ref_type == 'tag' && inputs.release_source_sha != '') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-       (inputs.release_source_sha == '' || inputs.platform == 'windows' || inputs.platform == 'linux')) ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-       (github.head_ref == 'codex/desktop-1.1.0-installers' || github.head_ref == 'codex/independent-platform-delivery' || github.head_ref == 'codex/windows-native-session-smoke' || github.head_ref == 'codex/release-desktop-1.1.1'))
+      ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.release_source_sha != '' && (inputs.platform == 'windows' || inputs.platform == 'linux')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_source_sha == '')
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +57,21 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11 xdotool
+      - name: Cache Rust dependency downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: desktop-rust-${{ runner.os }}-${{ runner.arch }}-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Cache Rust dependency compilation
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            src-tauri/target/release/deps
+            src-tauri/target/release/build
+            src-tauri/target/release/.fingerprint
+          key: desktop-compile-release-${{ runner.os }}-${{ runner.arch }}-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json') }}
       - name: Install project dependencies and validate delivery policy
         run: |
           set -euo pipefail

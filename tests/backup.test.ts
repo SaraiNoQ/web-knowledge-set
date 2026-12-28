@@ -1,3 +1,4 @@
+import { storeLocalVideo, localVideoPath } from "../server/desktop-media.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -1134,4 +1135,38 @@ test("cleanup removes only incomplete backup directories and archives", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a full local archive retains generated paper pages for offline reading", async () => {
+  const fixture = workspace();
+  let current: KnowledgeDatabase | undefined = fixture.db;
+  try {
+    const pagePath = join("paper-pages", "a".repeat(64), "0001.jpg");
+    mkdirSync(dirname(join(fixture.dataDir, pagePath)), { recursive: true });
+    const body = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    writeFileSync(join(fixture.dataDir, pagePath), body);
+    const video = Buffer.concat([Buffer.from([0,0,0,16]), Buffer.from("ftypisom"), Buffer.alloc(4)]);
+    const videoName = storeLocalVideo(fixture.dataDir, video);
+    assert.equal(storeLocalVideo(fixture.dataDir, video), videoName);
+    const videoPath = join("videos", videoName);
+
+    const result = await createBackup({dataDir: fixture.dataDir, backupRoot: fixture.backupRoot, database: fixture.db.sql});
+    assert.equal(result.manifest.version, 3);
+    assert.deepEqual(readFileSync(join(result.path, pagePath)), body);
+    const archive = await createBackupArchive({dataDir: fixture.dataDir, backupRoot: fixture.backupRoot, backupPath: result.path});
+    const imported = await importBackupArchive({dataDir: fixture.dataDir, backupRoot: fixture.backupRoot,
+      source: createReadStream(archive.path), declaredBytes: archive.bytes, supportedSchemaVersion: result.manifest.schemaVersion});
+    assert.deepEqual(imported.manifest, result.manifest);
+    assert.deepEqual(readFileSync(join(imported.path, pagePath)), body);
+    assert.deepEqual(readFileSync(join(imported.path, videoPath)), video);
+    writeFileSync(join(result.path, pagePath), Buffer.from([0xff,0xd8,0x00,0xd9]));
+    await assert.rejects(verifyBackup(result.path), /checksum/i);
+    fixture.db.close();
+    current = undefined;
+    await restoreBackup({dataDir: fixture.dataDir, backupRoot: fixture.backupRoot, backupPath: imported.path,
+      supportedSchemaVersion: imported.manifest.schemaVersion, prepareStaging});
+    current = openDatabase(fixture.dataDir);
+    assert.deepEqual(readFileSync(join(fixture.dataDir, pagePath)), body);
+    assert.deepEqual(readFileSync(localVideoPath(fixture.dataDir, videoName)), video);
+  } finally { cleanup(fixture.root, current); }
 });

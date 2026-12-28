@@ -290,7 +290,7 @@ export function DataSafety({
   const changeDataDirectory = async () => {
     if (cloud || !desktop || busyRef.current || statusRef.current?.maintenance || statusRef.current?.mode === "recovery") return;
     if (!await dialogs.confirm(
-      "请选择一个空文件夹。保存修改后，会迁移全部数据并重启。迁移失败会保留原位置。继续吗？",
+      "请选择一个空文件夹。保存修改后，会迁移全部数据并重启。迁移会保留原始数据，确认新位置可用后可手动整理旧目录。继续吗？",
       { title: "更换位置", confirmLabel: "选择新位置", tone: "warning" },
     ) || busyRef.current) return;
     busyRef.current = "location";
@@ -342,7 +342,7 @@ export function DataSafety({
 
   if (!status) {
     return (
-      <main className="safety-page">
+      <main className={`safety-page${desktop ? " desktop-storage" : ""}`}>
         {error ? (
           <div className="safety-loading" role="alert">
             <p>{error}</p>
@@ -367,12 +367,12 @@ export function DataSafety({
     : 0;
 
   return (
-    <main className="safety-page">
+    <main className={`safety-page${desktop ? " desktop-storage" : ""}`}>
       <header className="safety-head">
         <div>
-          {!cloud && <span className="eyebrow">DATA STEWARDSHIP · 本机</span>}
-          <h1>备份恢复</h1>
-          <p>{cloud ? "备份云端文章、智能设置和生成结果。" : "检查本机资料，创建可恢复的备份。"}</p>
+          {!cloud && !desktop && <span className="eyebrow">DATA STEWARDSHIP · 本机</span>}
+          <h1>{desktop ? "数据与存储" : "备份恢复"}</h1>
+          {!desktop && <p>{cloud ? "备份云端文章、智能设置和生成结果。" : "检查本机资料，创建可恢复的备份。"}</p>}
         </div>
         <div className="safety-head-actions">{!cloud && <Button type="button" className="safety-close" onClick={onDiagnostics} disabled={Boolean(busy)}>问题排查</Button>}{!recovery && <Button type="button" className="safety-close" onClick={onClose} disabled={Boolean(busy)}>返回列表</Button>}</div>
       </header>
@@ -389,6 +389,15 @@ export function DataSafety({
 
       {(error || notice) && <div className={`safety-message ${error ? "is-error" : "is-notice"}`} role={error ? "alert" : "status"}>{error || notice}</div>}
 
+      {desktop && !recovery && <section className="reading-setting desktop-storage-location">
+        <h2 className="reading-settings-title">数据位置</h2>
+        <div className="reading-control">
+          <span>当前资料库</span>
+          {dataDirectory ? <code title={dataDirectory} aria-label={`当前知识库路径：${dataDirectory}`}>{dataDirectory}</code> : dataDirectoryError ? <p role="alert">{dataDirectoryError}</p> : <span>正在读取…</span>}
+          <Button type="button" disabled={Boolean(busy) || status.maintenance} onClick={() => void changeDataDirectory()}>{busy === "location" ? "正在准备迁移…" : "更换位置"}</Button>
+        </div>
+        <p>退出织页后可复制整个数据目录。也可导出完整包，在新设备上验证后恢复。</p>
+      </section>}
       {cloud ? (
         <section className="safety-overview cloud-backup-overview" aria-label="备份概况">
           <article><span>备份总数</span><strong>{status.backups.length} 份</strong></article>
@@ -425,8 +434,8 @@ export function DataSafety({
         <section className="safety-card backup-ledger">
           <header>
             <div>
-              <h2>{cloud ? "云端备份" : "完整备份"}</h2>
-              <p>{cloud ? "轻量备份只保存资料与资源链接，恢复需要原站点的云端文件。需要离线留存时可下载完整包。" : ".zhiye-backup / .zhiye-cloud-backup 均可；本机导入会把云端备份转成 .zhiye-backup，只新增已校验备份，不会自动恢复。云端不含网页存档与离线图片。"}</p>
+              <h2>{cloud ? "云端备份" : desktop ? "迁移与备份" : "完整备份"}</h2>
+              <p>{cloud ? "轻量备份只保存资料与资源链接，恢复需要原站点的云端文件。需要离线留存时可下载完整包。" : desktop ? "完整包包含资料库和已保存的资源；导入先校验，确认恢复后才替换当前资料。云端轻量包不包含资源文件。" : ".zhiye-backup / .zhiye-cloud-backup 均可；本机导入会把云端备份转成 .zhiye-backup，只新增已校验备份，不会自动恢复。云端不含网页存档与离线图片。"}</p>
             </div>
             <div className="backup-ledger-actions">
               <FileSelectButton label={busy === "import" ? "正在导入…" : "导入备份"} inputLabel="导入备份文件" accept={cloud ? `.zhiye-cloud-backup,${CLOUD_REFERENCE_BACKUP_EXTENSION},application/vnd.zhiye.cloud-backup+json,${CLOUD_REFERENCE_BACKUP_MIME}` : ".zhiye-backup,.zhiye-cloud-backup,application/vnd.zhiye.backup+zip,application/vnd.zhiye.cloud-backup+json"} disabled={Boolean(busy) || status.maintenance} onChange={(event) => void importBackup(event)} />
@@ -435,7 +444,7 @@ export function DataSafety({
               </Button>
             </div>
           </header>
-          {!status.backups.length ? <p className="safety-empty">还没有备份，建议先备份一次。</p> : (
+          {!status.backups.length ? <p className="safety-empty">{desktop ? "暂无备份" : "还没有备份，建议先备份一次。"}</p> : (
             <ol className="backup-list">
               {status.backups.map((backup) => (
                 <BackupRow
@@ -455,7 +464,7 @@ export function DataSafety({
         </section>
 
         {!cloud && <aside className="safety-card safety-controls">
-          {desktop && <>
+          {desktop && recovery && <>
             <div><span className="eyebrow">KNOWLEDGE BASE</span><h2>存放位置</h2></div>
             <div className="safety-location-current" aria-live="polite">
               <span>当前位置</span>
@@ -465,7 +474,7 @@ export function DataSafety({
             <Button type="button" onClick={() => void changeDataDirectory()} disabled={Boolean(busy) || recovery || status.maintenance}>{busy === "location" ? "正在准备迁移…" : "更换位置"}</Button>
             <hr />
           </>}
-          <div><span className="eyebrow">HOUSEKEEPING</span><h2>自动备份</h2></div>
+          <div>{!desktop && <span className="eyebrow">HOUSEKEEPING</span>}<h2>自动备份</h2></div>
           <p>每日首次启动时备份一次。<br />只轮换每日备份，其他备份保留。</p>
           <form onSubmit={saveRetention}>
             <label htmlFor="backup-retention">保留份数</label>

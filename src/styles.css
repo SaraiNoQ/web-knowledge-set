@@ -2275,3 +2275,14 @@ button.local-mark { padding: 8px 0; background: transparent; border: 0; }
 button.ui-button.rail-brand:has(.zhiye-brand-mark):not(:has(strong)),
 .brand-seal.brand-seal--mark { background: transparent; border-color: transparent; box-shadow: none; }
 .brand-seal--mark > .zhiye-brand-mark { width: 100%; height: 100%; }
+
+/* Desktop settings follow the shared workspace rhythm without changing Web. */
+.desktop-welcome { padding: 32px; max-width: 540px; }
+.desktop-welcome h1 { font: var(--type-page); margin-block: 24px 10px; }
+.desktop-welcome code, .desktop-storage-location code { overflow-wrap: anywhere; font-size: var(--font-ui); user-select: text; }
+.desktop-storage-location { max-width: 1420px; margin: 0 auto 24px; padding: 20px; border: 1px solid var(--line); border-radius: 8px; }
+.desktop-storage-location .reading-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.desktop-storage-location code { flex: 1 1 280px; }
+.desktop-storage-location p { color: var(--ink-soft); font-size: var(--font-ui); }
+.desktop-storage .safety-head { margin-bottom: 24px; }
+.desktop-storage .safety-overview { margin-bottom: 24px; }

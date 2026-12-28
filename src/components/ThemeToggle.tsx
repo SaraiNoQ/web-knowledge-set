@@ -1,14 +1,15 @@
 import { useLayoutEffect, useState } from "react";
 import { IconButton, Select } from "./ui/Controls";
 import { useToast } from "./ui/Feedback";
+import { api } from "../api";
 import { interfaceThemes, isDesktop, setInterfaceTheme, useInterfaceTheme } from "../themes/registry";
 
 export function InterfaceThemeSelect() {
   const toast = useToast();
   const theme = useInterfaceTheme();
-  if (isDesktop) return null;
 
   function change(next: string) {
+    if (isDesktop) void api.saveDesktopTheme(next).catch(() => toast.error("无法保存桌面主题，请稍后重试。"));
     if (!setInterfaceTheme(next)) toast.error("界面主题已切换，但无法保存偏好。");
   }
   return <div className="reading-control">

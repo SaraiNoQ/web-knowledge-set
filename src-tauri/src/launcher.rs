@@ -6,7 +6,6 @@ use std::process::Command;
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
-#[cfg(target_os = "macos")]
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 #[cfg(unix)]
@@ -118,7 +117,11 @@ fn validate_directory(path: &Path, must_be_empty: bool) -> Result<PathBuf, Strin
     {
         return Err("请选择一个空文件夹。已有知识库请通过完整备份恢复迁移。".to_string());
     }
-    fs::canonicalize(path).map_err(|_| "所选文件夹无法解析。".to_string())
+    #[cfg(windows)]
+    let resolved = dunce::canonicalize(path);
+    #[cfg(not(windows))]
+    let resolved = fs::canonicalize(path);
+    resolved.map_err(|_| "所选文件夹无法解析。".to_string())
 }
 
 fn companion_paths(data_dir: &Path) -> Vec<PathBuf> {
@@ -213,10 +216,25 @@ fn process_exists(pid: u32) -> bool {
             .map(|status| status.success())
             .unwrap_or(true)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = pid;
-        true
+        let filter = format!("PID eq {pid}");
+        Command::new("tasklist.exe")
+            .args(["/FI", &filter, "/FO", "CSV", "/NH"])
+            .output()
+            .map(|output| {
+                if !output.status.success() {
+                    return true;
+                }
+                let expected = format!("\"{pid}\"");
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                // Reject unknown output rather than clearing a possibly live lock.
+                if stdout.lines().any(|line| line.starts_with('"')) {
+                    return stdout.lines().any(|line| line.split(',').nth(1) == Some(expected.as_str()));
+                }
+                !stdout.starts_with("INFO:")
+            })
+            .unwrap_or(true)
     }
 }
 
@@ -375,6 +393,18 @@ fn read_launcher(path: &Path) -> Result<Option<PathBuf>, String> {
     validate_directory(&value.data_dir, false).map(Some)
 }
 
+fn sync_parent(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        File::open(path).and_then(|directory| directory.sync_all())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
 fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
@@ -426,9 +456,7 @@ fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Resul
                 return Err("无法完成桌面启动配置。".to_string());
             }
         }
-        if File::open(parent)
-            .and_then(|directory| directory.sync_all())
-            .is_err()
+        if sync_parent(parent).is_err()
         {
             if !replace {
                 let _ = fs::remove_file(path);
@@ -489,8 +517,7 @@ fn clear_pending_migration(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Ok(()) => {
             if let Some(parent) = path.parent() {
-                File::open(parent)
-                    .and_then(|directory| directory.sync_all())
+                sync_parent(parent)
                     .map_err(|_| "无法同步数据目录迁移状态。".to_string())?;
             }
             Ok(())
@@ -764,13 +791,6 @@ fn copy_and_promote_bundle(source: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn cleanup_source_bundle(source: &Path) -> Result<(), String> {
-    for path in storage_paths(source) {
-        remove_path(&path)?;
-    }
-    Ok(())
-}
-
 fn apply_pending_migration(
     launcher: &Path,
     legacy_launcher: &Path,
@@ -836,7 +856,6 @@ fn apply_pending_migration(
         }
         replace_launcher(launcher, &target)?;
     }
-    cleanup_source_bundle(&source)?;
     clear_pending_migration(&marker)?;
     if let Some(reservation) = source_lock {
         reservation.release()?;
@@ -889,16 +908,51 @@ fn resolve_data_directory(
 
 pub fn data_directory(app: &AppHandle, default: PathBuf) -> Result<PathBuf, String> {
     let legacy_default = default.with_file_name(LEGACY_IDENTIFIER);
-    resolve_data_directory(
-        &launcher_path(app)?,
-        &legacy_launcher_path(app)?,
-        &default,
-        &legacy_default,
-    )
+    let launcher = launcher_path(app)?;
+    let legacy_launcher = legacy_launcher_path(app)?;
+    let resolved = resolve_data_directory(&launcher, &legacy_launcher, &default, &legacy_default)?;
+    if launcher.exists() || !same_location(&resolved, &default) || data_state(&default)?.data {
+        return Ok(resolved);
+    }
+    let candidate = std::env::current_exe().ok().and_then(|path| {
+        // Never put user data inside a signed macOS bundle, /usr/bin, or an
+        // application resource directory. Protected installs use AppData.
+        #[cfg(target_os = "macos")]
+        let parent = path
+            .ancestors()
+            .find(|part| part.extension().is_some_and(|ext| ext == "app"))?
+            .parent()?;
+        #[cfg(not(target_os = "macos"))]
+        let parent = path.parent()?;
+        #[cfg(target_os = "linux")]
+        if parent.starts_with("/usr") || parent.starts_with("/bin") || parent.starts_with("/opt") {
+            return None;
+        }
+        let candidate = parent.join("DATA");
+        if candidate.exists() || companion_paths(&candidate).iter().any(|path| path.exists()) {
+            return None; // Never adopt a foreign/unknown directory implicitly.
+        }
+        if validate_migration_target(&candidate, &default, &launcher, &legacy_launcher).is_err() {
+            return None;
+        }
+        fs::create_dir(&candidate).ok()?;
+        let verified = match validate_directory(&candidate, true) {
+            Ok(path) => path,
+            Err(_) => {
+                let _ = fs::remove_dir(&candidate);
+                return None;
+            }
+        };
+        if write_launcher(&launcher, &verified).is_err() {
+            let _ = fs::remove_dir(&candidate);
+            return None;
+        }
+        Some(verified)
+    });
+    Ok(candidate.unwrap_or(resolved))
 }
 
 #[tauri::command]
-#[cfg(target_os = "macos")]
 pub fn get_data_directory(app: AppHandle) -> Result<String, String> {
     let default = app
         .path()
@@ -907,37 +961,6 @@ pub fn get_data_directory(app: AppHandle) -> Result<String, String> {
     data_directory(&app, default).map(|path| path.to_string_lossy().into_owned())
 }
 
-#[tauri::command]
-#[cfg(target_os = "macos")]
-pub async fn choose_data_directory(app: AppHandle) -> Result<DataDirectoryChoice, String> {
-    let Some(data_dir) = pick_empty_directory(&app)? else {
-        return Ok(DataDirectoryChoice { configured: false });
-    };
-    let default = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "无法定位默认数据目录。".to_string())?;
-    let current = data_directory(&app, default.clone())?;
-    let launcher_root = launcher_path(&app)?
-        .parent()
-        .ok_or_else(|| "桌面启动配置路径无效。".to_string())?
-        .to_path_buf();
-    let mut protected = related_paths(&default);
-    protected.extend(related_paths(&current));
-    protected.push(launcher_root);
-    let candidate = related_paths(&data_dir);
-    if candidate
-        .iter()
-        .any(|left| protected.iter().any(|right| overlaps(left, right)))
-        || companion_paths(&data_dir).iter().any(|path| path.exists())
-    {
-        return Err("所选文件夹不能位于当前数据、备份或启动配置目录内。".to_string());
-    }
-    write_launcher(&launcher_path(&app)?, &data_dir)?;
-    Ok(DataDirectoryChoice { configured: true })
-}
-
-#[cfg(target_os = "macos")]
 fn pick_empty_directory(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     let Some(selected) = app
         .dialog()
@@ -953,7 +976,6 @@ fn pick_empty_directory(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     validate_directory(&path, true).map(Some)
 }
 
-#[cfg(target_os = "macos")]
 pub fn stage_data_directory_change(app: &AppHandle) -> Result<DataDirectoryChoice, String> {
     let Some(data_dir) = pick_empty_directory(app)? else {
         return Ok(DataDirectoryChoice { configured: false });
@@ -995,31 +1017,8 @@ pub fn stage_data_directory_change(app: &AppHandle) -> Result<DataDirectoryChoic
     Ok(DataDirectoryChoice { configured: true })
 }
 
-#[cfg(target_os = "macos")]
 pub fn cancel_staged_data_directory_change(app: &AppHandle) -> Result<(), String> {
     clear_pending_migration(&migration_path(&launcher_path(app)?))
-}
-
-#[tauri::command]
-#[cfg(not(target_os = "macos"))]
-pub async fn choose_data_directory(_app: AppHandle) -> Result<DataDirectoryChoice, String> {
-    Err("自定义桌面数据目录目前仅支持 macOS。".to_string())
-}
-
-#[cfg(not(target_os = "macos"))]
-#[tauri::command]
-pub fn get_data_directory(_app: AppHandle) -> Result<String, String> {
-    Err("自定义桌面数据目录目前仅支持 macOS。".to_string())
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn stage_data_directory_change(_app: &AppHandle) -> Result<DataDirectoryChoice, String> {
-    Err("自定义桌面数据目录目前仅支持 macOS。".to_string())
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn cancel_staged_data_directory_change(_app: &AppHandle) -> Result<(), String> {
-    Err("自定义桌面数据目录目前仅支持 macOS。".to_string())
 }
 
 #[cfg(test)]
@@ -1237,8 +1236,8 @@ mod tests {
             fs::read_to_string(root.join("moved-diagnostics/log")).unwrap(),
             "diagnostic"
         );
-        assert!(!source.exists());
-        assert!(!root.join("library-backups").exists());
+        assert!(source.exists());
+        assert!(root.join("library-backups").exists());
         assert!(!migration_path(&launcher).exists());
         assert_eq!(
             read_launcher(&launcher).unwrap(),
@@ -1290,7 +1289,7 @@ mod tests {
             "snapshot"
         );
         assert!(!stale.exists());
-        assert!(!source.exists());
+        assert!(source.exists());
         fs::remove_dir_all(root).unwrap();
     }
 

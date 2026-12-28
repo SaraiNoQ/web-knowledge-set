@@ -110,11 +110,13 @@ async function storeAssetFile(db: KnowledgeDatabase, hash: string, body: Buffer)
   try {
     await writeFile(temporary, body, { mode: 0o600, flag: "wx", flush: true });
     await rename(temporary, destination);
-    const descriptor = openSync(db.assetsDir, "r");
-    try {
-      fsyncSync(descriptor);
-    } finally {
-      closeSync(descriptor);
+    if (process.platform !== "win32") {
+      const descriptor = openSync(db.assetsDir, "r");
+      try {
+        fsyncSync(descriptor);
+      } finally {
+        closeSync(descriptor);
+    }
     }
   } finally {
     await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
@@ -138,8 +140,10 @@ export function storeEditorImageFile(db: KnowledgeDatabase, hash: string, body: 
   writeFileSync(temporary, body, { mode: 0o600, flag: "wx", flush: true });
   try {
     renameSync(temporary, destination);
+    if (process.platform !== "win32") {
     const descriptor = openSync(db.assetsDir, "r");
     try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+    }
   } finally {
     try { unlinkSync(temporary); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }

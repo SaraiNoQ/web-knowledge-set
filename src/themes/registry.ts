@@ -14,7 +14,7 @@ let current: InterfaceTheme = "default";
 const listeners = new Set<() => void>();
 
 function apply(value: string | null) {
-  current = !isDesktop && value && Object.hasOwn(interfaceThemes, value) ? value as InterfaceTheme : "default";
+  current = value && Object.hasOwn(interfaceThemes, value) ? value as InterfaceTheme : "default";
   if (current === "default") delete document.documentElement.dataset.interfaceTheme;
   else document.documentElement.dataset.interfaceTheme = current;
   document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", current === "paper-ink" ? "/favicon-paper-ink.svg" : "/favicon.svg");
@@ -30,8 +30,11 @@ function apply(value: string | null) {
 }
 
 export function restoreInterfaceTheme() {
-  if (isDesktop) return;
   try { apply(localStorage.getItem(key)); } catch { apply(null); }
+}
+
+export function restoreDesktopInterfaceTheme(value: string | null) {
+  if (isDesktop) apply(value);
 }
 
 export function setInterfaceTheme(value: string) {

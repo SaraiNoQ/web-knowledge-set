@@ -46,6 +46,8 @@ struct ExternalFile {
     kind: FileKind,
     name: String,
     bytes: Vec<u8>,
+    source: PathBuf,
+    text_consumed: bool,
 }
 
 #[derive(Serialize)]
@@ -399,7 +401,7 @@ fn load_paths(roots: &[PathBuf]) -> Result<Vec<ExternalFile>, String> {
             });
         }
         let mut bytes = Vec::with_capacity(metadata.len() as usize);
-        fs::File::open(path)
+        fs::File::open(&path)
             .map_err(|_| "无法读取导入文件".to_owned())?
             .take(remaining as u64 + 1)
             .read_to_end(&mut bytes)
@@ -421,6 +423,8 @@ fn load_paths(roots: &[PathBuf]) -> Result<Vec<ExternalFile>, String> {
             kind: expected,
             name,
             bytes,
+            source: path,
+            text_consumed: false,
         });
     }
     Ok(loaded)
@@ -453,14 +457,70 @@ pub(crate) fn read_external_text(
         Some(FileKind::Bookmarks) => FileKind::Bookmarks,
         _ => return Err("文件令牌无效或已使用".to_owned()),
     };
-    let file = files
-        .remove(&token)
-        .filter(|file| file.kind == expected)
+    let file = files.get_mut(&token)
+        .filter(|file| file.kind == expected && !file.text_consumed)
         .ok_or_else(|| "文件令牌无效或已使用".to_owned())?;
-    Ok(ExternalText {
-        name: file.name,
-        content: String::from_utf8(file.bytes).map_err(|_| "文件不是 UTF-8 文本".to_owned())?,
-    })
+    file.text_consumed = true;
+    let content = String::from_utf8(std::mem::take(&mut file.bytes))
+        .map_err(|_| "文件不是 UTF-8 文本".to_owned())?;
+    let name = file.name.clone();
+    if expected != FileKind::Markdown { files.remove(&token); }
+    Ok(ExternalText { name, content })
+}
+
+// Only an OS-selected Markdown file grants access, limited to raster images beneath its
+// containing directory. Reject path traversal, alternate Windows separators, ADS and symlinks.
+fn read_relative_image(source: &Path, relative: &str) -> Result<Vec<u8>, String> {
+    const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
+    const MAX_VIDEO_BYTES: u64 = 64 * 1024 * 1024;
+    if relative.is_empty() || relative.len() > 4096 || relative.contains(['\\', ':', '\0']) {
+        return Err("不支持的本地图片路径".into());
+    }
+    let relative = Path::new(relative);
+    let root = fs::canonicalize(source.parent().ok_or("无效文件路径")?)
+        .map_err(|_| "无法读取图片目录")?;
+    let mut path = root.clone();
+    for part in relative.components() {
+        match part {
+            std::path::Component::Normal(name) => path.push(name),
+            std::path::Component::CurDir => continue,
+            _ => return Err("图片必须在 Markdown 所在目录内".into()),
+        }
+        if fs::symlink_metadata(&path).map_err(|_| "本地图片不存在")?.file_type().is_symlink() {
+            return Err("不支持符号链接图片".into());
+        }
+    }
+    let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    let is_video = matches!(ext.as_str(), "mp4" | "webm");
+    if !is_video && !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        return Err("仅支持 PNG、JPEG、WebP、MP4 和 WebM".into());
+    }
+    let canonical = fs::canonicalize(&path).map_err(|_| "无法读取本地图片")?;
+    if !canonical.starts_with(&root) || canonical == root || !fs::metadata(&canonical).map_err(|_| "无法读取本地图片")?.is_file() {
+        return Err("无效图片路径".into());
+    }
+    let limit = if is_video { MAX_VIDEO_BYTES } else { MAX_IMAGE_BYTES };
+    let mut bytes = Vec::new();
+    fs::File::open(&canonical).map_err(|_| "无法读取本地图片")?
+        .take(limit + 1).read_to_end(&mut bytes).map_err(|_| "无法读取本地图片")?;
+    if bytes.len() as u64 > limit { return Err("资源超过大小限制（图片 8 MiB，视频 64 MiB）".into()); }
+    if is_video {
+        if (ext == "mp4" && bytes.get(4..8) == Some(b"ftyp")) || (ext == "webm" && bytes.starts_with(&[0x1a,0x45,0xdf,0xa3])) { return Ok(bytes); }
+        return Err("视频格式无效".into());
+    }
+    if !(bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xff, 0xd8, 0xff]) ||
+        (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))) {
+        return Err("图片格式无效".into());
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+pub(crate) fn read_external_image(token: String, relative: String, state: tauri::State<'_, ExternalState>) -> Result<tauri::ipc::Response, String> {
+    let files = state.files.lock().map_err(|_| "外部文件状态不可用")?;
+    let file = files.get(&token).filter(|file| file.kind == FileKind::Markdown && file.text_consumed)
+        .ok_or("文件令牌无效")?;
+    Ok(tauri::ipc::Response::new(read_relative_image(&file.source, &relative)?))
 }
 
 #[tauri::command]
@@ -520,6 +580,25 @@ mod tests {
         let second = state.begin_file_batch();
         assert!(!state.is_current_file_batch(first));
         assert!(state.is_current_file_batch(second));
+    }
+
+    #[test]
+    fn local_images_stay_inside_selected_markdown_directory() {
+        let root = std::env::temp_dir().join(format!("zhiye-image-{}", Uuid::new_v4()));
+        fs::create_dir_all(root.join("images")).unwrap();
+        let source = root.join("note.md");
+        fs::write(&source, "# note").unwrap();
+        let bytes = [0xff, 0xd8, 0xff, 0xd9];
+        fs::write(root.join("images/p.jpg"), bytes).unwrap();
+        assert_eq!(read_relative_image(&source, "images/p.jpg").unwrap(), bytes);
+        for bad in ["../p.jpg", "/p.jpg", "images/../p.jpg", "C:/p.jpg", "images\\p.jpg"] {
+            assert!(read_relative_image(&source, bad).is_err());
+        }
+        #[cfg(unix)] {
+            std::os::unix::fs::symlink(root.join("images/p.jpg"), root.join("link.jpg")).unwrap();
+            assert!(read_relative_image(&source, "link.jpg").is_err());
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

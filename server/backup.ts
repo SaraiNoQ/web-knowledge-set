@@ -31,6 +31,7 @@ import { Zip, ZipPassThrough } from "fflate";
 
 const FORMAT = "zhiye-backup";
 const FORMAT_VERSION = 2;
+const LOCAL_MEDIA_FORMAT_VERSION = 3;
 const DATABASE_FILE = "database.sqlite3";
 const LIVE_DATABASE_FILE = "zhiye.sqlite3";
 const MANIFEST_FILE = "manifest.json";
@@ -42,6 +43,8 @@ const MAX_BACKUP_ARCHIVE_FILES = 50_000;
 const BACKUP_ARCHIVE_TEMP = /^\.zhiye-backup-(?:export|import)-[a-f0-9-]{36}\.tmp$/u;
 const SNAPSHOT_PATH = /^snapshots\/[a-zA-Z0-9-]+\.html\.gz$/u;
 const ASSET_PATH = /^assets\/[a-f0-9]{64}$/u;
+const VIDEO_PATH = /^videos\/[a-f0-9]{64}\.(?:mp4|webm)$/u;
+const PAPER_PAGE_PATH = /^paper-pages\/[a-f0-9]{64}\/[0-9]{4}\.jpg$/u;
 const ASSET_TEMPORARY = /^\.asset-[a-f0-9-]{36}\.tmp$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
@@ -58,7 +61,7 @@ export interface BackupFile {
 
 export interface BackupManifest {
   format: typeof FORMAT;
-  version: 1 | typeof FORMAT_VERSION;
+  version: 1 | typeof FORMAT_VERSION | typeof LOCAL_MEDIA_FORMAT_VERSION;
   createdAt: string;
   reason: BackupReason;
   schemaVersion: number;
@@ -313,7 +316,7 @@ export function removeBackup(backupRoot: string, directoryName: string) {
 }
 
 function backupFilePath(root: string, path: string) {
-  if (path !== DATABASE_FILE && !SNAPSHOT_PATH.test(path) && !ASSET_PATH.test(path)) {
+  if (path !== DATABASE_FILE && !SNAPSHOT_PATH.test(path) && !ASSET_PATH.test(path) && !PAPER_PAGE_PATH.test(path) && !VIDEO_PATH.test(path)) {
     fail("UNSAFE_PATH", `Backup contains an unsafe path: ${path}`);
   }
   return join(root, ...path.split("/"));
@@ -364,12 +367,43 @@ function sourceAssets(dataDir: string, required: string[]) {
   return [...new Set(required)].sort();
 }
 
+// These cached paper page images are needed for offline reading after a move.
+function sourcePaperPages(dataDir: string): string[] {
+  const root = join(dataDir, "paper-pages");
+  if (!existsSync(root)) return [];
+  ensureDirectory(root);
+  const paths: string[] = [];
+  for (const dir of readdirSync(root, { withFileTypes: true })) {
+    if (!dir.isDirectory() || !SHA256.test(dir.name)) fail("UNSAFE_PATH", "Invalid paper page directory");
+    for (const entry of readdirSync(join(root, dir.name), { withFileTypes: true })) {
+      const path = `paper-pages/${dir.name}/${entry.name}`;
+      if (!entry.isFile() || !PAPER_PAGE_PATH.test(path)) fail("UNSAFE_PATH", "Invalid paper page file");
+      paths.push(path);
+    }
+  }
+  return paths.sort();
+}
+
+function sourceVideos(dataDir: string): string[] {
+  const root = join(dataDir, "videos");
+  if (!existsSync(root)) return [];
+  ensureDirectory(root);
+  return readdirSync(root, { withFileTypes: true }).flatMap(entry => {
+    if (entry.isFile() && /^\.video-[a-f0-9-]{36}\.tmp$/u.test(entry.name)) return [];
+    const path = `videos/${entry.name}`;
+    if (!entry.isFile() || !VIDEO_PATH.test(path)) fail("UNSAFE_PATH", "Invalid local video file");
+    return [path];
+  }).sort();
+}
+function portableLocalFiles(dataDir: string) { return [...sourcePaperPages(dataDir), ...sourceVideos(dataDir)].sort(); }
 function ensureSupportedDataLayout(dataDir: string) {
   const allowed = new Set([
     ".zhiye.lock",
     "snapshots",
     "assets",
     "import-staging",
+    "paper-pages",
+    "videos",
     LIVE_DATABASE_FILE,
     `${LIVE_DATABASE_FILE}-shm`,
     `${LIVE_DATABASE_FILE}-wal`,
@@ -378,7 +412,7 @@ function ensureSupportedDataLayout(dataDir: string) {
     if (!allowed.has(entry.name)) {
       fail("UNSUPPORTED_DATA", `Data directory contains an unsupported entry: ${entry.name}`);
     }
-    if (["snapshots", "assets", "import-staging"].includes(entry.name) ? !entry.isDirectory() : !entry.isFile()) {
+    if (["snapshots", "assets", "import-staging", "paper-pages", "videos"].includes(entry.name) ? !entry.isDirectory() : !entry.isFile()) {
       fail("UNSAFE_PATH", `Data directory entry has the wrong type: ${entry.name}`);
     }
   }
@@ -394,6 +428,8 @@ async function sha256File(path: string, signal?: AbortSignal) {
 }
 
 function syncPath(path: string) {
+  // Windows does not support Node directory descriptors. Continue to flush all regular files.
+  if (process.platform === "win32" && lstatSync(path).isDirectory()) return;
   const descriptor = openSync(path, "r");
   try {
     fsyncSync(descriptor);
@@ -403,6 +439,7 @@ function syncPath(path: string) {
 }
 
 async function syncPathAsync(path: string) {
+  if (process.platform === "win32" && lstatSync(path).isDirectory()) return;
   const file = await open(path, "r");
   try {
     await file.sync();
@@ -550,6 +587,7 @@ function sourceSize(database: DatabaseSync, dataDir: string) {
       bytes += BigInt(ensureRegularFile(sourceAssetPath(dataDir, path), "MISSING_ASSET").size);
     }
   }
+  for (const path of portableLocalFiles(dataDir)) bytes += BigInt(ensureRegularFile(backupFilePath(dataDir, path)).size);
   return bytes;
 }
 
@@ -558,6 +596,7 @@ function validateDataDirectory(dataDir: string) {
   const contents = inspectDatabase(join(dataDir, LIVE_DATABASE_FILE));
   sourceSnapshots(dataDir, contents.snapshots);
   if (contents.assets.length) sourceAssets(dataDir, contents.assets);
+  portableLocalFiles(dataDir);
   return contents;
 }
 
@@ -571,10 +610,10 @@ function parseManifest(path: string): BackupManifest {
     fail("INVALID_BACKUP", "Backup manifest is not valid JSON", error);
   }
   if (!record(value) || value.format !== FORMAT) fail("INVALID_BACKUP", "Unknown backup format");
-  if (value.version !== 1 && value.version !== FORMAT_VERSION) {
+  if (value.version !== 1 && value.version !== FORMAT_VERSION && value.version !== LOCAL_MEDIA_FORMAT_VERSION) {
     fail("UNSUPPORTED_FORMAT", "Unsupported backup format version");
   }
-  const version = value.version as 1 | typeof FORMAT_VERSION;
+  const version = value.version as BackupManifest["version"];
   if (
     typeof value.createdAt !== "string" ||
     Number.isNaN(Date.parse(value.createdAt)) ||
@@ -597,7 +636,8 @@ function parseManifest(path: string): BackupManifest {
       typeof item.path !== "string" ||
       (item.path !== DATABASE_FILE &&
         !SNAPSHOT_PATH.test(item.path) &&
-        (version === 1 || !ASSET_PATH.test(item.path))) ||
+        (version === 1 || !ASSET_PATH.test(item.path)) &&
+        (version !== LOCAL_MEDIA_FORMAT_VERSION || (!PAPER_PAGE_PATH.test(item.path) && !VIDEO_PATH.test(item.path)))) ||
       !Number.isSafeInteger(item.bytes) ||
       Number(item.bytes) < 0 ||
       typeof item.sha256 !== "string" ||
@@ -628,6 +668,7 @@ function parseManifest(path: string): BackupManifest {
 function verifyLayout(root: string, manifest: BackupManifest) {
   const expectedRoot = new Set([DATABASE_FILE, MANIFEST_FILE, "snapshots"]);
   if (manifest.version >= 2) expectedRoot.add("assets");
+  if (manifest.version === LOCAL_MEDIA_FORMAT_VERSION) { expectedRoot.add("paper-pages"); expectedRoot.add("videos"); }
   const expectedSnapshots = new Set(
     manifest.files.filter(({ path }) => SNAPSHOT_PATH.test(path)).map(({ path }) => basename(path)),
   );
@@ -636,7 +677,7 @@ function verifyLayout(root: string, manifest: BackupManifest) {
   );
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!expectedRoot.has(entry.name)) fail("INVALID_BACKUP", `Unexpected backup entry: ${entry.name}`);
-    if ((entry.name === "snapshots" || entry.name === "assets") ? !entry.isDirectory() : !entry.isFile()) {
+    if ((["snapshots", "assets", "paper-pages", "videos"].includes(entry.name)) ? !entry.isDirectory() : !entry.isFile()) {
       fail("INVALID_BACKUP", `Backup entry has the wrong type: ${entry.name}`);
     }
   }
@@ -658,6 +699,11 @@ function verifyLayout(root: string, manifest: BackupManifest) {
     }
     if (expectedAssets.size) fail("INVALID_BACKUP", "Backup assets are missing");
   }
+  const actualPages = portableLocalFiles(root);
+  const expectedPages = manifest.files.filter(({path}) => PAPER_PAGE_PATH.test(path) || VIDEO_PATH.test(path)).map(({path}) => path).sort();
+  if (actualPages.length !== expectedPages.length || actualPages.some((path, index) => path !== expectedPages[index])) {
+    fail("INVALID_BACKUP", "Backup local media do not match the manifest");
+  }
 }
 
 export async function verifyBackup(path: string, signal?: AbortSignal): Promise<VerifiedBackup> {
@@ -676,7 +722,7 @@ export async function verifyBackup(path: string, signal?: AbortSignal): Promise<
     if (actualHash !== file.sha256) {
       fail("CHECKSUM_MISMATCH", `Backup file checksum changed: ${file.path}`);
     }
-    if (ASSET_PATH.test(file.path) && actualHash !== basename(file.path)) {
+    if ((ASSET_PATH.test(file.path) && actualHash !== basename(file.path)) || (VIDEO_PATH.test(file.path) && actualHash !== basename(file.path).split(".")[0])) {
       fail("CHECKSUM_MISMATCH", `Backup asset hash does not match its path: ${file.path}`);
     }
   }
@@ -724,7 +770,7 @@ function readExactly(descriptor: number, bytes: number, position: number) {
 }
 
 function archiveEntryPath(path: string) {
-  return path === MANIFEST_FILE || path === DATABASE_FILE || SNAPSHOT_PATH.test(path) || ASSET_PATH.test(path);
+  return path === MANIFEST_FILE || path === DATABASE_FILE || SNAPSHOT_PATH.test(path) || ASSET_PATH.test(path) || PAPER_PAGE_PATH.test(path) || VIDEO_PATH.test(path);
 }
 
 function temporaryArchivePath(root: string, kind: "export" | "import") {
@@ -995,6 +1041,7 @@ async function extractBackupArchive(path: string, staging: string, entries: Stor
     const destination = entry.path === MANIFEST_FILE || entry.path === DATABASE_FILE
       ? join(staging, entry.path)
       : join(staging, ...entry.path.split("/"));
+    if (PAPER_PAGE_PATH.test(entry.path) || VIDEO_PATH.test(entry.path)) mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
     const descriptor = openSync(
       destination,
       fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_WRONLY | fsConstants.O_NOFOLLOW,
@@ -1026,6 +1073,8 @@ async function extractBackupArchive(path: string, staging: string, entries: Stor
     mkdirSync(assets, { mode: 0o700 });
     assetsCreated = true;
   }
+  for (const path of portableLocalFiles(staging)) syncPath(dirname(backupFilePath(staging, path)));
+  if (existsSync(join(staging, "paper-pages"))) syncPath(join(staging, "paper-pages"));
   syncPath(snapshots);
   if (assetsCreated) syncPath(assets);
   syncPath(staging);
@@ -1160,11 +1209,22 @@ export async function createBackup(options: CreateBackupOptions): Promise<Verifi
         files.push({ path, bytes: stat.size, sha256: await sha256File(destination) });
       }
     }
+    const paperPages = portableLocalFiles(dataDir);
+    for (const path of paperPages) {
+      const source = backupFilePath(dataDir, path);
+      const destination = backupFilePath(temporaryPath, path);
+      mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
+      await copyFile(source, destination, fsConstants.COPYFILE_EXCL);
+      await syncPathAsync(destination);
+      files.push({ path, bytes: ensureRegularFile(destination).size, sha256: await sha256File(destination) });
+      await syncPathAsync(dirname(destination));
+    }
+    for (const dir of ["paper-pages", "videos"]) if (existsSync(join(temporaryPath, dir))) await syncPathAsync(join(temporaryPath, dir));
     const totalBytes = files.reduce((sum, file) => sum + file.bytes, 0);
     if (!Number.isSafeInteger(totalBytes)) fail("BACKUP_TOO_LARGE", "Backup is too large to describe safely");
     const manifest: BackupManifest = {
       format: FORMAT,
-      version: FORMAT_VERSION,
+      version: paperPages.length ? LOCAL_MEDIA_FORMAT_VERSION : FORMAT_VERSION,
       createdAt,
       reason: options.reason ?? "manual",
       schemaVersion: contents.schemaVersion,
@@ -1314,7 +1374,8 @@ async function copyBackupToStaging(backupValue: VerifiedBackup, staging: string)
         ? join(staging, LIVE_DATABASE_FILE)
         : ASSET_PATH.test(file.path)
           ? join(assets, basename(file.path))
-          : join(snapshots, basename(file.path));
+          : (PAPER_PAGE_PATH.test(file.path) || VIDEO_PATH.test(file.path)) ? backupFilePath(staging, file.path) : join(snapshots, basename(file.path));
+    if (PAPER_PAGE_PATH.test(file.path) || VIDEO_PATH.test(file.path)) mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
     copyFileSync(source, destination, fsConstants.COPYFILE_EXCL);
     chmodSync(destination, 0o600);
     syncPath(destination);
@@ -1327,6 +1388,8 @@ async function copyBackupToStaging(backupValue: VerifiedBackup, staging: string)
   if (contents.schemaVersion !== backupValue.manifest.schemaVersion) {
     fail("INVALID_DATABASE", "Restored staging database has the wrong schema version");
   }
+  for (const path of portableLocalFiles(staging)) syncPath(dirname(backupFilePath(staging, path)));
+  if (existsSync(join(staging, "paper-pages"))) syncPath(join(staging, "paper-pages"));
   syncPath(snapshots);
   if (backupValue.manifest.version >= 2) syncPath(assets);
   syncPath(staging);
@@ -1357,6 +1420,7 @@ function validatePreparedStaging(staging: string, supportedSchemaVersion: number
       syncPath(asset);
     }
   }
+  for (const path of portableLocalFiles(staging)) syncPath(backupFilePath(staging, path));
   syncPath(join(staging, "snapshots"));
   if (contents.schemaVersion >= 9) syncPath(join(staging, "assets"));
   syncPath(staging);
