@@ -178,3 +178,20 @@
   button.ui-button.markdown-palette-color[aria-pressed="true"],
   button.ui-button.markdown-palette-color[aria-pressed="true"]:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #252218; }
 }
+
+/* Quiet, theme-native placeholders; no shifting centered status text. */
+.markdown-skeleton { width: 100%; min-height: 180px; color: var(--ink-faint); overflow: hidden; }
+.markdown-skeleton-lines { width: min(100%, 820px); margin-inline: auto; padding: 24px 28px 40px; line-height: var(--reading-line-height, 1.75); }
+.markdown-skeleton-group { display: flex; flex-direction: column; gap: 12px; margin-block-end: 34px; }
+.markdown-skeleton-heading, .markdown-skeleton-line { display: block; border-radius: 3px; background: color-mix(in srgb, var(--ink) 11%, transparent); height: .55em; }
+.markdown-skeleton-heading { width: 48%; height: 1.15em; margin-block: 3px 12px; }
+.markdown-skeleton--editor .markdown-skeleton-lines { margin-inline: 0; padding-inline-start: 54px; }
+.markdown-skeleton--editor .markdown-skeleton-group { gap: 16px; margin-block-end: 30px; }
+.markdown-skeleton--document .markdown-skeleton-lines { padding-block-start: 44px; padding-inline: clamp(20px, 8vw, 80px); }
+.markdown-skeleton-lines { animation: markdown-skeleton-pulse 1.6s ease-in-out infinite alternate; }
+@keyframes markdown-skeleton-pulse { from { opacity: .64; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .markdown-skeleton-lines { animation: none; } }
+@media (forced-colors: active) { .markdown-skeleton-heading, .markdown-skeleton-line { border: 1px solid GrayText; forced-color-adjust: none; background: transparent; } }
+.scope-recovery-page { width: min(100%, 760px); margin: 8vh auto 0; padding: 28px clamp(16px, 4vw, 40px); }
+.scope-recovery-page textarea { display: block; width: 100%; margin-block: 8px; }
+.scope-recovery-page > .ui-button { margin-block: 18px; }

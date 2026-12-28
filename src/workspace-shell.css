@@ -400,3 +400,8 @@ fieldset.sidebar-category-toggle > button { min-height: 26px; padding: 0 2px; }
 .tweet-video-player video { display: block; width: 100%; max-width: 100%; max-height: 70dvh; background: #000; border-radius: var(--control-radius); }
 .tweet-video-player > a, .tweet-video-player > [role="status"] { font-size: var(--font-caption); }
 .tweet-video-status { padding: 10px 24px; margin: 0; color: var(--ink-soft); font-size: var(--font-small); border-bottom: 1px solid var(--line); }
+
+/* Web sessions remain open when their tabs no longer fit the row. */
+.document-tabs.document-tabs--retain { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.document-tabs.document-tabs--retain > .document-tab { min-width: 120px; flex: 0 1 210px; }
+:root[data-interface-theme="paper-ink"] .ink-topbar .document-tabs.document-tabs--retain > .document-tab { min-width: 120px; flex: 0 1 210px; }

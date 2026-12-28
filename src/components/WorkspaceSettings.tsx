@@ -1,3 +1,5 @@
+import { DOCUMENT_SESSION_LIMITS } from "../document-sessions";
+import { CollaborationSettings } from "../collaboration/CollaborationSettings";
 import { SidebarSettings } from "../reader-tools/SidebarSettings";
 import type { SidebarPreferences } from "../reader-tools/sidebar-preferences";
 import { useEffect, useRef, useState } from "react";
@@ -21,9 +23,10 @@ const IMAGE_COMPRESSION_OPTIONS = [
   { value: "auto", label: "自动", description: "小于 512 KB 不额外压缩；512 KB 至 2 MB（含）使用质量模式；大于 2 MB 使用性能模式。" },
 ] as const satisfies ReadonlyArray<{ value: ImageCompressionMode; label: string; description: string }>;
 
-function EditorUploadSettings() {
+function EditorUploadSettings({ sessionLimit, onSessionLimitChange }: { sessionLimit?: number; onSessionLimitChange?: (value: number) => boolean }) {
   const [mode, setMode] = useState(loadImageCompression);
   const [storageFailed, setStorageFailed] = useState(false);
+  const [sessionStorageFailed, setSessionStorageFailed] = useState(false);
   return <section aria-labelledby="editor-upload-settings-title">
     <h2 className="reading-settings-title" id="editor-upload-settings-title">编辑与上传</h2>
     <div className="reading-setting">
@@ -43,10 +46,21 @@ function EditorUploadSettings() {
       </div>
       {storageFailed && <p role="status">未能保存图片压缩设置，仍使用上一次的选项。</p>}
     </div>
+    {sessionLimit !== undefined && onSessionLimitChange && <div className="reading-setting">
+      <div className="reading-control">
+        <label id="document-session-limit-label" htmlFor="document-session-limit">保留文章会话数</label>
+        <Select id="document-session-limit" aria-labelledby="document-session-limit-label" value={sessionLimit} onChange={event => setSessionStorageFailed(!onSessionLimitChange(Number(event.target.value)))}>
+          {[...new Set([...DOCUMENT_SESSION_LIMITS, sessionLimit])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value} 篇</option>)}
+        </Select>
+        <p>包含当前文章。超出数量时，清除最久未访问的已保存会话状态，不关闭标签页。</p>
+        {sessionStorageFailed && <p role="status">设置已生效，但未能记住本次选择。</p>}
+      </div>
+    </div>}
   </section>;
 }
 
-export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, renderMermaid, onRenderMermaidChange, latex, onLatexChange, restoreReadingPosition, onRestoreReadingPositionChange, sidebar, onSidebarChange }: {
+export function WorkspaceSettings({ documentSessionLimit, onDocumentSessionLimitChange, cloud, semanticRefresh, onClose, readingMargin, onReadingMarginChange, readingText, onReadingTextChange, renderMermaid, onRenderMermaidChange, latex, onLatexChange, restoreReadingPosition, onRestoreReadingPositionChange, sidebar, onSidebarChange }: {
+  documentSessionLimit?: number; onDocumentSessionLimitChange?: (value: number) => boolean;
   sidebar: SidebarPreferences; onSidebarChange: (value: SidebarPreferences) => boolean;
   cloud: boolean; semanticRefresh: number; onClose: () => void;
   readingMargin: number; onReadingMarginChange: (value: number) => void;
@@ -124,7 +138,7 @@ export function WorkspaceSettings({ cloud, semanticRefresh, onClose, readingMarg
           </div>
         </section>
         {paperInk && section === "covers" && <PaperCoverSettings />}
-        {section === "editor-upload" && <EditorUploadSettings />}
+        {section === "editor-upload" && <><EditorUploadSettings sessionLimit={cloud ? documentSessionLimit : undefined} onSessionLimitChange={onDocumentSessionLimitChange} />{cloud && <CollaborationSettings />}</>}
         {section === "sidebar" && <SidebarSettings value={sidebar} onChange={onSidebarChange} cloud={cloud} />}
         <div hidden={section !== "ai"}><AiSettings embedded cloud={cloud} semanticRefresh={semanticRefresh} onClose={onClose} /></div>
         <div hidden={section !== "tools"}><ReaderToolSettings />{cloud && <TweetVideoSettings />}</div>
