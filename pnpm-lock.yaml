@@ -17,6 +17,9 @@ importers:
 
   .:
     dependencies:
+      '@codemirror/collab':
+        specifier: 6.1.1
+        version: 6.1.1
       '@codemirror/commands':
         specifier: ^6.11.1
         version: 6.11.1
@@ -59,6 +62,9 @@ importers:
       ipaddr.js:
         specifier: ^2.5.0
         version: 2.5.0
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
       katex:
         specifier: 0.18.2
         version: 0.18.2
@@ -210,6 +216,9 @@ packages:
 
   '@codemirror/autocomplete@6.20.4':
     resolution: {integrity: sha512-yF8RhOf2SXlg00+qtupzLhrglcas61boqaONiNcbPIebHCpJocpqTBA6dyrtUrQO47hqyTdeob/3XnYilT7TaQ==}
+
+  '@codemirror/collab@6.1.1':
+    resolution: {integrity: sha512-tkIn9Jguh98ie12dbBuba3lE8LHUkaMrIFuCVeVGhncSczFdKmX25vC12+58+yqQW5AXi3py6jWY0W+jelyglA==}
 
   '@codemirror/commands@6.11.1':
     resolution: {integrity: sha512-O/4hG3SC1YwcmQ0d2UVNDs+AsaNWd1iHVxbTeEBuqH+6bExAiPK3iS/BvpY6rZGURALv4ZD3sIgcCmRvw3ehBg==}
@@ -1714,6 +1723,9 @@ packages:
     resolution: {integrity: sha512-YKnxXEekXKzhpf7CLYA0A+oDP8V0OhICNCr5lv96FvSsDEmrb0GKM776JgQvHTMjr7DTTPEVv/1Ciaw0uEWzBA==}
     engines: {node: '>=12'}
 
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
+
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
@@ -2390,6 +2402,10 @@ snapshots:
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.43.15
       '@lezer/common': 1.5.4
+
+  '@codemirror/collab@6.1.1':
+    dependencies:
+      '@codemirror/state': 6.7.6
 
   '@codemirror/commands@6.11.1':
     dependencies:
@@ -3618,6 +3634,8 @@ snapshots:
   is-plain-obj@4.1.0: {}
 
   jerrypick@1.1.2: {}
+
+  jose@6.3.1: {}
 
   js-tokens@4.0.0: {}
 

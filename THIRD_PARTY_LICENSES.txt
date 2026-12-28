@@ -10060,7 +10060,7 @@ the following restrictions:
 
 ================================================================================
 SHA-256: b176a97483acf9db9e7bc2eeb9b788974e946146d294a3e9907a9dee4b19b1ef
-Provided by: @codemirror/autocomplete@6.20.4, @codemirror/commands@6.11.1, @codemirror/lang-css@6.3.1, @codemirror/lang-html@6.4.12, @codemirror/lang-javascript@6.2.5, @codemirror/lang-markdown@6.5.2, @codemirror/language@6.13.1, @codemirror/lint@6.9.7, @codemirror/state@6.7.6, @codemirror/streamparser@6.0.0, @codemirror/view@6.43.15
+Provided by: @codemirror/autocomplete@6.20.4, @codemirror/collab@6.1.1, @codemirror/commands@6.11.1, @codemirror/lang-css@6.3.1, @codemirror/lang-html@6.4.12, @codemirror/lang-javascript@6.2.5, @codemirror/lang-markdown@6.5.2, @codemirror/language@6.13.1, @codemirror/lint@6.9.7, @codemirror/state@6.7.6, @codemirror/streamparser@6.0.0, @codemirror/view@6.43.15
 --------------------------------------------------------------------------------
 MIT License
 
@@ -12777,6 +12777,32 @@ Provided by: katex@0.18.2
 The MIT License (MIT)
 
 Copyright (c) 2013-2020 Khan Academy and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+SHA-256: d6f4fc856b9900ac2bb491c9c82cfbb5ff8d9b8fb3d22c7dc47dd5ac644c79c4
+Provided by: jose@6.3.1
+--------------------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) 2018 Filip Skokan
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

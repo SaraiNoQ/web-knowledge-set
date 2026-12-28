@@ -89,11 +89,11 @@ class SqliteD1Database implements D1Database {
 function migratedCloudDatabase() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
-  for (let version = 1; version <= 19; version += 1) {
+  for (let version = 1; version <= 20; version += 1) {
     sqlite.exec(readFileSync(new URL(`../cloud/migrations/${String(version).padStart(4, "0")}_${[
       "cloud_core", "browser_extension", "cloud_ai", "cloud_backups", "cloud_capture", "cloud_folders", "cloud_trash", "cloud_favorites",
       "cloud_papers", "cloud_paper_content_mode",
-      "semantic_indexes", "cloud_imports", "reading_data", "study_workflows", "semantic_ann", "tweet_videos", "home_bookshelf", "home_cover_skin", "document_history",
+      "semantic_indexes", "cloud_imports", "reading_data", "study_workflows", "semantic_ann", "tweet_videos", "home_bookshelf", "home_cover_skin", "document_history", "collaboration",
     ][version - 1]}.sql`, import.meta.url), "utf8"));
   }
   return new SqliteD1Database(sqlite);
@@ -3235,4 +3235,124 @@ test("Cloudflare enables Wasm compilation only on the semantic graph worker Java
     assert.ok(!policy.includes("'unsafe-eval'"), path);
     assert.match(policy, /object-src 'none'/);
   }
+});
+
+test("collaboration remains off by default, validates Access, isolates sessions, and converges concurrent CodeMirror edits", async () => {
+  const { env, db } = sqliteEnvironment();
+  const { SignJWT, generateKeyPair, exportJWK } = await import("jose");
+  const { collab, receiveUpdates, sendableUpdates, getSyncedVersion } = await import("@codemirror/collab");
+  const { EditorState, ChangeSet } = await import("@codemirror/state");
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const jwk = { ...await exportJWK(publicKey), kid: "collab-test-key", alg: "RS256", use: "sig" };
+  const issuer = "https://test-collab.cloudflareaccess.com", audience = "a".repeat(64);
+  const token = (sub: string, aud = audience) => new SignJWT({ email: sub + "@fixture.test" }).setProtectedHeader({ alg:"RS256",kid:jwk.kid })
+    .setIssuer(issuer).setAudience(aud).setSubject(sub).setExpirationTime("1h").sign(privateKey);
+  const [aToken,bToken,badAudience] = await Promise.all([token("a"),token("b"),token("a","wrong")]);
+  const savedFetch = globalThis.fetch;
+  let keysFetched = 0;
+  globalThis.fetch = async url => {
+    assert.equal(String(url),issuer+"/cdn-cgi/access/certs");
+    keysFetched++;
+    return new Response(JSON.stringify({ keys:[jwk] }),{headers:{"Content-Type":"application/json"}});
+  };
+  const stamp = "2026-12-28T00:00:00.000Z";
+  db.sqlite.prepare(`INSERT INTO cloud_documents(id,source_url,title,markdown,status,source_note,revision,created_at,updated_at)
+    VALUES ('collab-doc','zhiye://article/collab-doc','Collaborative','alpha beta','ready','',1,?,?)`).run(stamp,stamp);
+  db.sqlite.prepare(`INSERT INTO cloud_documents(id,source_url,title,markdown,status,source_note,revision,created_at,updated_at)
+    VALUES ('other-doc','zhiye://article/other-doc','Other','isolated','ready','',1,?,?)`).run(stamp,stamp);
+  const clientA = crypto.randomUUID(), clientB = crypto.randomUUID();
+  const path = "/api/documents/collab-doc/collaboration/";
+  const epoch = String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value);
+  const call = (url: string, who?: string, body?: unknown, origin = "https://app.example.com", epochHeader = epoch) => handleRequest(new Request("https://app.example.com"+url,{
+    method:body === undefined?"GET":"POST",
+    headers:{"Content-Type":"application/json",Origin:origin,"X-Zhiye-Data-Epoch":epochHeader,...who?{"Cf-Access-Jwt-Assertion":who}:{}},
+    ...(body === undefined?{}:{body:JSON.stringify(body)}),
+  }),env);
+  const post = (action:string,who:string,body:unknown) => call(path+action,who,body);
+  const requestOk = async (promise:Promise<Response>) => {const response=await promise;assert.equal(response.status,200,await response.clone().text());return response.json();};
+  try {
+    assert.deepEqual(await requestOk(call("/api/settings/collaboration")),{enabled:false});
+    assert.equal((await post("join",aToken,{clientID:clientA})).status,404);
+    assert.equal(keysFetched,0);
+    Object.assign(env,{COLLABORATION_DEV:"true",COLLABORATION_ACCESS_ISSUER:issuer,COLLABORATION_ACCESS_AUDIENCE:audience});
+    assert.equal((await call(path+"join",undefined,{clientID:clientA})).status,401);
+    assert.equal((await post("join",badAudience,{clientID:clientA})).status,401);
+    assert.equal((await post("join",aToken.slice(0,-12)+"invalid",{clientID:clientA})).status,401);
+    assert.equal((await call(path+"join",aToken,{clientID:clientA},"https://evil.test")).status,403);
+    assert.equal((await call(path+"join",aToken,{clientID:clientA},"https://app.example.com","wrong")).status,409);
+    assert.equal((await call("/api/documents/missing/collaboration/join",aToken,{clientID:clientA})).status,404);
+    assert.deepEqual(await requestOk(call("/api/settings/collaboration",aToken)),{enabled:true});
+    const a = await requestOk(post("join",aToken,{clientID:clientA}));
+    const b = await requestOk(post("join",bToken,{clientID:clientB}));
+    assert.equal(a.generation,b.generation);
+    assert.notEqual(a.clientID,b.clientID);
+    assert.ok(!JSON.stringify(a).includes("fixture.test"));
+    assert.equal((await post("join",bToken,{clientID:clientA})).status,403);
+    const payload = (session:any,state:any) => ({generation:session.generation,clientID:session.clientID,version:getSyncedVersion(state),updates:sendableUpdates(state).map(x=>x.changes.toJSON()),cursor:{anchor:state.selection.main.anchor,head:state.selection.main.head}});
+    let A = EditorState.create({doc:a.markdown,extensions:collab({clientID:clientA,startVersion:a.version})});
+    let B = EditorState.create({doc:b.markdown,extensions:collab({clientID:clientB,startVersion:b.version})});
+    A = A.update({changes:{from:5,insert:"-A"},selection:{anchor:7}}).state;
+    B = B.update({changes:{from:10,insert:"-B"},selection:{anchor:12}}).state;
+    // Write protection is enforced in SQLite even for an ordinary writer with
+    // the exact current document revision (not a stale revision coincidence).
+    const legacy = () => handleRequest(new Request("https://app.example.com/api/documents/collab-doc",{method:"PATCH",
+      headers:{"Content-Type":"application/json","X-Zhiye-Data-Epoch":epoch},body:JSON.stringify({markdown:"last writer wins",revision:Number(db.sqlite.prepare("SELECT revision FROM cloud_documents WHERE id='collab-doc'").get()?.revision)})}),env);
+    const locked=await legacy();assert.equal(locked.status,409,await locked.clone().text());
+    assert.equal((await locked.json() as any).error.code,"COLLAB_ACTIVE");
+    assert.throws(()=>db.sqlite.exec("UPDATE cloud_documents SET markdown='overwrite' WHERE id='collab-doc'"),/COLLAB_ACTIVE/);
+    assert.throws(()=>db.sqlite.exec("DELETE FROM cloud_documents WHERE id='collab-doc'"),/COLLAB_ACTIVE/);
+    assert.equal((await call("/api/documents/other-doc/collaboration/sync",aToken,payload(a,A))).status,409);
+    assert.equal((await post("sync",bToken,payload(a,A))).status,403);
+    const bodyA=payload(a,A);
+    // The SQLite test adapter executes transactions synchronously per request
+    // only after this point (same behavior as serialized D1 batches). Both
+    // users start from version zero; B must integrate A, rebase and resend.
+    const apply=(state:any,res:any)=>receiveUpdates(state,res.updates.map((op:any)=>({clientID:op.clientID,changes:ChangeSet.fromJSON(op.changes)}))).state;
+    const ackA=await requestOk(post("sync",aToken,bodyA));
+    A=apply(A,ackA);
+    assert.equal(A.doc.toString(),"alpha-A beta");
+    // Lost HTTP acknowledgement: retry original A request; no duplicate.
+    const retried=await requestOk(post("sync",aToken,bodyA));
+    assert.equal(retried.version,1);
+    assert.equal(db.sqlite.prepare("SELECT markdown FROM cloud_documents WHERE id='collab-doc'").get()?.markdown,"alpha-A beta");
+    const crossed=await requestOk(post("sync",bToken,payload(b,B)));
+    B=apply(B,crossed);
+    assert.equal(B.doc.toString(),"alpha-A beta-B");
+    assert.equal(sendableUpdates(B).length,1);
+    const ackB=await requestOk(post("sync",bToken,payload(b,B)));
+    B=apply(B,ackB);
+    const refreshA=await requestOk(post("sync",aToken,payload(a,A)));
+    A=apply(A,refreshA);
+    assert.equal(A.doc.toString(),B.doc.toString());
+    assert.equal(A.doc.toString(),"alpha-A beta-B");
+    assert.equal(sendableUpdates(A).length,0);
+    assert.equal(sendableUpdates(B).length,0);
+    assert.equal(refreshA.peers[0].clientID,clientB);
+    assert.deepEqual(refreshA.peers[0].cursor,{anchor:14,head:14});
+    const final=await requestOk(call("/api/documents/collab-doc"));
+    assert.equal(final.markdown,A.doc.toString());
+    assert.equal(final.revision,3);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_document_revisions WHERE document_id='collab-doc'").get()?.n,3);
+    const invalid=await post("sync",aToken,{...payload(a,A),updates:[[-1]]});assert.equal(invalid.status,400);
+    const oneLeave=await post("leave",aToken,{generation:a.generation,clientID:a.clientID});assert.equal(oneLeave.status,200);
+    assert.equal((await legacy()).status,409);
+    const secondLeave=await post("leave",bToken,{generation:b.generation,clientID:b.clientID});assert.equal(secondLeave.status,200);
+    assert.equal((await legacy()).status,200);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_collab_rooms").get()?.n,0);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_collab_updates").get()?.n,0);
+    const fresh=await requestOk(post("join",aToken,{clientID:crypto.randomUUID()}));
+    db.sqlite.prepare("UPDATE cloud_collab_rooms SET expires_at=0 WHERE generation=?").run(fresh.generation);
+    assert.equal((await legacy()).status,200);
+    assert.equal((await post("sync",aToken,{generation:fresh.generation,clientID:fresh.clientID,version:0,updates:[],cursor:null})).status,409);
+    const afterExpiry=await requestOk(post("join",aToken,{clientID:crypto.randomUUID()}));
+    assert.notEqual(afterExpiry.generation,fresh.generation);
+    // A restore first reserves a new epoch, then deletes/recreates documents.
+    // Existing collaboration state must not block restore or survive it.
+    db.sqlite.exec("UPDATE app_settings SET value='restore:9999999999999:fixture' WHERE key='data_epoch'");
+    db.sqlite.exec("DELETE FROM cloud_documents WHERE id='collab-doc'");
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_collab_rooms").get()?.n,0);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM cloud_collab_participants").get()?.n,0);
+    db.sqlite.exec("UPDATE app_settings SET value='cloud-restored-fixture' WHERE key='data_epoch'");
+    assert.equal((await post("sync",aToken,{generation:afterExpiry.generation,clientID:afterExpiry.clientID,version:0,updates:[],cursor:null})).status,409);
+  } finally { globalThis.fetch=savedFetch; db.sqlite.close(); }
 });

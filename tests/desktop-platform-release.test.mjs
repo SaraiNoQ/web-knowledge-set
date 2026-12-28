@@ -9,10 +9,16 @@ import test from "node:test";
 const read = path => readFileSync(path, "utf8");
 const workflow = read(".github/workflows/macos-dmg.yml");
 test("platform packaging is independent and publication uses one verified all-platform gate", () => {
-  for (const job of ["build", "macos-smoke", "windows-build", "linux-build"]) {
+  for (const job of ["build", "windows-build", "linux-build"]) {
     assert.match(workflow, new RegExp("\\n  " + job + ":\\n    needs: source"));
   }
-  assert.match(workflow, /publish:\n    needs: \[source, manual-ci, build, macos-smoke, windows-build, linux-build\]/);
+  assert.match(workflow, /publish:\n    needs: \[source, manual-ci, build, windows-build, linux-build\]/);
+  assert.doesNotMatch(workflow, /\n  macos-smoke:/);
+  assert.match(workflow, /Exercise release application and packaged browser security/);
+  assert.match(workflow, /uses: \.\/\.github\/actions\/macos-debug-validation/);
+  assert.match(read(".github/workflows/macos-desktop-smoke.yml"), /uses: \.\/\.github\/actions\/macos-debug-validation/);
+  const debug = read(".github/actions/macos-debug-validation/action.yml");
+  for (const step of ["cargo audit", "pnpm notices:check", "cargo clippy", "cargo test", "macos-browser-security-smoke.mjs", "macos-desktop-smoke.sh", "source.cdx.json", "macos-app.cdx.json"]) assert.ok(debug.includes(step), step);
   assert.doesNotMatch(workflow, /publish-(?:macos|windows|linux):/);
   assert.match(workflow, /desktop-build-v/);
   assert.match(workflow, /GITHUB_REF_NAME\.replace\(\/\^desktop-build-\/, ''\)/);
@@ -109,7 +115,7 @@ test("unified publisher refuses incomplete/corrupt platform data before any tag 
       }).join(""));
     }
     const env = { ...process.env, PATH: root + ":" + process.env.PATH, TEST_LOG: log,
-      VERSION: version, SOURCE_SHA: sha, ARTIFACT_DIR: artifacts, GITHUB_REF: "refs/heads/release/desktop-v1.2.0",
+      VERSION: version, SOURCE_SHA: sha, GITHUB_SHA: sha, VALIDATED_SOURCE_SHA: sha, ARTIFACT_DIR: artifacts, GITHUB_REF: "refs/heads/release/desktop-v1.2.0",
       GITHUB_REPOSITORY: "fixture/repo", GITHUB_EVENT_NAME: "workflow_dispatch" };
     const exe = join(artifacts,"windows",fixture.windows[0]);
     for (const corrupted of [false,true]) {
@@ -149,5 +155,36 @@ esac
       assert.doesNotMatch(read(log), /commits\/v1\.2\.0-linux/);
       assert.match(read(log), new RegExp("compare/" + main + "\\.\\.\\." + sha));
     }
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
+test("publishing stays pinned to the validated run even when main and the desktop branch advance", () => {
+  const root = mkdtempSync(join(tmpdir(), "desktop-publish-source-"));
+  try {
+    const sha = "a".repeat(40), moved = "b".repeat(40);
+    const script = resolve("scripts/desktop-release-anchor.sh");
+    const log = join(root, "calls");
+    writeFileSync(join(root, "gh"), `#!/bin/bash
+printf '%s\n' "$*" >> "$TEST_LOG"
+case "$2" in
+ */git/ref/tags/desktop-source-v1.2.0|*/commits/desktop-source-v1.2.0)
+    if [[ -n "$ANCHOR_SHA" ]]; then echo "$ANCHOR_SHA"; else echo '(HTTP 404)' >&2; exit 1; fi;;
+ */git/ref/tags/*) echo '(HTTP 404)' >&2; exit 1;;
+ */commits/main|*/commits/release/desktop-v1.2.0) echo "$MOVED_SHA";;
+ */compare/*) echo diverged;;
+ *) exit 1;;
+esac
+`, {mode: 0o755});
+    const env = {...process.env, PATH: root + ":" + process.env.PATH, SOURCE_SHA: sha, GITHUB_SHA: sha, VALIDATED_SOURCE_SHA: sha, MOVED_SHA: moved,
+      GITHUB_REPOSITORY: "fixture/repo", VERSION: "1.2.0", TEST_LOG: log, ANCHOR_SHA: "", GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/release/desktop-v1.2.0"};
+    const run = (operation, overrides = {}) => spawnSync("bash", ["-euc", 'source "$1"; ' + operation, "bash", script], {env: {...env, ...overrides}, encoding:"utf8"});
+    assert.notEqual(run("verify_desktop_dispatch_source").status, 0);
+    writeFileSync(log, "");
+    assert.equal(run("verify_desktop_publish_source").status, 0);
+    assert.doesNotMatch(read(log), /commits\/main|commits\/release|compare\//);
+    assert.notEqual(run("verify_desktop_publish_source", {VALIDATED_SOURCE_SHA: moved}).status, 0);
+    assert.notEqual(run("verify_desktop_publish_source", {GITHUB_SHA: moved}).status, 0);
+    assert.notEqual(run("verify_desktop_publish_source", {ANCHOR_SHA: moved}).status, 0);
+    assert.equal(run("verify_desktop_publish_source", {ANCHOR_SHA: sha}).status, 0);
   } finally { rmSync(root,{recursive:true,force:true}); }
 });

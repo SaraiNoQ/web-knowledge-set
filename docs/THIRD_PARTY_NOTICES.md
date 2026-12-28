@@ -15,6 +15,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | --- | --- | --- | --- | --- |
 | @acemir/cssom | 0.9.32 | MIT | Nikita Vasilyev | https://github.com/acemir/CSSOM#readme |
 | @codemirror/autocomplete | 6.20.4 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/autocomplete |
+| @codemirror/collab | 6.1.1 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/collab |
 | @codemirror/commands | 6.11.1 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/commands |
 | @codemirror/lang-css | 6.3.1 | MIT | Marijn Haverbeke | https://github.com/codemirror/lang-css#readme |
 | @codemirror/lang-html | 6.4.12 | MIT | Marijn Haverbeke | https://www.npmjs.com/package/@codemirror/lang-html |
@@ -185,6 +186,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | is-hexadecimal | 2.0.1 | MIT | Titus Wormer | https://github.com/wooorm/is-hexadecimal#readme |
 | is-plain-obj | 4.1.0 | MIT | Sindre Sorhus | https://github.com/sindresorhus/is-plain-obj#readme |
 | jerrypick | 1.1.2 | MIT | Vasco Asturiano | https://github.com/vasturiano/jerrypick |
+| jose | 6.3.1 | MIT | Filip Skokan | https://github.com/panva/jose |
 | js-tokens | 4.0.0 | MIT | Simon Lydell | https://github.com/lydell/js-tokens#readme |
 | kapsule | 1.16.3 | MIT | Vasco Asturiano | https://github.com/vasturiano/kapsule |
 | katex | 0.18.2 | MIT | — | https://katex.org |

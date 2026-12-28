@@ -56,11 +56,12 @@ import type {
   PaperDocument,
   ReextractionPreview,
 } from "../shared/types";
-import { api, ApiRequestError, DATA_SCOPE_INVALIDATED_EVENT } from "./api";
+import { api, ApiRequestError, currentDataEpoch, DATA_SCOPE_INVALIDATED_EVENT } from "./api";
 import type { DocumentPatch, TweetVideoJobState } from "./api";
 import { normalizeTweetUrl } from "../shared/tweet-video";
 import { CachedImage } from "./components/ImageViewer";
 import { WorkspaceSettings } from "./components/WorkspaceSettings";
+import { CollaborationEntry } from "./collaboration/CollaborationEntry";
 import { LatexFormula } from "./components/LatexFormula";
 import { DEFAULT_LATEX_PREFERENCE, loadLatexPreference, saveLatexPreference, type LatexPreference } from "./math-preference";
 import { MermaidDiagram } from "./components/MermaidDiagram";
@@ -82,7 +83,9 @@ import { useReaderContext } from "./reader-tools/useReaderContext";
 import { readerTools } from "./reader-tools/runtime";
 import { PaperLandscape } from "./themes/paper-ink/PaperLandscape";
 import { MarkdownStyleSelect } from "./components/MarkdownStyleSelect";
-import type { MarkdownEditorHandle } from "./components/MarkdownEditor";
+import type { MarkdownEditorHandle, MarkdownEditorSession } from "./components/MarkdownEditor";
+import { MarkdownSkeleton } from "./components/MarkdownSkeleton";
+import { DocumentSessions, loadDocumentSessionLimit, saveDocumentSessionLimit } from "./document-sessions";
 import { LibrarySearch } from "./components/LibrarySearch";
 import { QuickActions } from "./components/QuickActions";
 import { Onboarding } from "./components/Onboarding";
@@ -120,6 +123,30 @@ interface Draft {
   title: string;
   markdown: string;
   tags: string[];
+}
+
+interface DocumentSession {
+  epoch: string | null;
+  document: KnowledgeDocument;
+  draft: Draft;
+  mode: EditorMode;
+  editing: boolean;
+  longPreview: boolean;
+  editor?: MarkdownEditorSession;
+  analysis?: { source: string; data: MarkdownAnalysis | null };
+  scrolls: Record<string, number>;
+  conflict: KnowledgeDocument | null;
+  error: string;
+  phase: SaveState;
+  saving?: Promise<void>;
+}
+
+const sessionPanes = [".reader-main", ".cloud-reader", ".cloud-article-body", ".editor-grid > .preview-pane"];
+function captureSessionScrolls(root: HTMLElement | null): Record<string, number> {
+  return Object.fromEntries(sessionPanes.flatMap(selector => {
+    const pane = root?.querySelector<HTMLElement>(selector);
+    return pane ? [[selector, pane.scrollTop]] : [];
+  }));
 }
 
 interface SourceMetadataDraft {
@@ -424,6 +451,7 @@ function previewSourcePositions() {
 }
 
 const MermaidEnabled = createContext(false);
+const WebSessionMode = createContext(false);
 const LatexSettings = createContext(DEFAULT_LATEX_PREFERENCE);
 
 const PreviewRenderContext = createContext<{ renderMermaid: boolean; latex: typeof DEFAULT_LATEX_PREFERENCE; sourceMarkdown: string; sourceUrl: string; onNavigateSource?: (offset: number, preview: string) => void }>({ renderMermaid: false, latex: DEFAULT_LATEX_PREFERENCE, sourceMarkdown: "", sourceUrl: "" });
@@ -479,6 +507,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
   // CodeMirror represents every line break as one LF in its position space.
   const sourceMarkdown = useMemo(() => onNavigateSource ? markdown.replace(/\r\n?/gu, "\n") : markdown, [markdown, onNavigateSource]);
   const renderAnalysis = onNavigateSource ? analysis : null;
+  const webSessionMode = useContext(WebSessionMode);
   const [recent, setRecent] = useState<{ source: string; analysis: typeof renderAnalysis }>();
   useEffect(() => { if (renderAnalysis !== undefined) setRecent({ source: sourceMarkdown, analysis: renderAnalysis }); }, [renderAnalysis, sourceMarkdown]);
   const displayAnalysis = renderAnalysis === undefined ? recent?.analysis : renderAnalysis;
@@ -522,7 +551,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) canNavigate(offset, sourceMarkdown);
   } : undefined}>
-    {displayAnalysis === undefined ? <div role="status">正在更新预览…</div> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} parsed={parsedSource} />}
+    {displayAnalysis === undefined ? webSessionMode ? <MarkdownSkeleton label="正在更新预览…" /> : <div role="status">正在更新预览…</div> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} parsed={parsedSource} />}
   </article></PreviewRenderContext.Provider></PreviewAssets.Provider>;
 });
 
@@ -800,6 +829,23 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
   const navigatePreviewSource = useCallback((offset: number, preview: string) => markdownEditorRef.current?.jumpTo(offset, preview), []);
   const [openDocuments, setOpenDocuments] = useState<OpenDocumentTab[]>([]);
+  const [sessionLimit, setSessionLimit] = useState(loadDocumentSessionLimit);
+  const [documentSessions] = useState(() => new DocumentSessions<DocumentSession>(entry => Boolean(entry.saving || entry.error || entry.conflict || !draftsEqual(entry.draft, draftOf(entry.document)))));
+  const [sessionVersion, updateSessionVersion] = useState(0);
+  const [restoredSession, setRestoredSession] = useState<{ id: string; entry: DocumentSession } | null>(null);
+  const editorSessionRef = useRef<{ id: string; snapshot: MarkdownEditorSession } | null>(null);
+  const activeSessionRef = useRef<DocumentSession | null>(null);
+  const sessionScopeInvalidatedRef = useRef(false);
+  const [scopeRecovery, setScopeRecovery] = useState<Array<{ id: string; draft: Draft }> | null>(null);
+  const collaborativeRecoveryRef = useRef(new Map<string, Draft>());
+  const rememberCollaborativeDraft = useCallback((id: string, title: string, markdown: string | null) => {
+    if (markdown === null) collaborativeRecoveryRef.current.delete(id);
+    else collaborativeRecoveryRef.current.set(id, { title, markdown, tags: [] });
+  }, []);
+  const navigationSwitchRef = useRef(false);
+  // Regular saves initiated while a tab is active must settle before a new
+  // save on that same tab; background writes for different documents are independent.
+  const activeSavePromise = useRef<Promise<void> | null>(null);
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [narrowWorkspace, setNarrowWorkspace] = useState(() => window.matchMedia("(max-width: 820px)").matches);
   useEffect(() => {
@@ -972,6 +1018,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return () => observer.disconnect();
   }, [runtimeMode, onboarding, appearanceLoaded, selectedId, aiSettingsOpen, safetyOpen, diagnosticsOpen]);
   useEffect(() => {
+    if (restoredSession?.id === selectedId) return;
     readerScrollRef.current?.querySelectorAll<HTMLElement>(".reader-main, .cloud-reader, .cloud-article-body").forEach((element) => { element.scrollTop = 0; });
   }, [selectedId]);
   const documentHeadRef = useRef<HTMLElement>(null);
@@ -1120,6 +1167,40 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   }, [selectedId, Boolean(draft), cloudEditing, immersiveActive, libraryCollapsed, mode, derivedOpen, aiSettingsOpen, safetyOpen, diagnosticsOpen, guideOpen]);
 
   const longPreviewAllowed = !longArticle || longPreviewDocumentId === currentDoc?.id;
+  useEffect(() => {
+    if (!cloudMode) return;
+    documentSessions.trim(sessionLimit, selectedId);
+  }, [cloudMode, documentSessions, selectedId, sessionLimit, sessionVersion]);
+
+  const rememberEditor = (id: string, snapshot: MarkdownEditorSession) => {
+    if (selectedIdRef.current !== id) return;
+    editorSessionRef.current = { id, snapshot };
+  };
+
+  // Cached preview positions should win over the server's older reading progress.
+  useLayoutEffect(() => {
+    if (!cloudMode || !restoredSession || restoredSession.id !== selectedId || currentDoc?.id !== selectedId) return;
+    const root = readerScrollRef.current;
+    if (!root) return;
+    let frame = 0, disposed = false;
+    const restore = () => {
+      if (disposed) return;
+      for (const [selector, top] of Object.entries(restoredSession.entry.scrolls)) {
+        const pane = root.querySelector<HTMLElement>(selector);
+        if (pane) pane.scrollTop = top;
+      }
+      // Wait for split-view worker markup before applying a nonzero position.
+      if (!root.querySelector("[data-markdown-pending], .markdown-skeleton")) return;
+      frame = requestAnimationFrame(restore);
+    };
+    frame = requestAnimationFrame(restore);
+    const stop = () => { disposed = true; cancelAnimationFrame(frame); };
+    root.addEventListener("pointerdown", stop, { passive: true });
+    root.addEventListener("wheel", stop, { passive: true });
+    root.addEventListener("keydown", stop);
+    const timeout = window.setTimeout(stop, 9_000);
+    return () => { stop(); clearTimeout(timeout); root.removeEventListener("pointerdown", stop); root.removeEventListener("wheel", stop); root.removeEventListener("keydown", stop); };
+  }, [cloudMode, currentDoc?.id, editorGridRef, restoredSession, selectedId]);
 
 
   useEffect(() => {
@@ -1134,15 +1215,45 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   }, [toast]);
 
   useEffect(() => {
-    const clearHome = (event: Event) => { homeCache.clearOnError((event as CustomEvent<unknown>).detail); };
+    const clearHome = (event: Event) => {
+      const invalid = homeCache.clearOnError((event as CustomEvent<unknown>).detail);
+      if (cloudMode && invalid && !sessionScopeInvalidatedRef.current) {
+        // Authentication or epoch invalidation ends the reader session. Retain
+        // only unsaved draft snapshots for explicit copy recovery, not cached
+        // document metadata, parsed trees, editor history, or a live editor.
+        sessionScopeInvalidatedRef.current = true;
+        navigationGenerationRef.current += 1;
+        const pending: Array<{ id: string; draft: Draft }> = [];
+        for (const entry of documentSessions.values()) {
+          if (!draftsEqual(entry.draft, draftOf(entry.document))) pending.push({
+            id: entry.document.id, draft: { ...entry.draft, tags: [...entry.draft.tags] },
+          });
+        }
+        const document = currentDocRef.current, value = draftRef.current;
+        if (document && value && !draftsEqual(value, draftOf(document))) pending.push({
+          id: document.id, draft: { ...value, tags: [...value.tags] },
+        });
+        for (const [id, draft] of collaborativeRecoveryRef.current) pending.push({ id, draft });
+        collaborativeRecoveryRef.current.clear();
+        documentSessions.clear();
+        activeSessionRef.current = null;
+        editorSessionRef.current = null;
+        setRestoredSession(null);
+        setScopeRecovery(pending);
+        setSaveError("知识库身份或数据版本已变更；请复制未保存内容并刷新。");
+        setSaveState("error");
+        updateSessionVersion(value => value + 1);
+      }
+    };
     window.addEventListener(DATA_SCOPE_INVALIDATED_EVENT, clearHome);
     return () => window.removeEventListener(DATA_SCOPE_INVALIDATED_EVENT, clearHome);
-  }, [homeCache]);
+  }, [cloudMode, documentSessions, homeCache]);
 
   useEffect(() => {
+    if (cloudMode && restoredSession?.id === selectedId) return;
     if (longArticle) setMode("edit");
     else setLongPreviewDocumentId(null);
-  }, [longArticle]);
+  }, [longArticle, cloudMode, selectedId, restoredSession]);
 
   useEffect(() => () => {
     bulkImportAbortRef.current?.abort();
@@ -1165,7 +1276,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const outlineSource = outlineEditsSource ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
   const outlineLiveSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : draft?.markdown ?? "") : "";
   const normalizedLiveSource = outlineEditsSource ? outlineLiveSource.replace(/\r\n?/gu, "\n") : outlineLiveSource;
-  const analysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed), hasArticle ? currentDoc.id : "", !outlineReadsSaved && !splitAnalyzed);
+  const restoredAnalysis = cloudMode && restoredSession?.id === selectedId && restoredSession.entry.analysis?.source === outlineSource
+    ? restoredSession.entry.analysis.data : undefined;
+  const workerAnalysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed) && restoredAnalysis === undefined, hasArticle ? currentDoc.id : "", !outlineReadsSaved && !splitAnalyzed);
+  const analysis = restoredAnalysis !== undefined ? restoredAnalysis : workerAnalysis;
   const metadataDirtyRef = useRef(metadataDirty);
   metadataDirtyRef.current = metadataDirty;
   const hasUnsavedChanges = dirty || metadataDirty || paperDirty || studyDirty || homeDirty;
@@ -1180,6 +1294,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       tone: "warning",
     });
     if (confirmed) {
+      if (cloudMode && selectedIdRef.current) {
+        documentSessions.delete(selectedIdRef.current);
+        editorSessionRef.current = null;
+        activeSessionRef.current = null;
+      }
       homeDirtyRef.current = false; setHomeDirty(false); setHomeDiscardRevision(value => value + 1);
       setStudyDirty(false);studyDirtyRef.current=false;setStudyOpen(false);
       const document = currentDocRef.current;
@@ -1666,6 +1785,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       throw new Error("请先保存或放弃当前来源信息。");
     }
     if (cloudMode) {
+      await Promise.all(documentSessions.values().flatMap(entry => entry.saving ? [entry.saving] : []));
+      if (documentSessions.values().some(entry => !draftsEqual(entry.draft, draftOf(entry.document)))) throw new Error("请先保存其他文章标签页中的未保存正文。");
       if (currentDirtyDraft()) {
         await saveNowRef.current();
         if (currentDirtyDraft()) throw new Error("请先保存当前正文修改。");
@@ -1679,7 +1800,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (draftsEqual(value, draftOf(document))) await tombstoneDraft(document.id);
     else await persistDraft(document, value);
     await draftSaveChain.current;
-  }, [cloudMode, organizationConflict, persistDraft, remoteDraftConflict, tombstoneDraft]);
+  }, [cloudMode, documentSessions, organizationConflict, persistDraft, remoteDraftConflict, tombstoneDraft]);
 
   const reloadDraftConflict = useCallback(async (documentId: string) => {
     const [document, stored] = await Promise.all([
@@ -1839,7 +1960,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setLibraryView((value) => inTrash ? "trash" : value === "trash" ? "all" : value);
   }, [inTrash]);
 
-  useEffect(() => {
+  const loadSelectedDocument = () => {
     if (studyOpen) return;
     if (!selectedId) {
       installCurrentDocument(null);
@@ -1847,9 +1968,18 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setDraft(null);
       setAssets([]);
       setAssetError("");
+      activeSessionRef.current = null;
+      editorSessionRef.current = null;
+      setRestoredSession(null);
       return;
     }
-    setCloudEditing(folderArticleToEditRef.current === selectedId && (cloudMode || desktopRuntime || paperInk));
+    if (cloudMode && sessionScopeInvalidatedRef.current) return;
+    const cached = cloudMode ? documentSessions.take(selectedId, currentDataEpoch()) : undefined;
+    const restoring = cached ?? undefined;
+    activeSessionRef.current = restoring ?? null;
+    editorSessionRef.current = restoring?.editor ? { id: selectedId, snapshot: restoring.editor } : null;
+    setRestoredSession(restoring ? { id: selectedId, entry: restoring } : null);
+    setCloudEditing(restoring ? restoring.editing || folderArticleToEditRef.current === selectedId : folderArticleToEditRef.current === selectedId && (cloudMode || desktopRuntime || paperInk));
     folderArticleToEditRef.current = null;
     setEditorComposing(false);
     const controller = new AbortController();
@@ -1879,6 +2009,55 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setCaptureHistoryOpen(false);
     setQualityOpen(false);
     setRestoringRevision(null);
+    if (restoring) {
+      installCurrentDocument(restoring.document);
+      draftRef.current = restoring.draft;
+      setDraft(restoring.draft);
+      setTagText(restoring.draft.tags.join(", "));
+      setMode(restoring.mode);
+      setLongPreviewDocumentId(restoring.longPreview ? selectedId : null);
+      setConflict(restoring.conflict);
+      setSaveState(restoring.phase);
+      setSaveError(restoring.error);
+      setDetailLoading(false);
+      // This network request does not block the resumed UI. A newer revision
+      // cannot overwrite a dirty or actively edited document; surface a conflict.
+      void (async () => {
+        try {
+          if (restoring.saving) await restoring.saving;
+          if (controller.signal.aborted || sessionScopeInvalidatedRef.current || activeSessionRef.current !== restoring) return;
+          const latest = await api.getDocument(selectedId, controller.signal);
+          if (controller.signal.aborted || activeSessionRef.current !== restoring || currentDocRef.current?.id !== selectedId || currentDataEpoch() !== restoring.epoch) return;
+          const liveDocument = currentDocRef.current;
+          if (latest.revision <= liveDocument.revision || saveInFlight.current) return;
+          const liveDraft = draftRef.current;
+          if (liveDraft && !draftsEqual(liveDraft, draftOf(liveDocument))) {
+            setConflict(latest);
+            setSaveState("conflict");
+            return;
+          }
+          if (latest.markdown !== liveDocument.markdown && cloudEditingRef.current) {
+            setConflict(latest); setSaveState("conflict"); return;
+          }
+          installCurrentDocument(latest);
+          setDraft(draftOf(latest));
+          setTagText(latest.tags.join(", "));
+          if (latest.deletedAt) setCloudEditing(false);
+        } catch (error) {
+          if (controller.signal.aborted || activeSessionRef.current !== restoring) return;
+          if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403 || error.code === "STALE_DATA_EPOCH" || error.status === 404)) {
+            setSaveError(error.message); setSaveState("error");
+            if (!cloudEditingRef.current) toast.error(error.message);
+          }
+          // Ordinary network loss doesn't make a cached reading session unusable.
+        }
+      })();
+      return () => controller.abort();
+    }
+    if (cloudMode) {
+      setMode("split");
+      setLongPreviewDocumentId(null);
+    }
     Promise.all([
       api.getDocument(selectedId, controller.signal),
       api.getDocumentDraft(selectedId, controller.signal),
@@ -1920,7 +2099,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [selectedId, studyOpen, detailAttempt]);
+  };
+  // Desktop/local retains its existing asynchronous loading lifecycle.
+  useLayoutEffect(() => cloudMode ? loadSelectedDocument() : undefined, [selectedId, studyOpen, detailAttempt, cloudMode]);
+  useEffect(() => !cloudMode ? loadSelectedDocument() : undefined, [selectedId, studyOpen, detailAttempt, cloudMode]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -2066,9 +2248,10 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     });
   }, [closing, cloudMode, currentDoc, dirty, draft, remoteDraftConflict, tombstoneDraft]);
 
-  const saveNow = useCallback(async (automatic = false) => {
+  const performSaveNow = useCallback(async (automatic = false) => {
     if (
       closeAttemptRef.current || !currentDoc || !draft || currentDoc.status !== "ready" || !dirty ||
+      (cloudMode && (sessionScopeInvalidatedRef.current || activeSessionRef.current?.saving)) ||
       discardConfirmationRef.current ||
       saveInFlight.current || organizationInFlight.current || collectionAction || metadataDirty || organizationConflict ||
       conflict || remoteDraftConflict
@@ -2082,7 +2265,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       const updated = await api.updateDocument(currentDoc.id, cloudMode
         ? { title: sent.title, markdown: sent.markdown, revision: currentDoc.revision, recordHistory: sidebar.recordHistory }
         : { ...sent, revision: currentDoc.revision, recordHistory: sidebar.recordHistory });
-      if (selectedIdRef.current !== currentDoc.id) return;
+      if (selectedIdRef.current !== currentDoc.id || (cloudMode && sessionScopeInvalidatedRef.current)) return;
       installCurrentDocument(updated);
       updateListItem(updated);
       setListRefresh((value) => value + 1);
@@ -2115,6 +2298,15 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     }
   }, [cloudMode, collectionAction, conflict, currentDoc, dirty, draft, metadataDirty, organizationConflict, persistDraft, remoteDraftConflict, sidebar.recordHistory, updateListItem]);
 
+  const saveNow = useCallback((automatic = false): Promise<void> => {
+    const task = performSaveNow(automatic);
+    if (!activeSavePromise.current) {
+      activeSavePromise.current = task;
+      void task.finally(() => { if (activeSavePromise.current === task) activeSavePromise.current = null; });
+    }
+    return task;
+  }, [performSaveNow]);
+
   saveNowRef.current = saveNow;
 
   useEffect(() => {
@@ -2126,7 +2318,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     const remaining = Math.max(0, (autoSaveDeadlineRef.current ?? Date.now() + 20_000) - Date.now());
     const timer = window.setTimeout(() => { if (!discardConfirmationRef.current) void saveNowRef.current(true); }, remaining);
     return () => window.clearTimeout(timer);
-  }, [closing, currentDoc?.id, currentDoc?.status, dirty, discardPromptOpen, draft, editorComposing, saveState]);
+  }, [closing, currentDoc?.id, currentDoc?.status, dirty, discardPromptOpen, draft, editorComposing, saveState, sessionVersion]);
 
   useEffect(() => {
     if (saveState !== "saved") return;
@@ -2162,6 +2354,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         !organizationInFlight.current &&
         !organizationConflict &&
         !remoteDraftConflict &&
+        !scopeRecovery?.length &&
+        !documentSessions.values().some(entry => entry.saving || !draftsEqual(entry.draft, draftOf(entry.document))) &&
         safelyPersisted
       ) return;
       event.preventDefault();
@@ -2169,7 +2363,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     };
     window.addEventListener("beforeunload", warnUnsaved);
     return () => window.removeEventListener("beforeunload", warnUnsaved);
-  }, [organizationConflict, remoteDraftConflict]);
+  }, [organizationConflict, remoteDraftConflict, documentSessions, scopeRecovery]);
 
   useEffect(() => {
     const cancelStagedMigration = () => {
@@ -3086,8 +3280,120 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setDuplicateNotice("已保留两张织片，当前条目没有被删除。");
   };
 
-  const selectDocument = async (id: string, restorePosition = true) => {
-    if (closeAttemptRef.current || organizationInFlight.current || id === selectedId || lifecycleAction || restoringRevision !== null) return false;
+  const cacheCurrentSession = () => {
+    if (!cloudMode || sessionScopeInvalidatedRef.current) return;
+    const document = currentDocRef.current, liveDraft = draftRef.current;
+    if (!document || document.id !== selectedIdRef.current || document.kind !== "article" || document.status !== "ready" || document.deletedAt || !liveDraft) return;
+    const editor = markdownEditorRef.current?.snapshot() ?? (editorSessionRef.current?.id === document.id ? editorSessionRef.current.snapshot : undefined);
+    const entry: DocumentSession = activeSessionRef.current?.document.id === document.id ? activeSessionRef.current : {
+      document, draft: liveDraft, epoch: currentDataEpoch(), mode, editing: cloudEditing, longPreview: longPreviewDocumentId === document.id,
+      scrolls: {}, conflict, error: saveError, phase: saveState,
+    };
+    Object.assign(entry, {
+      document, draft: { ...liveDraft, tags: [...liveDraft.tags] },
+      mode, editing: cloudEditing, longPreview: longPreviewDocumentId === document.id,
+      editor,
+      // Keep only a complete, bounded parse for the exact source; never reuse a
+      // deferred tree from the wrong document or replay stale source offsets.
+      analysis: outlineSource === normalizedLiveSource && outlineSource.length <= 250_000 && analysis !== undefined
+        ? { source: outlineSource, data: analysis } : undefined,
+      scrolls: captureSessionScrolls(readerScrollRef.current), conflict, phase: saveState, error: saveError,
+    });
+    documentSessions.put(document.id, entry);
+    activeSessionRef.current = null;
+    return entry;
+  };
+
+  const saveSessionInBackground = (entry: DocumentSession) => {
+    if (entry.saving || entry.conflict || draftsEqual(entry.document, entry.draft)) return;
+    const id = entry.document.id, base = entry.document, sent = entry.draft;
+    const isLive = () => activeSessionRef.current === entry && selectedIdRef.current === id && currentDocRef.current?.id === id;
+    const stillScoped = () => !sessionScopeInvalidatedRef.current && currentDataEpoch() === entry.epoch;
+    // Keep a failed draft on its original tab, never install the result into
+    // whichever document happens to be selected when this request finishes.
+    entry.error = "";
+    entry.phase = "idle";
+    const save = async () => {
+      try {
+        if (!stillScoped()) throw new Error("知识库发生变化，请刷新后继续。");
+        const updated = await api.updateDocument(id, { title: sent.title, markdown: sent.markdown, revision: base.revision, recordHistory: sidebar.recordHistory });
+        if (!stillScoped()) {
+          entry.phase = "error";
+          entry.error = "知识库身份或数据版本已变更，修改仍保留在内存中。";
+          return;
+        }
+        const latestDraft = isLive() ? draftRef.current : entry.draft;
+        entry.document = updated;
+        if (latestDraft && draftsEqual(latestDraft, sent)) entry.draft = draftOf(updated);
+        else if (latestDraft) entry.draft = latestDraft;
+        entry.phase = "idle"; // silent: no success toast or transient saved indicator
+        if (isLive()) {
+          installCurrentDocument(updated);
+          if (latestDraft && draftsEqual(latestDraft, sent)) {
+            draftRef.current = entry.draft;
+            setDraft(entry.draft);
+            setTagText(updated.tags.join(", "));
+          }
+          setSaveState("idle");
+          setSaveError("");
+        }
+        updateListItem(updated);
+        setOpenDocuments(tabs => tabs.map(tab => tab.id === id ? { ...tab, title: updated.title } : tab));
+        setListRefresh(value => value + 1);
+        if (updated.title !== base.title || updated.folderId !== base.folderId) setHomeRefresh(value => value + 1);
+      } catch (cause) {
+        const error = cause as Error;
+        entry.conflict = cause instanceof ApiRequestError && cause.status === 409 ? cause.document ?? null : null;
+        entry.error = error.message;
+        entry.phase = entry.conflict ? "conflict" : "error";
+        if (isLive()) {
+          setConflict(entry.conflict);
+          setSaveError(entry.error);
+          setSaveState(entry.phase);
+        } else if (!sessionScopeInvalidatedRef.current) {
+          toast.error(`“${base.title}”未能自动保存；修改仍保留在标签页中。`);
+        }
+      } finally {
+        entry.saving = undefined;
+        updateSessionVersion(value => value + 1);
+      }
+    };
+    entry.saving = save().then(() => {
+      // A user may return and edit while the previous switch-save is pending,
+      // then leave again. Serialize the new snapshot against the new revision.
+      if (!isLive() && stillScoped() && !entry.error && !entry.conflict && !draftsEqual(entry.draft, draftOf(entry.document)) && documentSessions.get(id, entry.epoch) === entry) saveSessionInBackground(entry);
+    });
+  };
+
+  const selectDocument = async (id: string, restorePosition = true, retainSession = true): Promise<boolean> => {
+    if (closeAttemptRef.current || organizationInFlight.current || id === selectedIdRef.current || lifecycleAction || restoringRevision !== null || navigationSwitchRef.current || (cloudMode && sessionScopeInvalidatedRef.current)) return false;
+    if (cloudMode && retainSession && !studyDirtyRef.current && !homeDirtyRef.current && !paperDirty && !metadataDirty &&
+        !organizationConflict && !remoteDraftConflict && currentDocRef.current?.kind !== "paper") {
+      if (editorComposing || markdownEditorRef.current?.isUploading()) {
+        toast.error(editorComposing ? "请结束当前输入后再切换文章。" : "图片正在插入，请完成后再切换文章。");
+        return false;
+      }
+      // If a manual/periodic save is already in flight, observe its updated
+      // revision before attempting a second write. Do not save the old base.
+      if (activeSavePromise.current && saveInFlight.current) {
+        navigationSwitchRef.current = true;
+        const original = selectedIdRef.current;
+        await activeSavePromise.current;
+        navigationSwitchRef.current = false;
+        if (selectedIdRef.current !== original) return false;
+        // Wait for the save state to commit before taking the snapshot.
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        return selectDocumentRef.current(id, restorePosition, retainSession);
+      }
+      const entry = cacheCurrentSession();
+      if (entry && !sessionScopeInvalidatedRef.current) saveSessionInBackground(entry);
+      else if (currentDocRef.current?.id === selectedIdRef.current && currentDirtyDraft()) return false;
+      invalidateNavigation();
+      setReadingAnchorTarget(restorePosition ? null : id);
+      setSelectedId(id);
+      setInkDirectory(false);
+      return true;
+    }
     if (!await confirmDiscardChanges("当前修改尚未保存，确定离开吗？")) return false;
     if (closeAttemptRef.current || organizationInFlight.current || id === selectedIdRef.current || lifecycleAction || restoringRevision !== null) return false;
     invalidateNavigation();
@@ -3096,9 +3402,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     setInkDirectory(false);
     return true;
   };
+  const selectDocumentRef = useRef(selectDocument);
+  useLayoutEffect(() => { selectDocumentRef.current = selectDocument; });
 
   const openGraphDocument = async (id: string) => {
-    if (await selectDocument(id)) {
+    if (await selectDocument(id, true, false)) {
       graphReturnRef.current = true;
       setGraphMode(false);
     }
@@ -3107,6 +3415,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const toggleCloudEditing = async () => {
     if (!currentDoc || !draft) return;
     if (cloudEditing) {
+      if (cloudMode && activeSessionRef.current?.saving) { toast.error("文章正在后台保存，请稍后返回阅读。"); return; }
       if ((dirty || metadataDirty) && !await confirmDiscardChanges("当前修改尚未保存，确定返回阅读吗？")) return;
       if (!currentDocRef.current || !draftRef.current) return;
       const readable = conflict ?? currentDoc;
@@ -3132,9 +3441,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const closeDocument = async () => {
+    if (cloudMode && activeSessionRef.current?.saving) { toast.error("文章正在后台保存，请稍后离开。"); return false; }
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
     if (!await confirmDiscardChanges("当前修改尚未保存，确定离开吗？")) return false;
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
+    if (cloudMode && !dirty && !metadataDirty && !hasUnsavedChanges) cacheCurrentSession();
     invalidateNavigation();
     dismissSelectedDocument(false);
     return true;
@@ -3156,15 +3467,29 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const closeDocumentTab = async (id: string) => {
     if (closing || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return;
     if (id !== selectedIdRef.current) {
+      const entry = documentSessions.get(id, currentDataEpoch());
+      if (cloudMode && entry && (entry.saving || !draftsEqual(entry.draft, draftOf(entry.document)))) {
+        if (entry.saving) { toast.error("文章正在后台保存，请稍后关闭。"); return; }
+        if (!await dialogs.confirm("此文章仍有未保存修改，确定关闭并放弃吗？", { title: "存在未保存修改", confirmLabel: "继续并放弃", tone: "warning" })) return;
+        if (selectedIdRef.current === id || documentSessions.get(id, currentDataEpoch()) !== entry) return;
+      }
+      documentSessions.delete(id);
       setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== id));
+      updateSessionVersion(value => value + 1);
       return;
     }
+    if (cloudMode && (activeSessionRef.current?.saving || saveInFlight.current)) { toast.error("文章正在保存，请稍后关闭。"); return; }
     const index = openDocuments.findIndex((tab) => tab.id === id);
     const neighbor = openDocuments[index + 1] ?? openDocuments[index - 1];
     if (neighbor) {
-      if (!await selectDocument(neighbor.id)) return;
+      if (!await selectDocument(neighbor.id, true, !cloudMode)) return;
+      documentSessions.delete(id);
       setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== id));
-    } else if (await closeDocument()) setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== id));
+    } else if (await closeDocument()) {
+      documentSessions.delete(id);
+      setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== id));
+    }
+    updateSessionVersion(value => value + 1);
   };
 
   const returnToLibrary = async () => {
@@ -3177,9 +3502,11 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   };
 
   const canLeaveLibraryPage = async () => {
+    if (cloudMode && activeSessionRef.current?.saving) { toast.error("文章正在后台保存，请稍后离开。"); return false; }
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
     if (!await confirmDiscardChanges("当前修改尚未保存，确定离开吗？")) return false;
     if (closeAttemptRef.current || organizationInFlight.current || lifecycleAction || restoringRevision !== null) return false;
+    if (cloudMode && !dirty && !metadataDirty && !hasUnsavedChanges) cacheCurrentSession();
     invalidateNavigation();
     return true;
   };
@@ -3552,7 +3879,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       title: "删除资料", confirmLabel: "删除资料", tone: "danger",
     })) return;
     try {
+      const cached = documentSessions.get(document.id, currentDataEpoch());
+      if (cached && (cached.saving || !draftsEqual(cached.draft, draftOf(cached.document)))) {
+        toast.error("请先保存或放弃该文章标签页中的修改，再删除。"); return;
+      }
       const deleted = await api.deleteDocument(document.id, document.revision);
+      documentSessions.delete(document.id);
       updateListItem(deleted);
       setHomeRefresh((value) => value + 1);
       setListRefresh((value) => value + 1);
@@ -3678,6 +4010,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       })) return;
       await api.permanentlyDeleteDocument(document.id, document.revision, stored?.draftRevision ?? null);
       visits.forget(document.id);
+      documentSessions.delete(document.id);
       setOpenDocuments((tabs) => tabs.filter((tab) => tab.id !== document.id));
       selectedDocumentRevisionsRef.current.delete(document.id);
       setSelectedIds((previous) => { const next = new Set(previous); next.delete(document.id); return next; });
@@ -3978,7 +4311,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const directoryTrash = useStableCallback(trashDirectoryDocument);
   const directoryRename = useStableCallback(async (target: DocumentSummary) => {
     if (!inkWorkspace || target.kind !== "article") return promptRenameDocument(target);
-    if (target.id !== selectedId && !await selectDocument(target.id, false)) return;
+    if (target.id !== selectedId && !await selectDocument(target.id, false, false)) return;
     setInkDirectory(false);
     setGraphMode(false);
     setTitleEdit({ id: target.id, revision: target.revision, title: target.title });
@@ -4063,7 +4396,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       if(id===selectedIdRef.current) {
         const guard=beginNavigation(),fresh=await api.getDocument(id);if(!canApplyNavigation(guard))return;
         installCurrentDocument(fresh);const next=draftOf(fresh);draftRef.current=next;setDraft(next);
-      } else if(!await selectDocument(id, !anchor))return;
+      } else if(!await selectDocument(id, !anchor, false))return;
       if(!anchor)return;
       if(anchor.source==="editor"){setMode("edit");if(cloudMode||desktopRuntime||paperInk)setCloudEditing(true);}
       const navigation = navigationGenerationRef.current;
@@ -4095,10 +4428,22 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     }catch(error){toast.error(userErrorFrom(error,"无法打开引用来源，请重试。"));}
   };
   const trashPreview = cloudMode && currentDoc?.id === selectedId && Boolean(currentDoc?.deletedAt);
-  useReaderContext(currentDoc && !trashPreview && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
+  useReaderContext(!scopeRecovery && currentDoc && !trashPreview && currentDoc.id === selectedId && !studyOpen && !aiSettingsOpen && !safetyOpen && !diagnosticsOpen && !guideOpen ? {
     id: currentDoc.id, title: currentDoc.title, revision: currentDoc.revision, kind: currentDoc.kind, folderId: currentDoc.folderId,
     blockedReason: derivedBlockedReason, hideSelectionActions: currentDoc.kind === "article" && mode !== "preview" && (!(webArticleMode || inkWorkspace) || cloudEditing),
   } : null, directoryOpen, (anchor) => markdownEditorRef.current?.locateAnchor(anchor) ?? false, (citation)=>void openStudyDocument(citation.documentId,citation.anchor), setQuickSearch);
+  if (scopeRecovery) return <main className="scope-recovery-page" aria-labelledby="scope-recovery-title">
+    <h1 id="scope-recovery-title">知识库访问已变更</h1>
+    <p role="alert">当前知识库访问权限或数据版本发生变化，已暂停读取与保存。请刷新页面重新连接。</p>
+    {scopeRecovery.length > 0 && <section aria-label="未保存修改">
+      <p>以下是切换前仍未保存的修改，仅保留在此页面。请先复制需要保留的内容再刷新。</p>
+      {scopeRecovery.map(({ id, draft: value }, index) => <div className="reading-setting" key={id}>
+        <label htmlFor={`scope-draft-${index}`}>{value.title || `未保存文章 ${index + 1}`}</label>
+        <Textarea id={`scope-draft-${index}`} aria-label={`未保存正文 ${index + 1}`} rows={8} readOnly value={value.markdown} />
+      </div>)}
+    </section>}
+    <Button type="button" className="primary-button" onClick={() => window.location.reload()}>重新连接</Button>
+  </main>;
   if (onboarding === null || runtimeMode === null || !appearanceLoaded) {
     return <main className="onboarding-loading" aria-live="polite"><span className="brand-seal brand-seal--mark"><BrandMark size={48} /></span><p>正在打开知识库…</p></main>;
   }
@@ -4198,13 +4543,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (opened) { graphReturnRef.current = false; setGraphMode(false); }
     return opened;
   };
-  const documentTabs = <DocumentTabs documents={openDocuments} selectedId={selectedId} dirty={hasUnsavedChanges} disabled={closing || organizationSaving || batchBusy || captureApplying || Boolean(collectionAction) || Boolean(tagAction) || Boolean(lifecycleAction) || restoringRevision !== null} onSelect={selectTab} onClose={closeDocumentTab} toolbar={!inkWorkspace} toolsOpen={showTools} onToggleTools={() => setToolsOpen((value) => !value)} />;
+  const documentTabs = <DocumentTabs retainOpenTabs={cloudMode} documents={openDocuments} backgroundDirtyIds={cloudMode ? new Set(documentSessions.keys().filter(id => { const entry = documentSessions.get(id, currentDataEpoch()); return entry && !draftsEqual(entry.draft, draftOf(entry.document)); })) : undefined} selectedId={selectedId} dirty={hasUnsavedChanges} disabled={closing || organizationSaving || batchBusy || captureApplying || Boolean(collectionAction) || Boolean(tagAction) || Boolean(lifecycleAction) || restoringRevision !== null} onSelect={selectTab} onClose={closeDocumentTab} toolbar={!inkWorkspace} toolsOpen={showTools} onToggleTools={() => setToolsOpen((value) => !value)} />;
   const browseInk = async (view: LibraryView) => {
     if (await applyLibraryView(view)) setInkDirectory(true);
   };
   return (
     <MermaidEnabled.Provider value={renderMermaid}>
     <LatexSettings.Provider value={latex}>
+    <WebSessionMode.Provider value={cloudMode}>
     <div className={`app-shell editor-shell ${inkWorkspace ? workspaceClass : sectionClass}${inkDirectory ? " ink-directory-open" : ""}${immersiveActive ? " is-immersive" : ""}`} data-reading-style={readingText.style} style={{ "--reading-margin": readingMargin, "--reading-font": `var(--font-${readingText.font})`, "--reading-font-size": `${readingText.fontSize}px`, "--reading-line-height": readingText.lineHeight, "--reading-letter-spacing": `${readingText.letterSpacing}em` } as import("react").CSSProperties}>
       <a className="skip-link" href="#library-panel">跳到资料库</a>
       {!inkWorkspace && <Navigation onClickCapture={guardNavigation}>
@@ -4255,7 +4601,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       </Modal>}
 
       <QuickActions open={quickActionsOpen} initialQuery={quickSearch ?? ""} onClose={() => setQuickSearch(null)} onOpenDocument={async (id) => {
-        if (id !== selectedId && !await selectDocument(id)) return false;
+        if (id !== selectedId && !await selectDocument(id, true, false)) return false;
         setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); setGraphMode(false); graphReturnRef.current = false;
         quickJumpRef.current = true; return true;
       }} onCreateArticle={async (title) => { const created = await createArticle(title); if (created) { setAiSettingsOpen(false); setSafetyOpen(false); setDiagnosticsOpen(false); quickJumpRef.current = true; } return created; }} />
@@ -4340,7 +4686,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       {studyOpen ? <div className="study-host"><Suspense fallback={<p role="status">正在打开研究工作台…</p>}><StudyWorkspace currentDocumentId={selectedId ?? undefined} onOpenDocument={(id,anchor)=>void openStudyDocument(id,anchor)} onDirtyChange={setStudyDirty} /></Suspense></div> : diagnosticsOpen ? (
         <Diagnostics onClose={() => { setDiagnosticsOpen(false); setSafetyOpen(true); }} />
       ) : aiSettingsOpen ? (
-        <WorkspaceSettings sidebar={sidebar} onSidebarChange={value => { setSidebar(value); return saveSidebarPreferences(value); }} latex={latex} onLatexChange={changeLatex} renderMermaid={renderMermaid} onRenderMermaidChange={(enabled) => { setRenderMermaid(enabled); return saveRenderMermaid(enabled); }} restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
+        <WorkspaceSettings documentSessionLimit={sessionLimit} onDocumentSessionLimitChange={value => { documentSessions.trim(value, selectedIdRef.current); setSessionLimit(value); return saveDocumentSessionLimit(value); }} sidebar={sidebar} onSidebarChange={value => { setSidebar(value); return saveSidebarPreferences(value); }} latex={latex} onLatexChange={changeLatex} renderMermaid={renderMermaid} onRenderMermaidChange={(enabled) => { setRenderMermaid(enabled); return saveRenderMermaid(enabled); }} restoreReadingPosition={restoreReadingPosition} onRestoreReadingPositionChange={setRestoreReadingPosition} readingText={readingText} onReadingTextChange={setReadingText} readingMargin={readingMargin} onReadingMarginChange={setReadingMargin} cloud={cloudMode} semanticRefresh={semanticRefresh} onClose={() => setAiSettingsOpen(false)} />
       ) : safetyOpen ? (
         <DataSafety
           cloud={cloudMode}
@@ -4402,7 +4748,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               onChange={value => { if (value === "search") void openSidebarSearch(); else void browseInk(value); }} />
           </nav>}
           <div className="sidebar-scroll-region" onClickCapture={inkWorkspace ? guardNavigation : undefined}>
-          <div className="sidebar-search-host" hidden={!sidebarSearch}><LibrarySearch folders={folders} refreshKey={listRefresh} inputRef={sidebarSearchRef} onOpen={selectDocument} active={sidebarSearch && !libraryCollapsed} /></div>
+          <div className="sidebar-search-host" hidden={!sidebarSearch}><LibrarySearch folders={folders} refreshKey={listRefresh} inputRef={sidebarSearchRef} onOpen={(id) => selectDocument(id, true, false)} active={sidebarSearch && !libraryCollapsed} /></div>
           <div className="sidebar-directory-body" hidden={sidebarSearch}>
           {inTrash && <div className="panel-heading">
             <div className="library-title-group"><h2>回收站</h2><span className="total-count">{total}<small>篇</small></span></div>
@@ -4483,7 +4829,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
         <section id="reader-panel" ref={readerPanelRef} className="reader-panel" aria-label="文档工作台" tabIndex={-1}>
           {!inkWorkspace && documentTabs}
-          {selectedId && <ReadingProgress documentId={selectedId} restorePosition={restoreReadingPosition && readingAnchorTarget !== selectedId} />}
+          {selectedId && <ReadingProgress documentId={selectedId} restorePosition={restoreReadingPosition && readingAnchorTarget !== selectedId && !(cloudMode && (restoredSession?.id === selectedId || documentSessions.get(selectedId, currentDataEpoch())))} />}
           {selectedId && !inkWorkspace && <div className="workspace-location">
             <IconButton label="返回目录" disabled={closing} onClick={() => void returnToDirectory()}><Icon size={18}><path d="M20 12H4m6-6-6 6 6 6" /></Icon></IconButton>
             <span>{folders.find((folder) => folder.id === currentDoc?.folderId)?.name ?? "目录"}</span><WorkspaceIcon name="chevron" size={13} />{renderTitleControl(false)}
@@ -4500,7 +4846,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {graphMode && !selectedId ? null : !selectedId ? (
             <HomeShelf onArrange={() => { setHomeDirectoryOpen(false); setInkDirectory(false); }} cache={homeCache} view={homeView} refreshKey={homeRefresh} onDirtyChange={setHomeDirty} discardRevision={homeDiscardRevision} onOpenDocument={selectDocument} onImport={openImport} />
           ) : currentDoc && currentDoc.id !== selectedId ? (
-            <StatePanel kind="loading" title="正在打开织片…" />
+            cloudMode ? <MarkdownSkeleton variant="document" label="正在打开织片…" /> : <StatePanel kind="loading" title="正在打开织片…" />
           ) : trashPreview && currentDoc ? (
             <section className="preview-pane cloud-reader" aria-label="回收站文档预览">
               <header className="trash-callout" ref={documentHeadRef}>
@@ -4521,7 +4867,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 : <StatePanel kind="empty" title="暂无正文" />}
             </section>
           ) : detailLoading && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
-            <StatePanel kind="loading" title="正在打开织片…" />
+            cloudMode ? <MarkdownSkeleton variant="document" label="正在打开织片…" /> : <StatePanel kind="loading" title="正在打开织片…" />
           ) : detailError && (!currentDoc || (currentDoc.kind === "paper" && !currentPaper)) ? (
             <StatePanel kind="error" title="无法打开织片">
               {detailError}<br />
@@ -4546,6 +4892,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                   {cloudEditing
                     ? <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>
                     : <Button type="button" className="primary-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}>编辑</Button>}
+                  {cloudMode && !cloudEditing && !dirty && !metadataDirty && currentDoc.status === "ready" && !currentDoc.deletedAt && <CollaborationEntry key={currentDoc.id} documentId={currentDoc.id} title={currentDoc.title} onPendingChange={rememberCollaborativeDraft} onClose={async () => {
+                    const id = currentDoc.id;
+                    try {
+                      const fresh = await api.getDocument(id);
+                      if (selectedIdRef.current !== id || currentDocRef.current?.id !== id || dirtyRef.current || metadataDirtyRef.current) return false;
+                      installCurrentDocument(fresh); updateListItem(fresh); setDraft(draftOf(fresh)); return true;
+                    } catch { return false; }
+                  }} />}
                   <Button type="button" className={`favorite-button ${currentDoc.favorite ? "is-active" : ""}`} aria-pressed={currentDoc.favorite} onClick={() => void toggleFavorite()} disabled={organizationLocked || metadataDirty}><WorkspaceIcon name="star" size={17} />{currentDoc.favorite ? "取消收藏" : "收藏"}</Button>
                   {!inkWorkspace && <Button type="button" className="history-button" onClick={toggleDerived} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen} aria-controls="derived-knowledge">智能助手</Button>}
                   {!inkWorkspace && <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>}
@@ -4557,6 +4911,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 <h1 data-heading-offset={currentDoc.markdown.startsWith("# " + currentDoc.title + "\n") ? 0 : undefined}>{renderTitleControl(true)}</h1>
                 <div className="ink-article-actions">
                   <Button variant="primary" disabled={editorLocked} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="edit" size={15} />编辑</Button>
+                  {cloudMode && !cloudEditing && !dirty && !metadataDirty && currentDoc.status === "ready" && !currentDoc.deletedAt && <CollaborationEntry key={currentDoc.id} documentId={currentDoc.id} title={currentDoc.title} onPendingChange={rememberCollaborativeDraft} onClose={async () => {
+                    const id = currentDoc.id;
+                    try {
+                      const fresh = await api.getDocument(id);
+                      if (selectedIdRef.current !== id || currentDocRef.current?.id !== id || dirtyRef.current || metadataDirtyRef.current) return false;
+                      installCurrentDocument(fresh); updateListItem(fresh); setDraft(draftOf(fresh)); return true;
+                    } catch { return false; }
+                  }} />}
                   <Button variant="secondary" aria-pressed={currentDoc.favorite} disabled={organizationLocked || metadataDirty} onClick={() => void toggleFavorite()}><WorkspaceIcon name="star" size={15} />{currentDoc.favorite ? "取消收藏" : "收藏"}</Button>
                   <Button onClick={openTranslation}><WorkspaceIcon name="languages" size={15} />翻译</Button>
                   <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
@@ -4568,12 +4930,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 <div className="editor-toolbar">
                   <div className="markdown-toolbar-host" ref={setMarkdownToolbarHost} />
                   <div className={`save-indicator save-${saveState}`}><span aria-live="polite">{saveState === "saving" ? <><Spinner />正在保存</> : saveState === "saved" ? "已保存" : saveState === "error" ? "保存失败" : saveState === "conflict" ? "版本有变" : dirty ? "未保存" : "已同步"}</span><span className="editor-stats">{draft.markdown.length.toLocaleString("zh-CN")} 字符</span></div>
-                  <Button type="button" className="text-button save-button" aria-keyshortcuts="Meta+S Control+S" onClick={() => void saveNow()} disabled={!dirty || saveState === "saving" || saveState === "conflict"}>保存</Button>
+                  <Button type="button" className="text-button save-button" aria-keyshortcuts="Meta+S Control+S" onClick={() => void saveNow()} disabled={!dirty || saveState === "saving" || saveState === "conflict" || (cloudMode && (Boolean(activeSessionRef.current?.saving) || sessionScopeInvalidatedRef.current))}>保存</Button>
                 </div>
                 {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
-                {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
+                {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" disabled={Boolean(activeSessionRef.current?.saving)} onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
                 <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
-                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={<p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => setDraft((value) => value ? { ...value, markdown } : value)} readOnly={organizationSaving || savePhase === "saving"} /></Suspense></section>}
+                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={cloudMode ? <MarkdownSkeleton variant="editor" label="正在打开编辑器…" /> : <p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} session={cloudMode && editorSessionRef.current?.id === currentDoc.id ? editorSessionRef.current.snapshot : undefined} onSessionSnapshot={cloudMode ? snapshot => rememberEditor(currentDoc.id, snapshot) : undefined} value={draft.markdown} onChange={(markdown) => { if (selectedIdRef.current !== currentDoc.id) return; if (cloudMode && draftRef.current) draftRef.current = { ...draftRef.current, markdown }; setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={organizationSaving || savePhase === "saving" || (cloudMode && sessionScopeInvalidatedRef.current)} /></Suspense></section>}
                   {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview key={currentDoc.id} markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} analysis={analysis} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
                 </div>
               </div> : <>
@@ -4795,6 +5157,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       </main>
       </>}
     </div>
+    </WebSessionMode.Provider>
     </LatexSettings.Provider>
     </MermaidEnabled.Provider>
   );

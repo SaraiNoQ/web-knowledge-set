@@ -72,6 +72,12 @@ cleanup() {
   rm -rf -- "$CUSTOM_DATA_DIR" "$CUSTOM_DATA_DIR-backups" "$CUSTOM_DATA_DIR-diagnostics"
   rm -f -- "$(dirname "$CUSTOM_DATA_DIR")/.$(basename "$CUSTOM_DATA_DIR").zhiye.lock"
   rm -rf -- "$LAUNCHER_DIR"
+  # The clean-profile check above guarantees no prior library existed. Only
+  # on an ephemeral hosted CI runner, remove the app-specific support folder
+  # created by this run so debug and release checks can run sequentially.
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+    rm -rf -- "$APP_SUPPORT_DIR"
+  fi
   rm -f -- "$FILE_MARKER" "$INTENT_MARKER" "$ERROR_MARKER"
   rm -rf -- "$INSTALL_DIR"
 }

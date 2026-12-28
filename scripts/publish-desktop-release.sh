@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/desktop-release-anchor.sh"
-verify_desktop_dispatch_source
+verify_desktop_publish_source
 tag="v$VERSION"
 mkdir release-assets
 files=("Zhiye_${VERSION}_aarch64.dmg" "Zhiye_${VERSION}_aarch64.pkg" "Zhiye_${VERSION}_x64-setup.exe" "Zhiye_${VERSION}_amd64.deb" RELEASE_NOTES.md)
@@ -19,7 +19,7 @@ done
 (cd release-assets && sha256sum "${files[@]}" > SHA256SUMS)
 ensure_tag "$(anchor_tag)"
 ensure_tag "$tag"
-verify_desktop_dispatch_source
+verify_desktop_publish_source
 if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft > existing-release.json; then
   draft=$(jq -er '.isDraft | tostring' existing-release.json)
 else
@@ -39,7 +39,7 @@ for file in "${files[@]}"; do
 done
 if [[ "$draft" == true ]]; then
   cmp release-assets/SHA256SUMS downloaded-assets/SHA256SUMS
-  verify_desktop_dispatch_source
+  verify_desktop_publish_source
   test "$(tag_sha "$tag")" = "$SOURCE_SHA"
   gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=true
 fi
