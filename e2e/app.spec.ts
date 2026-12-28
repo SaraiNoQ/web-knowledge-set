@@ -1746,10 +1746,24 @@ test("desktop data safety shows the current knowledge-base path", async ({ page 
       },
     });
   }, dataDirectory);
+  const onboardingResponse = await page.request.get("/api/settings/onboarding");
+  const onboarding = await onboardingResponse.json() as { completed: boolean; revision: number };
+  if (onboarding.completed) {
+    const reset = await page.request.put("/api/settings/onboarding", {
+      data: { completed: false, revision: onboarding.revision },
+      headers: { "X-Zhiye-Data-Epoch": onboardingResponse.headers()["x-zhiye-data-epoch"] },
+    });
+    expect(reset.ok()).toBe(true);
+  }
   await page.goto("/");
-  const deferSetup = page.getByRole("button", { name: "稍后设置" });
-  if (await deferSetup.isVisible()) await deferSetup.click();
-  await page.getByRole("button", { name: "备份恢复", exact: true }).click();
+  const setup = page.getByRole("dialog", { name: "开始使用织页" });
+  await expect(setup.getByLabel("当前知识库路径", { exact: true })).toHaveText(dataDirectory);
+  await setup.getByRole("button", { name: "使用此位置", exact: true }).click();
+  await expect(setup).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "数据与存储", exact: true })).toBeVisible();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole("button", { name: "数据与存储", exact: true }).click();
   const location = page.getByLabel(`当前知识库路径：${dataDirectory}`, { exact: true });
   await expect(location).toBeVisible();
   await expect(location).toHaveAttribute("title", dataDirectory);

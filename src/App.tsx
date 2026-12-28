@@ -4145,12 +4145,12 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const guardNavigation = (event: React.MouseEvent<HTMLElement>) => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
-    if (homeDirtyRef.current && button && ["返回首页","资料库","知识地图","设置","备份恢复","研究","全部资料","我的收藏","论文","回收站","集合","标签","归档","新建笔记"].includes(button.dataset.navigation ?? button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "")) {
+    if (homeDirtyRef.current && button && ["返回首页","资料库","知识地图","设置","备份恢复","数据与存储","研究","全部资料","我的收藏","论文","回收站","集合","标签","归档","新建笔记"].includes(button.dataset.navigation ?? button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "")) {
       event.preventDefault(); event.stopPropagation();
       void confirmDiscardChanges("首页布置尚未保存，确定离开吗？").then(yes => { if (yes) button.click(); });
       return;
     }
-    if (!studyOpen || !button || !["返回首页","资料库","知识地图","设置","备份恢复"].includes(button.getAttribute("aria-label") ?? "")) return;
+    if (!studyOpen || !button || !["返回首页","资料库","知识地图","设置","备份恢复","数据与存储"].includes(button.getAttribute("aria-label") ?? "")) return;
     if (!studyDirtyRef.current) { setStudyOpen(false); return; }
     event.preventDefault(); event.stopPropagation();
     void dialogs.confirm("专题笔记尚未保存，确定离开吗？", {title:"存在未保存修改",confirmLabel:"放弃并离开"}).then((yes) => { if (yes) { studyDirtyRef.current=false;setStudyDirty(false);setStudyOpen(false);button.click(); } });
@@ -4271,7 +4271,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
         >
           <section className="bulk-import-card">
             <header>
-              <div><h2 id="bulk-import-title">导入</h2>{(paperImportOpen || bulkImportKind === "bundle") && <p>{paperImportOpen ? "保存论文，生成分页中文对照。" : "导入资料包；完整备份请到“备份恢复”。"}</p>}</div>
+              <div><h2 id="bulk-import-title">导入</h2>{(paperImportOpen || bulkImportKind === "bundle") && <p>{paperImportOpen ? "保存论文，生成分页中文对照。" : desktopRuntime ? "导入资料包；完整备份请到“数据与存储”。" : "导入资料包；完整备份请到“备份恢复”。"}</p>}</div>
               {bulkImportTask
                 ? <Button className="bulk-cancel-task" type="button" autoFocus onClick={cancelBulkImportTask}>{bulkImportTask === "validating" ? "取消校验" : "取消导入"}</Button>
                 : <Button type="button" autoFocus onClick={() => { if (paperImportOpen) setPaperImportOpen(false); else void closeBulkImport(); }} disabled={bulkImportBusy || paperImportBusy || captureImportBusy} aria-label="关闭导入">×</Button>}
