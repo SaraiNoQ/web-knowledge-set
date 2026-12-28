@@ -1,3 +1,5 @@
+import { handleCollaboration } from "./collaboration";
+import type { CollaborationEnv } from "./collaboration-access";
 import { cloudHistoryPage, cloudHistoryVersion, restoreCloudHistory } from "./document-history";
 import { uploadEditorImage } from "./editor-image";
 import { handleHome } from "./home";
@@ -64,7 +66,7 @@ interface AssetFetcher {
   fetch(request: Request): Promise<Response>;
 }
 
-export interface CloudEnv extends CaptureEnv {
+export interface CloudEnv extends CaptureEnv, CollaborationEnv {
   ASSETS: AssetFetcher;
   BACKUPS: R2Bucket;
   IMAGES: R2Bucket;
@@ -135,6 +137,10 @@ async function api(request: Request, env: CloudEnv, url: URL) {
   }
   if (epoch.startsWith("restore:")) {
     return json({ error: { code: "CLOUD_MAINTENANCE", message: "Cloud restore is in progress" } }, 503);
+  }
+  if (url.pathname === "/api/settings/collaboration" || /\/collaboration\//u.test(url.pathname)) {
+    const result = await handleCollaboration(request, env.DB, url, epoch, env);
+    if (result !== null) return json(result, 200, epoch);
   }
   if(url.pathname === "/api/home" || url.pathname.startsWith("/api/home/")) {
     if(request.method!=="GET" && request.headers.get(DATA_EPOCH_HEADER)!==epoch)return json({error:{code:"STALE_DATA_EPOCH",message:"资料库已变化，请刷新。"}},409,epoch);
@@ -558,7 +564,9 @@ export async function handleRequest(request: Request, env: CloudEnv) {
     }
     return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
   } catch (error) {
-    const failure = error instanceof CloudHttpError ? error : new CloudHttpError(500, "INTERNAL_ERROR", "Request failed");
+    const failure = error instanceof CloudHttpError ? error : /COLLAB_ACTIVE/u.test(String((error as Error)?.message))
+      ? new CloudHttpError(409, "COLLAB_ACTIVE", "An active collaboration session protects this document")
+      : new CloudHttpError(500, "INTERNAL_ERROR", "Request failed");
     return json({ error: { code: failure.code, message: failure.message, ...(failure.document ? { document: failure.document } : {}) } }, failure.status);
   }
 }

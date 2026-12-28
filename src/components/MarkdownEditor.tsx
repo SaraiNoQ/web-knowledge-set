@@ -2,7 +2,7 @@ import { applyHighlight, editorHighlights } from "../editor-highlight";
 import { HIGHLIGHT_COLORS, type HighlightColor } from "../markdown-highlight";
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
 import {
@@ -174,6 +174,15 @@ interface MarkdownEditorProps {
   onChange: (value: string) => void;
   readOnly?: boolean;
   toolbarHost?: HTMLElement | null;
+  session?: MarkdownEditorSession;
+  onSessionSnapshot?: (snapshot: MarkdownEditorSession) => void;
+}
+
+export interface MarkdownEditorSession {
+  state: { doc: string; selection: unknown; history: unknown };
+  scrollTop: number;
+  scrollLeft: number;
+  highlight: HighlightColor;
 }
 
 const paperTheme = EditorView.theme({
@@ -211,15 +220,15 @@ const paperTheme = EditorView.theme({
   ".cm-focused": { outline: "none" },
 });
 
-export interface MarkdownEditorHandle { isReady: () => boolean; jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
+export interface MarkdownEditorHandle { snapshot: () => MarkdownEditorSession | undefined; isUploading: () => boolean; isReady: () => boolean; jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
 
-export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost, documentId }, ref) {
+export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost, documentId, session, onSessionSnapshot }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<{ controller: AbortController; position: number } | null>(null);
   const [imageStatus, setImageStatus] = useState<{ message: string; error?: boolean }>();
-  const [selectedHighlight, setSelectedHighlight] = useState<HighlightColor>("yellow");
+  const [selectedHighlight, setSelectedHighlight] = useState<HighlightColor>(session?.highlight ?? "yellow");
   const [imageBusy, setImageBusy] = useState(false);
   const uploadImageRef = useRef<(file: File) => void>(() => undefined);
 
@@ -272,7 +281,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
   }, [documentId, readOnly]);
-  useImperativeHandle(ref, () => ({ isReady: () => Boolean(viewRef.current?.contentDOM.isConnected), jumpTo(offset, expectedSource) {
+  const snapshotRef = useRef(onSessionSnapshot);
+  snapshotRef.current = onSessionSnapshot;
+  const snapshot = (): MarkdownEditorSession | undefined => {
+    const view = viewRef.current;
+    if (!view) return;
+    return { state: view.state.toJSON({ history: historyField }), scrollTop: view.scrollDOM.scrollTop, scrollLeft: view.scrollDOM.scrollLeft, highlight: view.state.field(highlightColor) };
+  };
+  useImperativeHandle(ref, () => ({ snapshot, isUploading: () => Boolean(uploadRef.current), isReady: () => Boolean(viewRef.current?.contentDOM.isConnected), jumpTo(offset, expectedSource) {
     const view = viewRef.current;
     // Deferred preview can lag behind a local edit. Never apply an old offset
     // to a newer editor document, even before React has observed the edit.
@@ -298,9 +314,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
 
   useEffect(() => {
     if (!hostRef.current) return;
-    const view = new EditorView({
-      parent: hostRef.current,
-      state: EditorState.create({
+    const config = {
         doc: value,
         extensions: [
           lineNumbers(),
@@ -363,10 +377,24 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           }),
           paperTheme,
         ],
-      }),
-    });
+      };
+    // Only restore history if the snapshot exactly matches the live text.
+    // Otherwise external edits would replay undo operations against a different document.
+    let state = EditorState.create(config);
+    if (session?.state.doc === value.replace(/\r\n?/gu, "\n")) {
+      try { state = EditorState.fromJSON(session.state, config, { history: historyField }); }
+      catch { /* A stale or malformed snapshot falls back to a fresh editor. */ }
+    }
+    const view = new EditorView({ parent: hostRef.current, state });
     viewRef.current = view;
+    if (session?.state.doc === editorSource(view.state.doc)) {
+      view.dispatch({ effects: setHighlightColor.of(session.highlight) });
+      setTools({ active: INLINE_FORMATS.filter(item => inlineFormatActive(view.state, item.id)).map(item => item.id), undo: undoDepth(view.state) > 0, redo: redoDepth(view.state) > 0 });
+      view.requestMeasure({ read: () => null, write: () => { view.scrollDOM.scrollTop = session.scrollTop; view.scrollDOM.scrollLeft = session.scrollLeft; } });
+    }
     return () => {
+      const saved = snapshot();
+      if (saved) snapshotRef.current?.(saved);
       const upload = uploadRef.current;
       uploadRef.current = null;
       upload?.controller.abort();

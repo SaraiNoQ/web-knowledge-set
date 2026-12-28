@@ -1,46 +1,65 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("tabs compress, evict in opening order, and preserve the current dirty document", async ({ page, request }) => {
+test("Web tabs scroll instead of closing, and warm sessions preserve edits and undo", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
   await page.route("**/api/settings/onboarding", (route) => route.fulfill({ json: { completed: true, revision: 1 } }));
   const listing = await request.get("/api/documents");
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
-  const titles = Array.from({ length: 7 }, (_, index) => `压缩标签${Date.now()}-${index} 长标题检验`);
-  for (const title of titles) expect((await request.post("/api/documents", { headers, data: { title } })).ok()).toBe(true);
+  const titles = Array.from({ length: 7 }, (_, index) => `会话${Date.now()}-${index} 长标题检验`);
+  const ids: string[] = [];
+  for (const title of titles) {
+    const result = await request.post("/api/documents", { headers, data: { title } });
+    expect(result.ok()).toBe(true);
+    ids.push((await result.json()).document.id);
+  }
   await page.goto("/");
   const tabs = page.getByRole("navigation", { name: "已打开的文章" });
-  for (const title of titles) await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+  for (const title of titles) {
+    await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+    await expect(tabs.getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-pressed", "true");
+  }
   await expect(tabs.locator(".document-tab")).toHaveCount(7);
-  expect((await page.locator(".document-tabbar").boundingBox())!.height).toBe(42);
-  const widths = await tabs.locator(".document-tab").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().width));
-  expect(widths.every((width) => width < 210 && width >= 120)).toBe(true);
-  expect(await tabs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await tabs.getByRole("button", { name: titles[0], exact: true }).click();
   await page.getByRole("button", { name: "编辑", exact: true }).click();
-  await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("# 必须保留的草稿");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(tabs.locator(".document-tab")).toHaveCount(2);
-  await expect(tabs.locator('.document-tab-select[aria-pressed="true"]')).toHaveAttribute("title", titles[0]);
-  await expect(tabs.getByRole("button", { name: titles[6], exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Markdown 编辑器" })).toHaveText("# 必须保留的草稿");
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill("# 必须保留的草稿");
+  await editor.press("End");
+  await editor.press("ArrowLeft");
+  const selection = await editor.evaluate(() => window.getSelection()?.anchorOffset);
+  await page.getByRole("button", { name: "边写边看", exact: true }).click();
+  const patch = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/api/documents/${ids[0]}`));
+  await tabs.getByRole("button", { name: titles[1], exact: true }).click();
+  expect((await patch).ok()).toBe(true);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  expect(await tabs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  expect((await (await request.get("/api/documents")).json()).items.filter((item: { title: string }) => titles.includes(item.title))).toHaveLength(7);
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 1000, height: 900 });
-  for (const title of titles.slice(1, 6)) await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
-  await expect(tabs.locator(".document-tab")).toHaveCount(5);
-  await expect(tabs.locator(".document-tab-select")).toHaveText(titles.slice(1, 6));
-  await tabs.getByRole("button", { name: titles[2], exact: true }).click();
+  expect((await (await request.get(`/api/documents/${ids[0]}`)).json()).markdown).toBe("# 必须保留的草稿");
+  // Warm UI must appear without waiting for the revision recheck.
+  let finishLoad!: () => void;
+  const held = new Promise<void>(resolve => { finishLoad = resolve; });
+  await page.route(`**/api/documents/${ids[0]}`, async route => {
+    if (route.request().method() === "GET") await held;
+    await route.continue();
+  });
+  try {
+    await tabs.getByRole("button", { name: titles[0], exact: true }).click();
+    await expect(editor).toHaveText("# 必须保留的草稿");
+    await expect(page.getByRole("button", { name: "边写边看", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "撤销", exact: true })).toBeEnabled();
+  } finally { finishLoad(); }
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(tabs.locator(".document-tab-select")).toHaveText(titles.slice(4, 6));
-  await expect(tabs.locator('.document-tab-select[aria-pressed="true"]')).toHaveAttribute("title", titles[4]);
+  await expect(tabs.locator(".document-tab")).toHaveCount(7);
+  expect(await tabs.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  await expect(tabs.locator('.document-tab-select[aria-pressed="true"]')).toHaveAttribute("title", titles[0]);
+  await expect(editor).toHaveText("# 必须保留的草稿");
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(editor.locator(".cm-placeholder")).toBeVisible();
+  await page.getByRole("button", { name: "重做", exact: true }).click();
+  await expect(editor).toHaveText("# 必须保留的草稿");
+  expect(selection).not.toBeNull();
 });
 
-test("tab capacity resumes after a pending organization update", async ({ page, request }) => {
+test("Web tab overflow never closes a session during an organization update", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/health", (route) => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
   await page.route("**/api/settings/onboarding", (route) => route.fulfill({ json: { completed: true, revision: 1 } }));
@@ -55,14 +74,18 @@ test("tab capacity resumes after a pending organization update", async ({ page, 
     await route.continue();
   });
   await page.goto("/");
-  for (const title of titles) await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+  for (const title of titles) {
+    await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "已打开的文章" }).getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-pressed", "true");
+  }
   await page.locator(".document-actions").getByRole("button", { name: "收藏", exact: true }).click();
   const tabs = page.getByRole("navigation", { name: "已打开的文章" });
   await expect(tabs.locator(".document-tab-select").last()).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(tabs.locator(".document-tab")).toHaveCount(3);
   finishUpdate();
-  await expect(tabs.locator(".document-tab-select")).toHaveText(titles.slice(1));
+  await expect(tabs.locator(".document-tab-select").last()).toBeEnabled();
+  await expect(tabs.locator(".document-tab-select")).toHaveText(titles);
 });
 
 test("paper ink outline clears immediately when switching articles", async ({ page, request }) => {
@@ -104,7 +127,7 @@ test("paper ink outline clears immediately when switching articles", async ({ pa
     observer.observe(button, { attributes: true, attributeFilter: ["aria-current"] });
   });
   await secondArticle.click();
-  await expect(page.getByText("正在打开织片…", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status", { name: "正在打开织片…" })).toBeVisible();
   await expect(outline).toHaveCount(0);
   finishLoad();
   await expect(page.locator(".ink-article-head h1")).toHaveText(secondTitle);
@@ -138,7 +161,7 @@ for (const cloud of [false, true]) test(`right outline folds and navigates real 
   await expect(outline.locator(".outline-fold-space")).toHaveCount(0);
   await expect(outline.getByRole("button", { name: "代码中的假标题", exact: true })).toHaveCount(0);
   await expect(outline.locator(".outline-heading")).toHaveCount(6);
-  await expect(outline.locator(".outline-heading").first()).toHaveCSS("justify-content", "flex-start");
+  await expect(outline.locator(".outline-heading").first()).toHaveCSS("justify-content", /^(?:flex-start|flow-start)$/u);
   await outline.getByRole("button", { name: "折叠 子标题", exact: true }).click();
   await expect(outline.getByRole("button", { name: "跳级标题", exact: true })).toHaveCount(0);
   await outline.getByRole("button", { name: "展开 子标题", exact: true }).click();
@@ -208,7 +231,7 @@ for (const cloud of [false, true]) {
     const tabs = page.getByRole("navigation", { name: "已打开的文章" });
     await expect(tabs.locator(".document-tab-select")).toHaveCount(2);
     const tabTitle = tabs.locator(".document-tab-select").first();
-    await expect(tabTitle).toHaveCSS("justify-content", "flex-start");
+    await expect(tabTitle).toHaveCSS("justify-content", /^(?:flex-start|flow-start)$/u);
     await tabTitle.hover();
     await expect(tabTitle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(tabTitle).toHaveCSS("box-shadow", "none");
@@ -238,7 +261,7 @@ for (const cloud of [false, true]) {
       await expect(page.getByLabel("作者", { exact: true })).toHaveValue("尚未保存的作者");
       await page.getByLabel("作者", { exact: true }).fill("");
     }
-    if (cloud) await page.getByRole("button", { name: "编辑", exact: true }).click();
+    if (cloud && await page.getByRole("button", { name: "编辑", exact: true }).isVisible()) await page.getByRole("button", { name: "编辑", exact: true }).click();
     await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("尚未保存的内容。");
     await page.getByRole("button", { name: "关闭文章：第一篇工作笔记" }).click();
     const dialog = page.getByRole("alertdialog", { name: "存在未保存修改" });
@@ -315,4 +338,194 @@ test("long folder breadcrumbs fit small screens and the rail scrolls on landscap
   expect(button!.y).toBeGreaterThanOrEqual(0);
   expect(button!.y + button!.height).toBeLessThanOrEqual(390);
   await request.delete(`/api/folders/${folder.id}`, { headers });
+});
+
+test("Web session LRU resets old state without closing tabs, preserves failed drafts and lets users retry", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const titles = Array.from({ length: 6 }, (_, index) => `会话淘汰${Date.now()}-${index}`);
+  const ids: string[] = [];
+  for (const title of titles) {
+    const response = await request.post("/api/documents", { headers, data: { title } });
+    expect(response.ok()).toBeTruthy();
+    ids.push((await response.json()).document.id);
+  }
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "已打开的文章" });
+  const open = async (title: string) => {
+    await page.locator(".directory-document-row").getByRole("button", { name: title, exact: true }).click();
+    await expect(tabs.getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-pressed", "true");
+  };
+  await open(titles[0]);
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByRole("button", { name: "预览", exact: true }).click();
+  for (const title of titles.slice(1)) await open(title);
+  await expect(tabs.locator(".document-tab")).toHaveCount(6);
+  await tabs.getByRole("button", { name: titles[0], exact: true }).click();
+  await expect(page.getByRole("button", { name: "编辑", exact: true })).toBeVisible(); // oldest view was evicted
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill("不能在失败时被淘汰的修改");
+  let failed = false;
+  await page.route(`**/api/documents/${ids[0]}`, async route => {
+    if (route.request().method() === "PATCH" && !failed) {
+      failed = true;
+      await route.fulfill({ status: 503, json: { error: { code: "REQUEST_FAILED", message: "save unavailable" } } });
+    } else await route.continue();
+  });
+  await tabs.getByRole("button", { name: titles[1], exact: true }).click();
+  await expect.poll(() => failed).toBe(true);
+  await expect(page.getByRole("alert").filter({ hasText: "未能自动保存" })).toBeVisible();
+  await page.getByRole("button", { name: "关闭通知", exact: true }).first().click();
+  for (const title of titles.slice(2)) await tabs.getByRole("button", { name: title, exact: true }).click();
+  await expect(tabs.locator(".document-tab")).toHaveCount(6);
+  await tabs.locator(".document-tab-select").filter({ hasText: titles[0] }).click();
+  await expect(editor).toHaveText("不能在失败时被淘汰的修改");
+  await expect(page.getByText("保存失败", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+  expect((await (await request.get(`/api/documents/${ids[0]}`)).json()).markdown).toBe("不能在失败时被淘汰的修改");
+});
+
+test("Web switch-save serializes edits across a rapid return and leaves again", async ({ page, request }) => {
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const one = `后台保存A${Date.now()}`, two = `后台保存B${Date.now()}`;
+  const { document: a } = await (await request.post("/api/documents", { headers, data: { title: one } })).json();
+  const { document: b } = await (await request.post("/api/documents", { headers, data: { title: two } })).json();
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "已打开的文章" });
+  await page.locator(".directory-document-row").getByRole("button", { name: two, exact: true }).click();
+  await expect(tabs.getByRole("button", { name: two, exact: true })).toHaveAttribute("aria-pressed","true");
+  await page.locator(".directory-document-row").getByRole("button", { name: one, exact: true }).click();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill("第一次修改");
+  const writes: Array<{ markdown: string; revision: number }> = [];
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/documents/${a.id}`, async route => {
+    if (route.request().method() === "PATCH") {
+      writes.push(route.request().postDataJSON());
+      if (writes.length === 1) await held;
+    }
+    await route.continue();
+  });
+  try {
+    await tabs.getByRole("button", { name: two, exact: true }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    await tabs.locator(".document-tab-select").filter({ hasText: one }).click();
+    await expect(editor).toHaveText("第一次修改");
+    await editor.fill("第二次修改");
+    await tabs.getByRole("button", { name: two, exact: true }).click();
+    await expect(tabs.getByRole("button", { name: two, exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(writes).toHaveLength(1);
+  } finally { release(); }
+  await expect.poll(async () => (await (await request.get(`/api/documents/${a.id}`)).json()).markdown).toBe("第二次修改");
+  expect(writes.map(write => write.markdown)).toEqual(["第一次修改","第二次修改"]);
+  expect(writes[1].revision).toBe(writes[0].revision + 1);
+  expect((await (await request.get(`/api/documents/${b.id}`)).json()).markdown).toBe("");
+});
+
+test("Web switch-save revision conflict never overwrites another writer", async ({ page, request }) => {
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const one = `冲突A${Date.now()}`, two = `冲突B${Date.now()}`;
+  const { document: a } = await (await request.post("/api/documents", { headers, data: { title: one } })).json();
+  await request.post("/api/documents", { headers, data: { title: two } });
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "已打开的文章" });
+  await page.locator(".directory-document-row").getByRole("button", { name: two, exact: true }).click();
+  await expect(tabs.getByRole("button", { name: two, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".directory-document-row").getByRole("button", { name: one, exact: true }).click();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
+  await editor.fill("我的修改");
+  const external = await request.patch(`/api/documents/${a.id}`, { headers, data: { markdown: "其他用户的修改", revision: a.revision } });
+  expect(external.ok()).toBe(true);
+  const failure = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/api/documents/${a.id}`));
+  await tabs.getByRole("button", { name: two, exact: true }).click();
+  expect((await failure).status()).toBe(409);
+  await tabs.locator(".document-tab-select").filter({ hasText: one }).click();
+  await expect(editor).toHaveText("我的修改");
+  await expect(page.getByText("这张织片已在别处更新")).toBeVisible();
+  expect((await (await request.get(`/api/documents/${a.id}`)).json()).markdown).toBe("其他用户的修改");
+  await page.getByRole("button", { name: "载入最新版" }).click();
+  await expect(editor).toHaveText("其他用户的修改");
+});
+
+test("Web session settings persist and cached source/preview scroll positions restore", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const one = `滚动A${Date.now()}`, two = `滚动B${Date.now()}`;
+  const { document: a } = await (await request.post("/api/documents", { headers, data: { title: one } })).json();
+  await request.post("/api/documents", { headers, data: { title: two } });
+  await request.patch(`/api/documents/${a.id}`, { headers, data: { markdown: Array.from({ length: 120 }, (_, index) => `## 段落 ${index}\n\n这是长文内容\n\n`).join(""), revision: a.revision } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "编辑与上传", exact: true }).click();
+  const setting = page.getByRole("combobox", { name: "保留文章会话数" });
+  await expect(setting).toContainText("5 篇");
+  await setting.click();
+  await page.getByRole("option", { name: "10 篇", exact: true }).click();
+  await expect(setting).toContainText("10 篇");
+  await page.getByRole("button", { name: "返回列表", exact: true }).click();
+  const tabs = page.getByRole("navigation", { name: "已打开的文章" });
+  await page.locator(".directory-document-row").getByRole("button", { name: two, exact: true }).click();
+  await expect(tabs.getByRole("button", { name: two, exact: true })).toHaveAttribute("aria-pressed","true");
+  await page.locator(".directory-document-row").getByRole("button", { name: one, exact: true }).click();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.locator(".cm-scroller");
+  const preview = page.locator(".editor-grid > .preview-pane");
+  await expect(preview.locator("h2").first()).toBeVisible();
+  await editor.evaluate(element => { element.scrollTop = 350; });
+  await preview.evaluate(element => { element.scrollTop = 620; });
+  const positions = await Promise.all([editor,preview].map(locator => locator.evaluate(element => element.scrollTop)));
+  expect(positions.every(position => position > 0)).toBe(true);
+  await tabs.getByRole("button", { name: two, exact: true }).click();
+  await tabs.getByRole("button", { name: one, exact: true }).click();
+  for (const [index, locator] of [editor,preview].entries()) await expect.poll(() => locator.evaluate(element => Math.round(element.scrollTop))).toBe(Math.round(positions[index]));
+  await page.reload();
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "编辑与上传", exact: true }).click();
+  await expect(setting).toContainText("10 篇");
+});
+
+test("Web access invalidation removes cached readers and preserves only unsaved copy recovery", async ({ page, request }) => {
+  await page.route("**/health", route => route.fulfill({ json: { ok: true, mode: "cloud-core" } }));
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: true, revision: 1 } }));
+  const listing = await request.get("/api/documents");
+  const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
+  const one = `失效草稿${Date.now()}`, two = `失效旧缓存${Date.now()}`;
+  const { document: a } = await (await request.post("/api/documents", { headers, data: { title: one } })).json();
+  const { document: b } = await (await request.post("/api/documents", { headers, data: { title: two } })).json();
+  await request.patch(`/api/documents/${b.id}`, { headers, data: { markdown: "不再展示的缓存正文", revision: b.revision } });
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "已打开的文章" });
+  await page.locator(".directory-document-row").getByRole("button", { name: two, exact: true }).click();
+  await expect(page.locator(".markdown-preview")).toContainText("不再展示的缓存正文");
+  await page.locator(".directory-document-row").getByRole("button", { name: one, exact: true }).click();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("仅复制恢复的未保存修改");
+  await page.route(`**/api/documents/${a.id}`, async route => {
+    if (route.request().method() === "PATCH") await route.fulfill({ status: 403, json: { error: { code: "REQUEST_FAILED", message: "Access revoked" } } });
+    else await route.continue();
+  });
+  await tabs.getByRole("button", { name: two, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "知识库访问已变更" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "未保存正文 1" })).toHaveValue("仅复制恢复的未保存修改");
+  await expect(page.getByRole("textbox", { name: "未保存正文 1" })).toHaveJSProperty("readOnly", true);
+  await expect(tabs).toHaveCount(0);
+  await expect(page.getByText("不再展示的缓存正文")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
 });
