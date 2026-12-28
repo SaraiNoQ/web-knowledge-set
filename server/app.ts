@@ -1397,6 +1397,9 @@ export function createApp(options: AppOptions) {
     } else if (request.method === "POST" && /^\/api\/documents\/[^/]+\/assets$/u.test(pathname)) {
       if (!sameOrigin(request)) throw new HttpError(403, "ORIGIN_REJECTED", "Cross-origin mutations are not allowed");
       if (request.headers["content-type"] !== EDITOR_IMAGE_MIME) throw new HttpError(415, "EDITOR_IMAGE_INVALID", "Expected a PNG image");
+    } else if (pathname === "/api/desktop/videos" && request.method === "POST" && options.onDesktopCloseReady) {
+      if (!sameOrigin(request)) throw new HttpError(403, "ORIGIN_REJECTED", "Cross-origin mutations are not allowed");
+      if (request.headers["content-type"] !== "application/octet-stream") throw new HttpError(415, "VIDEO_FORMAT_UNSUPPORTED", "Expected local video bytes");
     } else guardMutation(request);
     const enteringEpoch = request.headers[DATA_EPOCH_HEADER.toLowerCase()];
     assertDataEpoch(enteringEpoch);
