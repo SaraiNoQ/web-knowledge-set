@@ -121,7 +121,7 @@ const cargo = run(process.env.CARGO || (existsSync(rustupCargo) ? rustupCargo : 
   "aarch64-apple-darwin",
 ], resolve(root, "src-tauri"));
 const rust = cargo.packages
-  .filter((item) => item.source)
+  .filter((item) => item.source || item.name === "tauri-plugin-single-instance")
   .map((item) => {
     const dependency = {
       name: item.name,

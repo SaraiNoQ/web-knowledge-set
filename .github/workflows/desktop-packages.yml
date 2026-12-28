@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11 xdotool
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11 xdotool sqlite3
       - name: Cache Rust dependency downloads
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
@@ -77,6 +77,10 @@ jobs:
           set -euo pipefail
           pnpm install --frozen-lockfile
           node scripts/check-delivery.mjs
+      - name: Verify Linux single-instance D-Bus handoff and rejection
+        if: matrix.platform == 'linux'
+        run: |
+          dbus-run-session -- cargo test --locked --release --manifest-path src-tauri/Cargo.toml -p tauri-plugin-single-instance --features deep-link --test dbus_errors -- --ignored --nocapture
       - name: Generate icons and build installer
         env:
           BUNDLE: ${{ matrix.platform == 'windows' && 'nsis' || 'deb' }}
@@ -113,16 +117,35 @@ jobs:
             export XDG_DATA_HOME="$RUNNER_TEMP/zhiye-smoke-data"
             /usr/bin/zhiye >"$RUNNER_TEMP/zhiye-linux-smoke.log" 2>&1 & app=$!
             trap "kill $app 2>/dev/null || true" EXIT
+            ready=0
             for _ in $(seq 1 40); do
               for child in $(pgrep -P "$app" || true); do
                 if [[ "$(readlink "/proc/$child/exe" || true)" == /usr/bin/zhiye-node ]] &&
                    xdotool search --onlyvisible --all --pid "$app" --name "织页" >/dev/null; then
-                  exit 0
+                  ready=1
+                  break 2
                 fi
               done
               if ! kill -0 "$app" 2>/dev/null; then break; fi
               sleep 2
             done
+            if [ "$ready" = 1 ]; then
+              # Two simultaneous secondaries must forward to this primary and exit;
+              # the forwarded capture is observable in its local database.
+              uri="zhiye://capture?url=https%3A%2F%2Fexample.com%2F%3Fzhiye-linux-handoff%3D1"
+              timeout 30 /usr/bin/zhiye "$uri" & second=$!
+              timeout 30 /usr/bin/zhiye "$uri" & third=$!
+              wait "$second"
+              wait "$third"
+              kill -0 "$app"
+              for _ in $(seq 1 30); do
+                db="$XDG_DATA_HOME/io.github.sarainoq.zhiye/zhiye.sqlite3"
+                if [ -f "$db" ] && sqlite3 "$db" "SELECT source_url FROM documents" | grep -Fxq "https://example.com/?zhiye-linux-handoff=1"; then
+                  exit 0
+                fi
+                sleep 1
+              done
+            fi
             xwininfo -root -tree || true
             ps -o pid,ppid,comm --ppid "$app" || true
             cat "$RUNNER_TEMP/zhiye-linux-smoke.log"

@@ -230,7 +230,9 @@ fn process_exists(pid: u32) -> bool {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 // Reject unknown output rather than clearing a possibly live lock.
                 if stdout.lines().any(|line| line.starts_with('"')) {
-                    return stdout.lines().any(|line| line.split(',').nth(1) == Some(expected.as_str()));
+                    return stdout
+                        .lines()
+                        .any(|line| line.split(',').nth(1) == Some(expected.as_str()));
                 }
                 !stdout.starts_with("INFO:")
             })
@@ -408,13 +410,13 @@ fn sync_parent(path: &Path) -> std::io::Result<()> {
 fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
-            return Err("桌面启动配置路径不安全。".to_string())
+            return Err("桌面启动配置路径不安全。".to_string());
         }
         Ok(_) if !replace => {
-            return Err("桌面数据目录已经配置；已有知识库请通过完整备份恢复迁移。".to_string())
+            return Err("桌面数据目录已经配置；已有知识库请通过完整备份恢复迁移。".to_string());
         }
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            return Err("桌面启动配置路径无法访问。".to_string())
+            return Err("桌面启动配置路径无法访问。".to_string());
         }
         _ => {}
     }
@@ -456,8 +458,7 @@ fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Resul
                 return Err("无法完成桌面启动配置。".to_string());
             }
         }
-        if sync_parent(parent).is_err()
-        {
+        if sync_parent(parent).is_err() {
             if !replace {
                 let _ = fs::remove_file(path);
             }
@@ -517,8 +518,7 @@ fn clear_pending_migration(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Ok(()) => {
             if let Some(parent) = path.parent() {
-                sync_parent(parent)
-                    .map_err(|_| "无法同步数据目录迁移状态。".to_string())?;
+                sync_parent(parent).map_err(|_| "无法同步数据目录迁移状态。".to_string())?;
             }
             Ok(())
         }
@@ -1055,11 +1055,11 @@ mod tests {
         assert!(!overlaps(&root.join("other"), &selected));
         let candidate = root.join("archive");
         let old_data = root.join("archive-backups");
-        assert!(related_paths(&candidate)
-            .iter()
-            .any(|left| related_paths(&old_data)
+        assert!(related_paths(&candidate).iter().any(|left| {
+            related_paths(&old_data)
                 .iter()
-                .any(|right| overlaps(left, right))));
+                .any(|right| overlaps(left, right))
+        }));
         fs::write(&config, br#"{"version":2,"data_dir":"relative"}"#).unwrap();
         assert!(read_launcher(&config).is_err());
         fs::remove_dir_all(root).unwrap();

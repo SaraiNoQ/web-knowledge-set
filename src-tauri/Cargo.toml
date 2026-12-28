@@ -20,7 +20,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-single-instance = { path = "vendor/tauri-plugin-single-instance", features = ["deep-link"] }
 # Pin the upstream ZIP security fix until it reaches a crates.io release.
 tauri-plugin-updater = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "ba98bfadc4c868c9a7e1a226c83af528e1f11b89" }
 uuid = { version = "1", features = ["v4"] }
@@ -34,3 +34,8 @@ security-framework = "3"
 [dev-dependencies]
 base64 = "0.22"
 minisign-verify = "0.2.5"
+
+[workspace]
+members = ["vendor/tauri-plugin-single-instance"]
+default-members = ["."]
+resolver = "2"

@@ -356,3 +356,24 @@ test("desktop first launch only confirms a data location", async ({ page }) => {
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "开始使用织页" })).toHaveCount(0);
 });
+
+test("desktop cold capture is retained when the first-run data dialog is visible", async ({ page }) => {
+  await page.unroute("**/api/settings/onboarding");
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: false, revision: 0 } }));
+  await page.addInitScript(() => {
+    let pending = [{ kind: "capture", url: "https://example.com/desktop-first-run-deep-link" }];
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      value: { invoke: async (command: string) => {
+        if (command === "get_data_directory") return "/example/DATA";
+        if (command === "take_external_intents") { const intents = pending; pending = []; return intents; }
+        return [];
+      } },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("dialog", { name: "开始使用织页" })).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => {
+    const result = await fetch("/api/documents?page=1").then(response => response.json());
+    return result.items.some((item: { sourceUrl: string }) => item.sourceUrl === "https://example.com/desktop-first-run-deep-link");
+  }), { timeout: 10_000 }).toBe(true);
+});

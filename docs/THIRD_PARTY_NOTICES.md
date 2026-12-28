@@ -530,6 +530,7 @@ This inventory is generated from the locked production dependency metadata. Bund
 | shlex | 2.0.1 | MIT OR Apache-2.0 | comex <comexk@gmail.com>, Fenhl <fenhl@fenhl.net>, Adrian Taylor <adetaylor@chromium.org>, Alex Touchet <alextouchet@outlook.com>, Daniel Parks <dp+git@oxidized.org>, Garrett Berg <googberg@gmail.com> | https://github.com/comex/rust-shlex |
 | simd-adler32 | 0.3.10 | MIT | Marvin Countryman <me@maar.vin> | https://github.com/mcountryman/simd-adler32 |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | Hans Kratz <hans@appfour.com> | https://github.com/rusticstuff/simdutf8 |
+| signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 | Michal 'vorner' Vaner <vorner@vorner.cz>, Masaki Hara <ackie.h.gmai@gmail.com> | https://github.com/vorner/signal-hook |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 | Frank Denis <github@pureftpd.org> | https://github.com/jedisct1/rust-siphash |
 | slab | 0.4.12 | MIT | Carl Lerche <me@carllerche.com> | https://github.com/tokio-rs/slab |
 | smallvec | 1.16.4 | MIT OR Apache-2.0 | The Servo Project Developers | https://github.com/servo/rust-smallvec |
@@ -617,3 +618,11 @@ This inventory is generated from the locked production dependency metadata. Bund
 | zerovec | 0.11.9 | Unicode-3.0 | The ICU4X Project Developers | https://github.com/unicode-org/icu4x |
 | zlib-rs | 0.6.8 | Zlib | — | https://github.com/trifectatechfoundation/zlib-rs |
 | zmij | 1.0.23 | MIT | David Tolnay <dtolnay@gmail.com> | https://github.com/dtolnay/zmij |
+| windows-link | 0.101.0 | MIT OR Apache-2.0 | — | https://github.com/microsoft/windows-rs |
+| windows-sys | 0.101.0 | MIT OR Apache-2.0 | — | https://github.com/microsoft/windows-rs |
+| zbus | 6.9.0 | MIT | Zeeshan Ali Khan <zeenix@z-gala.xyz> | https://github.com/z-galaxy/zbus/ |
+| zbus_macros | 6.9.0 | MIT | Marc-André Lureau <marcandre.lureau@redhat.com>, Zeeshan Ali Khan <zeenix@z-gala.xyz> | https://github.com/z-galaxy/zbus/ |
+| zbus_utils | 6.2.0 | MIT | Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocaine.ninja> | https://github.com/z-galaxy/zbus/ |
+| zcheapstr | 1.4.0 | MIT | Zeeshan Ali Khan <zeeshanak@gnome.org> | https://github.com/z-galaxy/zcheapstr/ |
+| zocket | 0.2.2 | MIT | Zeeshan Ali Khan <zeenix@gmail.com> | https://github.com/z-galaxy/zocket |
+| zruntime | 0.2.5 | MIT | Zeeshan Ali Khan <zeeshanak@gnome.org> | https://github.com/z-galaxy/zruntime |

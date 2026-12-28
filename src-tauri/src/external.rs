@@ -243,7 +243,8 @@ fn write_smoke_marker(app: &tauri::AppHandle, names: Option<Vec<String>>) {
     if std::env::var("ZHIYE_DESKTOP_SMOKE").as_deref() != Ok("1") {
         return;
     }
-    if let (Ok(data_dir), Some(names)) = (app.path().app_data_dir(), names) {
+    if let (Ok(data_dir), Some(names)) = (app.path().app_cache_dir(), names) {
+        let _ = fs::create_dir_all(&data_dir);
         let _ = fs::write(data_dir.join(".desktop-smoke-files"), names.join("\n"));
     }
 }
@@ -251,7 +252,7 @@ fn write_smoke_marker(app: &tauri::AppHandle, names: Option<Vec<String>>) {
 #[cfg(debug_assertions)]
 pub(crate) fn write_smoke_stage(app: &tauri::AppHandle, stage: &str) {
     if std::env::var("ZHIYE_DESKTOP_SMOKE").as_deref() == Ok("1") {
-        if let Ok(data_dir) = app.path().app_data_dir() {
+        if let Ok(data_dir) = app.path().app_cache_dir() {
             let _ = fs::create_dir_all(&data_dir);
             if let Ok(mut marker) = fs::OpenOptions::new()
                 .create(true)
@@ -267,7 +268,7 @@ pub(crate) fn write_smoke_stage(app: &tauri::AppHandle, stage: &str) {
 #[cfg(debug_assertions)]
 pub(crate) fn write_smoke_error(app: &tauri::AppHandle, details: &str) {
     if std::env::var("ZHIYE_DESKTOP_SMOKE").as_deref() == Ok("1") {
-        if let Ok(data_dir) = app.path().app_data_dir() {
+        if let Ok(data_dir) = app.path().app_cache_dir() {
             let _ = fs::create_dir_all(&data_dir);
             let _ = fs::write(data_dir.join(".desktop-smoke-error"), details);
         }
@@ -457,14 +458,17 @@ pub(crate) fn read_external_text(
         Some(FileKind::Bookmarks) => FileKind::Bookmarks,
         _ => return Err("文件令牌无效或已使用".to_owned()),
     };
-    let file = files.get_mut(&token)
+    let file = files
+        .get_mut(&token)
         .filter(|file| file.kind == expected && !file.text_consumed)
         .ok_or_else(|| "文件令牌无效或已使用".to_owned())?;
     file.text_consumed = true;
     let content = String::from_utf8(std::mem::take(&mut file.bytes))
         .map_err(|_| "文件不是 UTF-8 文本".to_owned())?;
     let name = file.name.clone();
-    if expected != FileKind::Markdown { files.remove(&token); }
+    if expected != FileKind::Markdown {
+        files.remove(&token);
+    }
     Ok(ExternalText { name, content })
 }
 
@@ -477,8 +481,8 @@ fn read_relative_image(source: &Path, relative: &str) -> Result<Vec<u8>, String>
         return Err("不支持的本地图片路径".into());
     }
     let relative = Path::new(relative);
-    let root = fs::canonicalize(source.parent().ok_or("无效文件路径")?)
-        .map_err(|_| "无法读取图片目录")?;
+    let root =
+        fs::canonicalize(source.parent().ok_or("无效文件路径")?).map_err(|_| "无法读取图片目录")?;
     let mut path = root.clone();
     for part in relative.components() {
         match part {
@@ -486,41 +490,78 @@ fn read_relative_image(source: &Path, relative: &str) -> Result<Vec<u8>, String>
             std::path::Component::CurDir => continue,
             _ => return Err("图片必须在 Markdown 所在目录内".into()),
         }
-        if fs::symlink_metadata(&path).map_err(|_| "本地图片不存在")?.file_type().is_symlink() {
+        if fs::symlink_metadata(&path)
+            .map_err(|_| "本地图片不存在")?
+            .file_type()
+            .is_symlink()
+        {
             return Err("不支持符号链接图片".into());
         }
     }
-    let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let is_video = matches!(ext.as_str(), "mp4" | "webm");
     if !is_video && !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
         return Err("仅支持 PNG、JPEG、WebP、MP4 和 WebM".into());
     }
     let canonical = fs::canonicalize(&path).map_err(|_| "无法读取本地图片")?;
-    if !canonical.starts_with(&root) || canonical == root || !fs::metadata(&canonical).map_err(|_| "无法读取本地图片")?.is_file() {
+    if !canonical.starts_with(&root)
+        || canonical == root
+        || !fs::metadata(&canonical)
+            .map_err(|_| "无法读取本地图片")?
+            .is_file()
+    {
         return Err("无效图片路径".into());
     }
-    let limit = if is_video { MAX_VIDEO_BYTES } else { MAX_IMAGE_BYTES };
+    let limit = if is_video {
+        MAX_VIDEO_BYTES
+    } else {
+        MAX_IMAGE_BYTES
+    };
     let mut bytes = Vec::new();
-    fs::File::open(&canonical).map_err(|_| "无法读取本地图片")?
-        .take(limit + 1).read_to_end(&mut bytes).map_err(|_| "无法读取本地图片")?;
-    if bytes.len() as u64 > limit { return Err("资源超过大小限制（图片 8 MiB，视频 64 MiB）".into()); }
+    fs::File::open(&canonical)
+        .map_err(|_| "无法读取本地图片")?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "无法读取本地图片")?;
+    if bytes.len() as u64 > limit {
+        return Err("资源超过大小限制（图片 8 MiB，视频 64 MiB）".into());
+    }
     if is_video {
-        if (ext == "mp4" && bytes.get(4..8) == Some(b"ftyp")) || (ext == "webm" && bytes.starts_with(&[0x1a,0x45,0xdf,0xa3])) { return Ok(bytes); }
+        if (ext == "mp4" && bytes.get(4..8) == Some(b"ftyp"))
+            || (ext == "webm" && bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]))
+        {
+            return Ok(bytes);
+        }
         return Err("视频格式无效".into());
     }
-    if !(bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xff, 0xd8, 0xff]) ||
-        (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))) {
+    if !(bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")))
+    {
         return Err("图片格式无效".into());
     }
     Ok(bytes)
 }
 
 #[tauri::command]
-pub(crate) fn read_external_image(token: String, relative: String, state: tauri::State<'_, ExternalState>) -> Result<tauri::ipc::Response, String> {
+pub(crate) fn read_external_image(
+    token: String,
+    relative: String,
+    state: tauri::State<'_, ExternalState>,
+) -> Result<tauri::ipc::Response, String> {
     let files = state.files.lock().map_err(|_| "外部文件状态不可用")?;
-    let file = files.get(&token).filter(|file| file.kind == FileKind::Markdown && file.text_consumed)
+    let file = files
+        .get(&token)
+        .filter(|file| file.kind == FileKind::Markdown && file.text_consumed)
         .ok_or("文件令牌无效")?;
-    Ok(tauri::ipc::Response::new(read_relative_image(&file.source, &relative)?))
+    Ok(tauri::ipc::Response::new(read_relative_image(
+        &file.source,
+        &relative,
+    )?))
 }
 
 #[tauri::command]
@@ -591,10 +632,17 @@ mod tests {
         let bytes = [0xff, 0xd8, 0xff, 0xd9];
         fs::write(root.join("images/p.jpg"), bytes).unwrap();
         assert_eq!(read_relative_image(&source, "images/p.jpg").unwrap(), bytes);
-        for bad in ["../p.jpg", "/p.jpg", "images/../p.jpg", "C:/p.jpg", "images\\p.jpg"] {
+        for bad in [
+            "../p.jpg",
+            "/p.jpg",
+            "images/../p.jpg",
+            "C:/p.jpg",
+            "images\\p.jpg",
+        ] {
             assert!(read_relative_image(&source, bad).is_err());
         }
-        #[cfg(unix)] {
+        #[cfg(unix)]
+        {
             std::os::unix::fs::symlink(root.join("images/p.jpg"), root.join("link.jpg")).unwrap();
             assert!(read_relative_image(&source, "link.jpg").is_err());
         }
