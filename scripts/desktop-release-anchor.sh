@@ -44,3 +44,36 @@ ensure_tag() {
   fi
   [[ "$current" == "$SOURCE_SHA" ]]
 }
+
+# Explicit dispatch for desktop-only branches: a new release source must be the
+# exact selected branch tip and contain current main; a retry may use its pinned
+# version anchor even after main advances.
+verify_desktop_dispatch_source() {
+  local main bound existing relation branch tip
+  [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+    workflow_dispatch:refs/heads/main) branch=main ;;
+    workflow_dispatch:refs/heads/release/desktop-v"$VERSION") branch="release/desktop-v$VERSION" ;;
+    push:refs/tags/desktop-build-v"$VERSION")
+      [[ "$(tag_sha "desktop-build-v$VERSION")" == "$SOURCE_SHA" ]] || return 1
+      branch="release/desktop-v$VERSION"
+      ;;
+    *) echo "Select main or release/desktop-v$VERSION, or explicitly push desktop-build-v$VERSION" >&2; return 1 ;;
+  esac
+  bound=$(tag_sha "$(anchor_tag)") || return 1
+  existing=$(tag_sha "v$VERSION") || return 1
+  [[ -z "$existing" || "$existing" == "$SOURCE_SHA" ]] || return 1
+  [[ -z "$bound" || "$bound" == "$SOURCE_SHA" ]] || return 1
+  # Do not republish a historical split release under a new policy.
+  for branch in "v$VERSION-windows" "v$VERSION-linux"; do
+    tip=$(tag_sha "$branch") || return 1
+    [[ -z "$tip" ]] || return 1
+  done
+  if [[ -z "$bound" && -z "$existing" ]]; then
+    tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" --jq .sha) || return 1
+    [[ "$tip" == "$SOURCE_SHA" ]] || return 1
+    main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) || return 1
+    relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$SOURCE_SHA" --jq .status) || return 1
+    [[ "$relation" == identical || "$relation" == ahead ]] || return 1
+  fi
+}

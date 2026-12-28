@@ -24,4 +24,4 @@ macOS 使用已安装的浏览器。缺少所需浏览器时，使用对应 PR C
 
 ### 分平台发布桌面安装包
 
-从 [Releases 列表](https://github.com/SaraiNoQ/web-knowledge-set/releases) 按版本和平台查看，不使用 `/releases/latest` 判断其他平台是否已发布。macOS 使用 `vX.Y.Z`，Windows 使用 `vX.Y.Z-windows`，Linux 使用 `vX.Y.Z-linux`。每个平台各自校验、发布和显示状态；失败时重跑发布，已验证的同源发布不会改动。若留有未完成草稿，请先核对该草稿和标签的源码及校验和，不要覆盖现有资产或移动标签。Cloudflare 仅消费主线的 Web 门槛，与桌面打包结果无关。
+从 [Releases 列表](https://github.com/SaraiNoQ/web-knowledge-set/releases) 下载同版本的 macOS Apple Silicon DMG/PKG、Windows x64 EXE、Linux amd64 DEB。旧版分平台标签保持原样。新版本使用 `Desktop installers and release` 的手动工作流，选择 `main` 或专用的 `release/desktop-vX.Y.Z` 分支，并提供该分支完整、已验证的 SHA。仅桌面发布时使用专用分支，不触发主线 Web 自动部署。也可在该分支的确切 SHA 上显式推送 `desktop-build-vX.Y.Z` 标签启动该次发布；禁止移动或复用此触发标签。三个平台并行打包、各自验证；失败只重跑失败任务，成功的安装包保留在该运行的 artifacts。全部平台及共享验收通过后，校验文件及 SHA256SUMS，创建同一个 vX.Y.Z 草稿、读回校验并公开一次。不得覆盖历史发布、移动标签或混合不同源码。取消发布开关可只构建和验证。macOS 包仍为 ad-hoc 签名、未公证，Windows 安装包未签名。Cloudflare 仅消费主线的 Web 门槛，与桌面打包结果无关。

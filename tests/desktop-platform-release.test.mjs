@@ -8,20 +8,15 @@ import test from "node:test";
 
 const read = path => readFileSync(path, "utf8");
 const workflow = read(".github/workflows/macos-dmg.yml");
-const needs = job => workflow.match(new RegExp("\n  " + job + ":\\n    needs: \\[([^\\]]+)\\]"))[1].split(", ");
-const dependencies = Object.fromEntries(["macos", "windows", "linux"].map(platform => [platform, needs("publish-" + platform)]));
-const eligible = (platform, failures) => dependencies[platform].every(job => !failures.includes(job));
-
-test("a platform build or smoke failure cannot close another platform gate", () => {
-  for (const [failed, jobs] of Object.entries({ macos: ["build", "macos-smoke"], windows: ["windows-build"], linux: ["linux-build"] })) {
-    for (const job of jobs) for (const platform of Object.keys(dependencies)) {
-      assert.equal(eligible(platform, [job]), platform !== failed);
-    }
+test("platform packaging is independent and publication uses one verified all-platform gate", () => {
+  for (const job of ["build", "macos-smoke", "windows-build", "linux-build"]) {
+    assert.match(workflow, new RegExp("\\n  " + job + ":\\n    needs: source"));
   }
-  for (const platform of Object.keys(dependencies)) {
-    assert.equal(eligible(platform, ["source"]), false);
-    assert.equal(eligible(platform, ["manual-ci"]), false);
-  }
+  assert.match(workflow, /publish:\n    needs: \[source, manual-ci, build, macos-smoke, windows-build, linux-build\]/);
+  assert.doesNotMatch(workflow, /publish-(?:macos|windows|linux):/);
+  assert.match(workflow, /desktop-build-v/);
+  assert.doesNotMatch(workflow, /\n  pull_request:/);
+  assert.match(read(".github/workflows/desktop-packages.yml"), /fail-fast: false/);
 });
 test("Cloudflare listens to independent Web-only CI and requires exact successful Web gate", () => {
   const deploy = read(".github/workflows/cloudflare-deploy.yml");
@@ -93,4 +88,35 @@ esac
     rmSync(join(root, 'anchor'));
     assert.notEqual(run(a, a, 'ensure_tag "$(anchor_tag)"', b), 0);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("unified publisher refuses incomplete/corrupt platform data before any tag or release write", () => {
+  const root = mkdtempSync(join(tmpdir(), "desktop-unified-test-"));
+  try {
+    const sha = "a".repeat(40), version = "1.2.0";
+    const artifacts = join(root, "artifacts");
+    const log = join(root, "calls");
+    writeFileSync(join(root, "gh"), '#!/bin/bash\nprintf "%s\\n" "$*" >> "$TEST_LOG"\ncase "$*" in *"/git/ref/tags/"*) echo "(HTTP 404)" >&2; exit 1;; *"/compare/"*) echo identical;; *) echo "$SOURCE_SHA";; esac\n', { mode: 0o755 });
+    const fixture = { macos: ["Zhiye_1.2.0_aarch64.dmg", "Zhiye_1.2.0_aarch64.pkg", "RELEASE_NOTES.md"], windows: ["Zhiye_1.2.0_x64-setup.exe"], linux: ["Zhiye_1.2.0_amd64.deb"] };
+    for (const [platform, files] of Object.entries(fixture)) {
+      const folder = join(artifacts, platform);
+      mkdirSync(folder, {recursive: true});
+      writeFileSync(join(folder,"SHA256SUMS"), files.map(file => {
+        writeFileSync(join(folder,file), file);
+        return createHash("sha256").update(file).digest("hex") + "  " + file + "\n";
+      }).join(""));
+    }
+    const env = { ...process.env, PATH: root + ":" + process.env.PATH, TEST_LOG: log,
+      VERSION: version, SOURCE_SHA: sha, ARTIFACT_DIR: artifacts, GITHUB_REF: "refs/heads/release/desktop-v1.2.0",
+      GITHUB_REPOSITORY: "fixture/repo", GITHUB_EVENT_NAME: "workflow_dispatch" };
+    const exe = join(artifacts,"windows",fixture.windows[0]);
+    for (const corrupted of [false,true]) {
+      if (corrupted) writeFileSync(exe, "different"); else rmSync(exe);
+      writeFileSync(log,"");
+      const result = spawnSync("bash",[resolve("scripts/publish-desktop-release.sh")], {cwd: root, env, encoding:"utf8"});
+      assert.notEqual(result.status,0);
+      assert.doesNotMatch(readFileSync(log,"utf8"), /--method|release (create|upload|edit)/);
+      rmSync(join(root,"release-assets"),{recursive:true,force:true});
+    }
+  } finally { rmSync(root,{recursive:true,force:true}); }
 });
