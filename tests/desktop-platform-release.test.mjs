@@ -15,6 +15,8 @@ test("platform packaging is independent and publication uses one verified all-pl
   assert.match(workflow, /publish:\n    needs: \[source, manual-ci, build, macos-smoke, windows-build, linux-build\]/);
   assert.doesNotMatch(workflow, /publish-(?:macos|windows|linux):/);
   assert.match(workflow, /desktop-build-v/);
+  assert.match(workflow, /GITHUB_REF_NAME\.replace\(\/\^desktop-build-\/, ''\)/);
+  assert.match(read(".github/workflows/desktop-packages.yml"), /github.event_name == 'workflow_dispatch' \|\| github.event_name == 'push'/);
   assert.doesNotMatch(workflow, /\n  pull_request:/);
   assert.match(read(".github/workflows/desktop-packages.yml"), /fail-fast: false/);
 });
@@ -117,6 +119,35 @@ test("unified publisher refuses incomplete/corrupt platform data before any tag 
       assert.notEqual(result.status,0);
       assert.doesNotMatch(readFileSync(log,"utf8"), /--method|release (create|upload|edit)/);
       rmSync(join(root,"release-assets"),{recursive:true,force:true});
+    }
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
+test("first desktop dispatch/tag checks the actual selected branch and current-main ancestry", () => {
+  const root = mkdtempSync(join(tmpdir(), "desktop-first-source-"));
+  try {
+    const sha = "a".repeat(40), main = "b".repeat(40);
+    const script = resolve("scripts/desktop-release-anchor.sh");
+    const log = join(root, "calls");
+    writeFileSync(join(root, "gh"), `#!/bin/bash
+printf '%s\\n' "$*" >> "$TEST_LOG"
+case "$2" in
+ */git/ref/tags/desktop-build-v1.2.0|*/commits/desktop-build-v1.2.0|*/commits/release/desktop-v1.2.0) echo "$SOURCE_SHA";;
+ */git/ref/tags/*) echo '(HTTP 404)' >&2; exit 1;;
+ */commits/main) echo "$MAIN_SHA";;
+ */compare/*) echo ahead;;
+ *) exit 1;;
+esac
+`, {mode: 0o755});
+    for (const [event, ref] of [["workflow_dispatch","refs/heads/release/desktop-v1.2.0"],["push","refs/tags/desktop-build-v1.2.0"]]) {
+      writeFileSync(log, "");
+      const env = {...process.env, PATH: root + ":" + process.env.PATH, SOURCE_SHA: sha, MAIN_SHA: main,
+        TEST_LOG: log, GITHUB_REPOSITORY: "fixture/repo", VERSION: "1.2.0", GITHUB_EVENT_NAME: event, GITHUB_REF: ref};
+      const result = spawnSync("bash",["-euc",'source "$1"; verify_desktop_dispatch_source',"bash",script],{env,encoding:"utf8"});
+      assert.equal(result.status,0,result.stderr);
+      assert.match(read(log), /commits\/release\/desktop-v1\.2\.0/);
+      assert.doesNotMatch(read(log), /commits\/v1\.2\.0-linux/);
+      assert.match(read(log), new RegExp("compare/" + main + "\\.\\.\\." + sha));
     }
   } finally { rmSync(root,{recursive:true,force:true}); }
 });

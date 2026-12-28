@@ -58,7 +58,7 @@ jobs:
           const value = desktopReleaseVersion({ version: JSON.parse(read('package.json')).version,
             cargo: read('src-tauri/Cargo.toml'), tauri: JSON.parse(read('src-tauri/tauri.conf.json')),
             info: read('src-tauri/Info.rc.plist'), lock: read('src-tauri/Cargo.lock') },
-            process.env.GITHUB_EVENT_NAME === 'push' ? process.env.GITHUB_REF_NAME : undefined);
+            process.env.GITHUB_EVENT_NAME === 'push' ? process.env.GITHUB_REF_NAME.replace(/^desktop-build-/, '') : undefined);
           const config = JSON.stringify({ bundle: { macOS: { infoPlist: 'Info.rc.plist', bundleVersion: value.bundleVersion } } });
           appendFileSync(process.env.GITHUB_ENV, `VERSION=${value.version}\nBUNDLE_VERSION=${value.bundleVersion}\nTAURI_RELEASE_CONFIG=${config}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${value.version}\n`);

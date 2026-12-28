@@ -49,7 +49,7 @@ ensure_tag() {
 # exact selected branch tip and contain current main; a retry may use its pinned
 # version anchor even after main advances.
 verify_desktop_dispatch_source() {
-  local main bound existing relation branch tip
+  local main bound existing relation branch tip historical_tag
   [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
   case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
     workflow_dispatch:refs/heads/main) branch=main ;;
@@ -65,8 +65,8 @@ verify_desktop_dispatch_source() {
   [[ -z "$existing" || "$existing" == "$SOURCE_SHA" ]] || return 1
   [[ -z "$bound" || "$bound" == "$SOURCE_SHA" ]] || return 1
   # Do not republish a historical split release under a new policy.
-  for branch in "v$VERSION-windows" "v$VERSION-linux"; do
-    tip=$(tag_sha "$branch") || return 1
+  for historical_tag in "v$VERSION-windows" "v$VERSION-linux"; do
+    tip=$(tag_sha "$historical_tag") || return 1
     [[ -z "$tip" ]] || return 1
   done
   if [[ -z "$bound" && -z "$existing" ]]; then
