@@ -2277,9 +2277,46 @@ button.ui-button.rail-brand:has(.zhiye-brand-mark):not(:has(strong)),
 .brand-seal--mark > .zhiye-brand-mark { width: 100%; height: 100%; }
 
 /* Desktop settings follow the shared workspace rhythm without changing Web. */
-.desktop-welcome { padding: 32px; max-width: 540px; }
-.desktop-welcome h1 { font: var(--type-page); margin-block: 24px 10px; }
-.desktop-welcome code, .desktop-storage-location code { overflow-wrap: anywhere; font-size: var(--font-ui); user-select: text; }
+/* This surface is rendered only by the desktop setup flow. It deliberately
+   does not inherit the full-page tutorial's viewport height or dividers. */
+.desktop-welcome {
+  display: grid;
+  gap: 20px;
+  width: min(520px, 100%);
+  min-width: 0;
+  align-self: safe center;
+  padding: clamp(20px, 4vw, 36px);
+  background: var(--paper-light);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--panel-shadow);
+}
+.desktop-welcome-brand { display: flex; align-items: center; gap: 12px; }
+.desktop-welcome-brand strong { font: 600 var(--font-body)/1.4 var(--font-sans); letter-spacing: .12em; }
+.desktop-welcome-intro { display: grid; gap: 8px; }
+.desktop-welcome-intro h1 { margin: 0; font: var(--type-page); }
+.desktop-welcome-intro p, .desktop-welcome-hint { margin: 0; color: var(--ink-soft); line-height: 1.6; font-size: var(--font-ui); }
+.desktop-welcome-location { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.desktop-welcome-location-icon { display: grid; place-items: center; flex: 0 0 40px; height: 40px; color: var(--vermilion-dark); background: var(--selected, var(--paper-deep)); border-radius: 8px; }
+.desktop-welcome-location-content { flex: 1 1 0; min-width: 0; display: grid; gap: 6px; }
+.desktop-welcome-location-content strong { font: 600 var(--font-ui)/1.4 var(--font-sans); }
+.desktop-welcome code { display: block; overflow-wrap: anywhere; white-space: pre-wrap; font: var(--font-small)/1.6 var(--font-mono); color: var(--ink-soft); user-select: text; }
+.desktop-welcome-hint { font-size: var(--font-small); margin-top: -12px; }
+.desktop-welcome .onboarding-error { margin: 0; overflow-wrap: anywhere; }
+.desktop-welcome-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.desktop-welcome-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 8px; }
+.desktop-welcome-actions > button:focus-visible { outline: 2px solid var(--vermilion-dark); outline-offset: 3px; }
+.desktop-welcome-actions > button:active:not(:disabled) { transform: translateY(1px); }
+@media (max-width: 420px) {
+  .desktop-welcome { gap: 16px; }
+  .desktop-welcome-actions > button { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desktop-welcome-dialog[open], .desktop-welcome-actions > button { animation: none; transition: none; }
+  .desktop-welcome-actions > button:active:not(:disabled) { transform: none; }
+}
+.desktop-storage-location code { overflow-wrap: anywhere; font-size: var(--font-ui); user-select: text; }
 .desktop-storage-location { max-width: 1420px; margin: 0 auto 24px; padding: 20px; border: 1px solid var(--line); border-radius: 8px; }
 .desktop-storage-location .reading-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .desktop-storage-location code { flex: 1 1 280px; }

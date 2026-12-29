@@ -357,6 +357,33 @@ test("desktop first launch only confirms a data location", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "开始使用织页" })).toHaveCount(0);
 });
 
+test("desktop setup stays compact with a long Windows path in both interface themes", async ({ page }) => {
+  const directory = "C:\\Users\\example-user\\AppData\\Roaming\\io.github.sarainoq.zhiye\\" + "very-long-folder".repeat(8);
+  await page.unroute("**/api/settings/onboarding");
+  await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: false, revision: 0 } }));
+  let theme = "default";
+  await page.route("**/api/settings/desktop-theme", route => route.fulfill({ json: { theme } }));
+  await page.addInitScript((path) => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: { invoke: async (command: string) => command === "get_data_directory" ? path : [] } });
+  }, directory);
+  for (theme of ["default", "paper-ink"]) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    const setup = page.getByRole("dialog", { name: "开始使用织页" });
+    const card = setup.locator(".desktop-welcome");
+    const location = setup.getByLabel("当前知识库路径", { exact: true });
+    await expect(location).toHaveText(directory);
+    if (theme === "paper-ink") await expect(page.locator("html")).toHaveAttribute("data-interface-theme", "paper-ink");
+    expect((await card.boundingBox())!.height).toBeLessThan(600);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await expect(setup.getByRole("button", { name: "使用此位置" })).toBeInViewport();
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await location.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(setup).toBeVisible();
+  }
+});
+
 test("desktop cold capture is retained when the first-run data dialog is visible", async ({ page }) => {
   await page.unroute("**/api/settings/onboarding");
   await page.route("**/api/settings/onboarding", route => route.fulfill({ json: { completed: false, revision: 0 } }));

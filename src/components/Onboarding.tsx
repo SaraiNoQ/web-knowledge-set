@@ -7,6 +7,7 @@ import type { OnboardingState } from "../../shared/types";
 import { api, ApiRequestError } from "../api";
 import { userErrorFrom } from "../error-messages";
 import { Modal } from "./ui/Modal";
+import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 
 const steps = [
   { mark: "01", title: "本机保存", eyebrow: "LOCAL BY DEFAULT" },
@@ -29,6 +30,7 @@ export function Onboarding({ state, onComplete, onLater, revisit = false, deskto
   const [error, setError] = useState("");
   const desktop = "__TAURI_INTERNALS__" in window;
   const [directory, setDirectory] = useState("");
+  const [directoryAction, setDirectoryAction] = useState(false);
   useEffect(() => {
     if (desktopSetup) void invoke<string>("get_data_directory").then(setDirectory).catch(() => setDirectory("本机默认数据目录"));
   }, [desktopSetup]);
@@ -73,24 +75,33 @@ export function Onboarding({ state, onComplete, onLater, revisit = false, deskto
     }
   };
 
-  if (desktopSetup) return <Modal open panel={false} className="onboarding-dialog" title="开始使用织页" dismissible={!busy} onClose={() => void complete()}>
-    <section className="onboarding-page desktop-welcome">
-      <div className="brand"><span className="brand-seal brand-seal--mark"><BrandMark size={44} /></span><span><strong>织页</strong></span></div>
-      <h1>开始阅读</h1>
-      <p>你的 Markdown、网页和离线资源保存在此电脑中，无需登录或恢复备份。</p>
-      <div className="reading-control"><label>数据位置</label><code aria-label="当前知识库路径">{directory || "正在读取…"}</code></div>
+  if (desktopSetup) return <Modal open panel={false} className="desktop-welcome-dialog" title="开始使用织页" dismissible={false} onClose={() => undefined}>
+    <section className="desktop-welcome" aria-busy={busy}>
+      <header className="desktop-welcome-brand"><BrandMark size={40} /><strong>织页</strong></header>
+      <div className="desktop-welcome-intro">
+        <h1>开始阅读</h1>
+        <p>Markdown、网页和离线资源均保存在本机。无需登录。</p>
+      </div>
+      <div className="desktop-welcome-location">
+        <div className="desktop-welcome-location-icon"><WorkspaceIcon name="folder" size={22} /></div>
+        <div className="desktop-welcome-location-content">
+          <strong>数据位置</strong>
+          <code aria-label="当前知识库路径" title={directory || undefined} aria-live="polite">{directory || "正在读取…"}</code>
+        </div>
+      </div>
+      <p className="desktop-welcome-hint">以后可在「数据与存储」中更换目录。</p>
       {error && <p className="onboarding-error" role="alert">{error}</p>}
-      <footer className="onboarding-actions">
-        <Button type="button" disabled={busy} onClick={async () => {
-          setBusy(true); setError("");
+      <footer className="desktop-welcome-actions">
+        <Button type="button" disabled={busy || !directory} onClick={async () => {
+          setBusy(true); setDirectoryAction(true); setError("");
           try {
             const next = state.completed ? state : await api.saveOnboarding(true, state.revision);
             await invoke<{ configured: boolean }>("change_data_directory");
             onComplete(next);
           } catch (cause) { setError(userErrorFrom(cause, "无法选择存放位置，请使用当前目录或稍后更改。")); }
-          finally { setBusy(false); }
-        }}>自定义位置</Button>
-        <Button type="button" className="primary-button" disabled={busy} onClick={() => void complete()}>使用此位置</Button>
+          finally { setBusy(false); setDirectoryAction(false); }
+        }}><WorkspaceIcon name="folder" size={17} />{busy && directoryAction ? "正在选择…" : "自定义位置"}</Button>
+        <Button type="button" variant="primary" disabled={busy || !directory} onClick={() => void complete()}>{busy && !directoryAction ? "正在保存…" : "使用此位置"}<WorkspaceIcon name="arrowRight" size={17} /></Button>
       </footer>
     </section>
   </Modal>;
