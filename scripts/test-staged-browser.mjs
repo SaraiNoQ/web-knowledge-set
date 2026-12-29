@@ -8,7 +8,7 @@ const { chromium } = createRequire(join(runtime, "package.json"))("playwright");
 const { browserLaunchOptions } = await import(pathToFileURL(join(runtime, "dist-server/server/browser.js")));
 const options = browserLaunchOptions("http://127.0.0.1:9");
 assert.equal(options.chromiumSandbox, true);
-const browser = await chromium.launch(options);
+const browser = await chromium.launch({ ...options, args: [...options.args, "--enable-automation"] });
 try {
   const page = await browser.newPage();
   await page.setContent("<title>packaged</title><p>fixture</p>");
