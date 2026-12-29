@@ -13,6 +13,7 @@ import {
   lineNumbers,
   placeholder,
   showTooltip,
+  scrollPastEnd,
   type Tooltip,
 } from "@codemirror/view";
 import { INLINE_FORMATS, inlineFormat, inlineFormatActive, blockFormat, insertFormat, type BlockFormat, type InsertFormat } from "../markdown-commands";
@@ -173,6 +174,7 @@ interface MarkdownEditorProps {
   value: string;
   onChange: (value: string) => void;
   readOnly?: boolean;
+  alignViewport?: boolean;
   toolbarHost?: HTMLElement | null;
   session?: MarkdownEditorSession;
   onSessionSnapshot?: (snapshot: MarkdownEditorSession) => void;
@@ -220,9 +222,9 @@ const paperTheme = EditorView.theme({
   ".cm-focused": { outline: "none" },
 });
 
-export interface MarkdownEditorHandle { snapshot: () => MarkdownEditorSession | undefined; isUploading: () => boolean; isReady: () => boolean; jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
+export interface MarkdownEditorHandle { snapshot: () => MarkdownEditorSession | undefined; isUploading: () => boolean; isReady: () => boolean; viewportOffset: (expectedSource: string) => number | null; revealTop: (offset: number, expectedSource: string, selectSource?: boolean) => boolean; jumpTo: (offset: number, expectedSource?: string) => void; locateAnchor: (anchor: SourceAnchor) => boolean }
 
-export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, toolbarHost, documentId, session, onSessionSnapshot }, ref) {
+export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor({ value, onChange, readOnly = false, alignViewport = false, toolbarHost, documentId, session, onSessionSnapshot }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -288,7 +290,28 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     if (!view) return;
     return { state: view.state.toJSON({ history: historyField }), scrollTop: view.scrollDOM.scrollTop, scrollLeft: view.scrollDOM.scrollLeft, highlight: view.state.field(highlightColor) };
   };
-  useImperativeHandle(ref, () => ({ snapshot, isUploading: () => Boolean(uploadRef.current), isReady: () => Boolean(viewRef.current?.contentDOM.isConnected), jumpTo(offset, expectedSource) {
+  useImperativeHandle(ref, () => ({ snapshot, isUploading: () => Boolean(uploadRef.current), isReady: () => Boolean(viewRef.current?.contentDOM.isConnected),
+    viewportOffset(expectedSource) {
+      const view = viewRef.current;
+      if (!view || editorSource(view.state.doc) !== expectedSource) return null;
+      const top = view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.clientTop;
+      const block = view.lineBlockAtHeight(Math.max(0, top - view.documentTop));
+      let line = view.state.doc.lineAt(block.from);
+      while (!line.text.trim() && line.number < view.state.doc.lines) line = view.state.doc.line(line.number + 1);
+      // When a wrapped source line is partly clipped, keep its canonical line
+      // start; both panes still resolve to the same authored logical block.
+      return line.from;
+    },
+    revealTop(offset, expectedSource, selectSource = false) {
+      const view = viewRef.current;
+      if (!view || editorSource(view.state.doc) !== expectedSource) return false;
+      const position = Math.max(0, Math.min(offset, view.state.doc.length));
+      view.dispatch({ ...(selectSource ? { selection: { anchor: position } } : {}),
+        effects: EditorView.scrollIntoView(position, { y: "start", yMargin: 0 }) });
+      if (selectSource) view.focus();
+      return true;
+    },
+    jumpTo(offset, expectedSource) {
     const view = viewRef.current;
     // Deferred preview can lag behind a local edit. Never apply an old offset
     // to a newer editor document, even before React has observed the edit.
@@ -318,6 +341,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         doc: value,
         extensions: [
           lineNumbers(),
+          ...(alignViewport ? [scrollPastEnd()] : []),
           highlightActiveLineGutter(),
           drawSelection(),
           history(),

@@ -181,7 +181,7 @@ for (const cloud of [false, true]) test(`right outline folds and navigates real 
   await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill(`前言段落。\n\n${markdown}`);
   await expect(outline.getByRole("button", { name: "展开 子标题", exact: true })).toHaveAttribute("aria-expanded", "false");
   await expect(outline.getByRole("button", { name: "跳级标题", exact: true })).toHaveCount(0);
-  await expect(outline.getByRole("button", { name: "子标题", exact: true })).toBeEnabled();
+  await expect(outline.getByRole("button", { name: "子标题", exact: true }).first()).toBeEnabled();
   await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("# 删除前父级\n\n## 保留子级\n");
   await outline.getByRole("button", { name: "折叠 删除前父级", exact: true }).click();
   await page.getByRole("textbox", { name: "Markdown 编辑器" }).fill("## 保留子级\n\n### 保留后代\n");
@@ -367,6 +367,8 @@ test("Web session LRU resets old state without closing tabs, preserves failed dr
   await tabs.getByRole("button", { name: titles[0], exact: true }).click();
   await expect(page.getByRole("button", { name: "编辑", exact: true })).toBeVisible(); // oldest view was evicted
   await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(page.getByRole("button", { name: "预览", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Markdown 编辑器" });
   await editor.fill("不能在失败时被淘汰的修改");
   let failed = false;
@@ -488,8 +490,12 @@ test("Web session settings persist and cached source/preview scroll positions re
   const editor = page.locator(".cm-scroller");
   const preview = page.locator(".editor-grid > .preview-pane");
   await expect(preview.locator("h2").first()).toBeVisible();
-  await editor.evaluate(element => { element.scrollTop = 350; });
+  // User scroll now synchronizes the split view; snapshot the resulting
+  // aligned pair, rather than independently forcing inconsistent pixel offsets.
+  await expect(page.locator(".cm-content")).toBeVisible();
+  await preview.dispatchEvent("wheel", { deltaY: 620 });
   await preview.evaluate(element => { element.scrollTop = 620; });
+  await expect.poll(() => editor.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const positions = await Promise.all([editor,preview].map(locator => locator.evaluate(element => element.scrollTop)));
   expect(positions.every(position => position > 0)).toBe(true);
   await tabs.getByRole("button", { name: two, exact: true }).click();
@@ -529,3 +535,5 @@ test("Web access invalidation removes cached readers and preserves only unsaved 
   await expect(page.getByText("不再展示的缓存正文")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
 });
+
+
