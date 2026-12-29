@@ -1,3 +1,4 @@
+import { loadEditorMode, saveEditorMode, useReaderEditorPosition, type EditorMode } from "./reader-editor-position";
 import { useMarkdownAnalysis, type MarkdownAnalysis } from "./use-markdown-analysis";
 import type { Processor } from "unified";
 import { BrandMark } from "./components/BrandMark";
@@ -111,7 +112,6 @@ function useStableCallback<Args extends unknown[], Result>(callback: (...args: A
   return useCallback((...args: Args) => ref.current(...args), []);
 }
 
-type EditorMode = "edit" | "split" | "preview";
 type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 type LibraryView = "all" | "favorites" | "trash" | "paper";
 type SearchScope = "all" | "title" | "body" | "source";
@@ -432,18 +432,27 @@ const headingComponents = Object.fromEntries(["h1", "h2", "h3", "h4", "h5", "h6"
 
 interface PreviewSourceNode {
   type: string;
-  position?: { start: { offset?: number } };
+  position?: { start: { offset?: number }; end?: { offset?: number } };
+  tagName?: string;
   properties?: Record<string, unknown>;
   children?: PreviewSourceNode[];
 }
 
-function previewSourcePositions() {
-  return function annotate(node: PreviewSourceNode) {
-    if (node.type === "element" && node.position?.start.offset !== undefined) {
-      node.properties = { ...node.properties, "data-source-offset": node.position.start.offset };
-    }
-    node.children?.forEach(annotate);
-  };
+function previewSourcePositions(annotateNavigation: boolean, annotateReading: boolean) {
+  // Keep a nonoverlapping sequence of rendered blocks. Lists, quotations and
+  // tables contribute their paragraphs, items and rows, rather than a broad
+  // container range that hides more precise block positions.
+  function annotate(node: PreviewSourceNode): boolean {
+    const hasBlockChildren = (node.children ?? []).map(annotate).some(Boolean);
+    const from = node.position?.start.offset, to = node.position?.end?.offset;
+    if (node.type !== "element" || from === undefined) return hasBlockChildren;
+    if (annotateNavigation) node.properties = { ...node.properties, "data-source-offset": from };
+    const isBlock = annotateReading && !hasBlockChildren && to !== undefined && to > from &&
+      /^(?:h[1-6]|p|pre|li|tr|hr|blockquote)$/u.test(node.tagName ?? "");
+    if (isBlock) node.properties = { ...node.properties, "data-reader-from": from, "data-reader-to": to };
+    return Boolean(isBlock || hasBlockChildren);
+  }
+  return (node: PreviewSourceNode) => { annotate(node); };
 }
 
 const MermaidEnabled = createContext(false);
@@ -463,13 +472,13 @@ const previewComponents: Components = {
         const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
         const position = node?.position;
         const literal = position ? sourceMarkdown.slice(position.start.offset, position.end.offset) : "$$\n" + source + "\n$$";
-        return <LatexFormula source={source} literal={literal} display engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} />;
+        return <LatexFormula source={source} literal={literal} display engine={latex.enabled ? latex.engine : null} offset={onNavigateSource ? position?.start.offset : undefined} readerFrom={typeof node?.properties["data-reader-from"] === "number" ? node.properties["data-reader-from"] : undefined} readerTo={typeof node?.properties["data-reader-to"] === "number" ? node.properties["data-reader-to"] : undefined} />;
       }
       if (!renderMermaid || child?.type !== "element" || child.tagName !== "code" ||
           !Array.isArray(child.properties.className) || !child.properties.className.includes("language-mermaid")) return fallback;
       const source = child.children.map(part => part.type === "text" ? part.value : "").join("").trimEnd();
       return source ? <MermaidDiagram source={source} fallback={fallback} offset={onNavigateSource ? node?.position?.start.offset : undefined}
-        onNavigateSource={onNavigateSource ? offset => onNavigateSource(offset, sourceMarkdown) : undefined} /> : fallback;
+        onNavigateSource={onNavigateSource ? offset => onNavigateSource(offset, sourceMarkdown) : undefined} readerFrom={typeof node?.properties["data-reader-from"] === "number" ? node.properties["data-reader-from"] : undefined} readerTo={typeof node?.properties["data-reader-to"] === "number" ? node.properties["data-reader-to"] : undefined} /> : fallback;
     },
     code: function PreviewCode({ node, ...props }) {
       const { latex, sourceMarkdown, onNavigateSource } = useContext(PreviewRenderContext);
@@ -493,17 +502,17 @@ const previewComponents: Components = {
     img: PreviewImage,
 };
 
-const MarkdownMarkup = memo(function MarkdownMarkup({ source, annotate, parsed }: { source: string; annotate: boolean; parsed: (() => void) | null }) {
-  return <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={annotate ? [previewSourcePositions] : []}
+const MarkdownMarkup = memo(function MarkdownMarkup({ source, annotate, readerPositions, parsed }: { source: string; annotate: boolean; readerPositions: boolean; parsed: (() => void) | null }) {
+  return <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={annotate || readerPositions ? [[previewSourcePositions, annotate, readerPositions]] : []}
     remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight, ...(parsed ? [parsed] : [])]}
     components={previewComponents}>{source}</ReactMarkdown>;
 });
 
 const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, assets = EMPTY_DOCUMENT_ASSETS, onNavigateSource, analysis }: { markdown: string; sourceUrl: string; assets?: DocumentAsset[]; analysis?: MarkdownAnalysis | null; onNavigateSource?: (offset: number, preview: string) => void }) {
-  // CodeMirror represents every line break as one LF in its position space.
-  const sourceMarkdown = useMemo(() => onNavigateSource ? markdown.replace(/\r\n?/gu, "\n") : markdown, [markdown, onNavigateSource]);
-  const renderAnalysis = onNavigateSource ? analysis : null;
   const webSessionMode = useContext(WebSessionMode);
+  // CodeMirror represents every line break as one LF in its position space.
+  const sourceMarkdown = useMemo(() => onNavigateSource || webSessionMode ? markdown.replace(/\r\n?/gu, "\n") : markdown, [markdown, onNavigateSource, webSessionMode]);
+  const renderAnalysis = onNavigateSource ? analysis : null;
   const [recent, setRecent] = useState<{ source: string; analysis: typeof renderAnalysis }>();
   useEffect(() => { if (renderAnalysis !== undefined) setRecent({ source: sourceMarkdown, analysis: renderAnalysis }); }, [renderAnalysis, sourceMarkdown]);
   const displayAnalysis = renderAnalysis === undefined ? recent?.analysis : renderAnalysis;
@@ -547,7 +556,7 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, sourceUrl, ass
     const offset = Number(source.dataset.sourceOffset);
     if (Number.isInteger(offset) && offset >= 0 && offset <= sourceMarkdown.length) canNavigate(offset, sourceMarkdown);
   } : undefined}>
-    {displayAnalysis === undefined ? webSessionMode ? <MarkdownSkeleton label="正在更新预览…" /> : <div role="status">正在更新预览…</div> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} parsed={parsedSource} />}
+    {displayAnalysis === undefined ? webSessionMode ? <MarkdownSkeleton label="正在更新预览…" /> : <div role="status">正在更新预览…</div> : <MarkdownMarkup source={displaySource} annotate={Boolean(onNavigateSource)} readerPositions={webSessionMode} parsed={parsedSource} />}
   </article></PreviewRenderContext.Provider></PreviewAssets.Provider>;
 });
 
@@ -879,6 +888,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const [assets, setAssets] = useState<DocumentAsset[]>([]);
   const [assetError, setAssetError] = useState("");
   const [mode, setMode] = useState<EditorMode>("split");
+  const [initialEditorMode] = useState(loadEditorMode);
+  const preferredMode = useRef<EditorMode>(initialEditorMode);
   const [longPreviewDocumentId, setLongPreviewDocumentId] = useState<string | null>(null);
 
   const [importUrl, setImportUrl] = useState("");
@@ -1074,7 +1085,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        setShowBackToTitle((documentHeadRef.current?.getBoundingClientRect().top ?? 1) < -240);
+        const webReader = readerScrollRef.current?.querySelector<HTMLElement>(".cloud-reader[data-web-position]");
+        setShowBackToTitle(webReader ? webReader.scrollTop > 240 : (documentHeadRef.current?.getBoundingClientRect().top ?? 1) < -240);
       });
     };
     update();
@@ -1083,7 +1095,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update, true);
     };
-  }, [currentDoc?.id, selectedId]);
+  }, [currentDoc?.id, selectedId, cloudEditing]);
 
   const longArticle = (draft?.markdown.length ?? 0) > 250_000;
   const desktopRuntime = "__TAURI_INTERNALS__" in window;
@@ -1172,6 +1184,22 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     editorSessionRef.current = { id, snapshot };
   };
 
+  const readerEditorPosition = useReaderEditorPosition({
+    enabled: cloudMode, documentId: currentDoc?.id === selectedId ? selectedId : null,
+    markdown: draft?.markdown ?? "", readerMarkdown: currentDoc?.markdown ?? "",
+    previewMarkdown: deferredDraftMarkdown, editing: cloudEditing, mode,
+    root: readerScrollRef, editor: markdownEditorRef,
+  });
+  const changeEditorMode = (value: EditorMode) => {
+    if (cloudMode) {
+      if (mode !== value) readerEditorPosition.captureEditing();
+      preferredMode.current = value;
+      saveEditorMode(value);
+    }
+    if (longArticle && value !== "edit" && currentDoc) setLongPreviewDocumentId(currentDoc.id);
+    setMode(value);
+  };
+
   // Cached preview positions should win over the server's older reading progress.
   useLayoutEffect(() => {
     if (!cloudMode || !restoredSession || restoredSession.id !== selectedId || currentDoc?.id !== selectedId) return;
@@ -1180,6 +1208,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     let frame = 0, disposed = false;
     const restore = () => {
       if (disposed) return;
+      readerEditorPosition.suspendScroll();
       for (const [selector, top] of Object.entries(restoredSession.entry.scrolls)) {
         const pane = root.querySelector<HTMLElement>(selector);
         if (pane) pane.scrollTop = top;
@@ -1246,8 +1275,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   useEffect(() => {
     if (cloudMode && restoredSession?.id === selectedId) return;
-    if (longArticle) setMode("edit");
-    else setLongPreviewDocumentId(null);
+    if (longArticle && (!cloudMode || longPreviewDocumentId !== selectedId)) setMode("edit");
+    else if (!longArticle) setLongPreviewDocumentId(null);
   }, [longArticle, cloudMode, selectedId, restoredSession]);
 
   useEffect(() => () => {
@@ -1268,9 +1297,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
   const splitAnalyzed = Boolean(hasArticle && !outlineReadsSaved && !currentDoc?.deletedAt && mode === "split" && longPreviewAllowed);
   const outlineEditsSource = !outlineReadsSaved && (mode === "edit" || splitAnalyzed);
   const outlineRawSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : deferredDraftMarkdown) : "";
-  const outlineSource = outlineEditsSource ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
+  const outlineSource = outlineEditsSource || cloudMode ? outlineRawSource.replace(/\r\n?/gu, "\n") : outlineRawSource;
   const outlineLiveSource = hasArticle ? (outlineReadsSaved ? currentDoc.markdown : draft?.markdown ?? "") : "";
-  const normalizedLiveSource = outlineEditsSource ? outlineLiveSource.replace(/\r\n?/gu, "\n") : outlineLiveSource;
+  const normalizedLiveSource = outlineEditsSource || cloudMode ? outlineLiveSource.replace(/\r\n?/gu, "\n") : outlineLiveSource;
   const restoredAnalysis = cloudMode && restoredSession?.id === selectedId && restoredSession.entry.analysis?.source === outlineSource
     ? restoredSession.entry.analysis.data : undefined;
   const workerAnalysis = useMarkdownAnalysis(outlineSource, Boolean(outlineSource.trim()) && (showTools || splitAnalyzed) && restoredAnalysis === undefined, hasArticle ? currentDoc.id : "", !outlineReadsSaved && !splitAnalyzed);
@@ -2050,7 +2079,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       return () => controller.abort();
     }
     if (cloudMode) {
-      setMode("split");
+      setMode(preferredMode.current);
       setLongPreviewDocumentId(null);
     }
     Promise.all([
@@ -3399,6 +3428,14 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
       setConflict(null);
       setSaveState("idle");
       setSaveError("");
+      if (cloudMode) setRestoredSession(null);
+    } else if (cloudMode) {
+      readerEditorPosition.captureReading();
+      // An explicit reading opt-in carries into editing. Otherwise a long
+      // document keeps the existing performance guard, without changing the preference.
+      const preferred = preferredMode.current;
+      setMode(longPreviewAllowed ? preferred : "edit");
+      setRestoredSession(null);
     } else setMode("split");
     setCloudEditing((value) => !value);
   };
@@ -4858,9 +4895,9 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
                 <div className="document-actions">
                   <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
-                  {cloudEditing && <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览", icon: <WorkspaceIcon name={value === "edit" ? "edit" : value === "split" ? "editorSplit" : "book"} size={17} /> }))} onChange={(value) => { if (longArticle && value !== "edit") setLongPreviewDocumentId(currentDoc.id); setMode(value); }} />}
+                  {cloudEditing && <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览", icon: <WorkspaceIcon name={value === "edit" ? "edit" : value === "split" ? "editorSplit" : "book"} size={17} /> }))} onChange={changeEditorMode} />}
                   {cloudEditing
-                    ? <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>
+                    ? <IconButton label="返回阅读" className="editor-return-button" variant={cloudMode ? "primary" : "ghost"} onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>
                     : <Button type="button" className="primary-button" onClick={() => void toggleCloudEditing()} disabled={currentDoc.status !== "ready" || saveState === "saving"}>编辑</Button>}
                   {cloudMode && !cloudEditing && !dirty && !metadataDirty && currentDoc.status === "ready" && !currentDoc.deletedAt && <CollaborationEntry key={currentDoc.id} documentId={currentDoc.id} title={currentDoc.title} onPendingChange={rememberCollaborativeDraft} onClose={async () => {
                     const id = currentDoc.id;
@@ -4875,7 +4912,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                   {!inkWorkspace && <Button type="button" className="history-button translation-button" onClick={openTranslation} disabled={currentDoc.status !== "ready" || cloudEditing || dirty} aria-expanded={derivedOpen && derivedPreferredType === "translation"} aria-controls="derived-knowledge">翻译</Button>}
                 </div>
               </header>}
-              <section className={cloudEditing ? "cloud-article-body" : "preview-pane cloud-reader"} aria-label={cloudEditing ? "文章编辑区域" : "Markdown 预览"}>
+              <section className={cloudEditing ? "cloud-article-body" : "preview-pane cloud-reader"} data-web-position={cloudMode || undefined} aria-label={cloudEditing ? "文章编辑区域" : "Markdown 预览"}>
               {inkRead && <header ref={documentHeadRef} className="ink-article-head" data-repeats-title={currentDoc.markdown.trimStart().split("\n",1)[0].replace(/^#\s+/, "").trim() === currentDoc.title.trim() || undefined}>
                 <PaperLandscape articleId={currentDoc.id} />
                 <h1 data-heading-offset={currentDoc.markdown.startsWith("# " + currentDoc.title + "\n") ? 0 : undefined}>{renderTitleControl(true)}</h1>
@@ -4904,8 +4941,8 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                 </div>
                 {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
                 {conflict && <div className="conflict-banner" role="alert"><div><strong>这张织片已在别处更新</strong><span>你的文字仍保留在编辑器中。请复制需要保留的内容，然后载入最新版。</span></div><Button type="button" disabled={Boolean(activeSessionRef.current?.saving)} onClick={() => { installCurrentDocument(conflict); updateListItem(conflict); setDraft(draftOf(conflict)); setConflict(null); setSaveState("idle"); }}>载入最新版</Button></div>}
-                <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
-                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={cloudMode ? <MarkdownSkeleton variant="editor" label="正在打开编辑器…" /> : <p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} session={cloudMode && editorSessionRef.current?.id === currentDoc.id ? editorSessionRef.current.snapshot : undefined} onSessionSnapshot={cloudMode ? snapshot => rememberEditor(currentDoc.id, snapshot) : undefined} value={draft.markdown} onChange={(markdown) => { if (selectedIdRef.current !== currentDoc.id) return; if (cloudMode && draftRef.current) draftRef.current = { ...draftRef.current, markdown }; setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={organizationSaving || savePhase === "saving" || (cloudMode && sessionScopeInvalidatedRef.current)} /></Suspense></section>}
+                <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={event => { markPaneScroll(event); readerEditorPosition.onScroll(event); }}>
+                  {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={cloudMode ? <MarkdownSkeleton variant="editor" label="正在打开编辑器…" /> : <p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} alignViewport={cloudMode} session={cloudMode && editorSessionRef.current?.id === currentDoc.id ? editorSessionRef.current.snapshot : undefined} onSessionSnapshot={cloudMode ? snapshot => rememberEditor(currentDoc.id, snapshot) : undefined} value={draft.markdown} onChange={(markdown) => { if (selectedIdRef.current !== currentDoc.id) return; if (cloudMode && draftRef.current) draftRef.current = { ...draftRef.current, markdown }; setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={organizationSaving || savePhase === "saving" || (cloudMode && sessionScopeInvalidatedRef.current)} /></Suspense></section>}
                   {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview key={currentDoc.id} markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={cloudMode ? EMPTY_DOCUMENT_ASSETS : assets} analysis={analysis} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文" />}</section>}
                 </div>
               </div> : <>
@@ -4918,7 +4955,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             <>
               <Button type="button" className="mobile-back" onClick={closeDocument}><Icon size={16}><path d="m15 18-6-6 6-6" /></Icon>返回列表</Button>
               <header ref={documentHeadRef} className="document-head">
-                {inkWorkspace && cloudEditing && <IconButton label="返回阅读" className="editor-return-button" onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>}
+                {inkWorkspace && cloudEditing && <IconButton label="返回阅读" className="editor-return-button" variant={cloudMode ? "primary" : "ghost"} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="editorReturn" size={17} /></IconButton>}
                 <div className="document-kicker">
                   <DocumentStatus status={currentDoc.status} favorite={currentDoc.favorite} />
                   {/^(?:https?):/u.test(currentDoc.finalUrl || currentDoc.sourceUrl) ? <a href={currentDoc.finalUrl || currentDoc.sourceUrl} target="_blank" rel="noreferrer noopener">{sourceName(currentDoc.finalUrl || currentDoc.sourceUrl)}<Icon size={13}><path d="M14 5h5v5M10 14 19 5M19 14v5H5V5h5" /></Icon></a> : !inkWorkspace && <span>本地文章</span>}
@@ -5076,7 +5113,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
               ) : (
                 <>{!longPreviewAllowed && <div className="notice warning" role="status"><strong>长文模式</strong><span>长文已暂停预览，可手动打开。</span></div>}<div className="editor-workbench">
                   <div className="editor-toolbar">
-                    <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览", icon: <WorkspaceIcon name={value === "edit" ? "edit" : value === "split" ? "editorSplit" : "book"} size={17} /> }))} onChange={(value) => { if (longArticle && value !== "edit") setLongPreviewDocumentId(currentDoc.id); setMode(value); }} />
+                    <SegmentedControl label="编辑器显示模式" className="mode-switch" value={mode} options={(["edit", "split", "preview"] as EditorMode[]).map((value) => ({ value, label: value === "edit" ? "编辑" : value === "split" ? "边写边看" : "预览", icon: <WorkspaceIcon name={value === "edit" ? "edit" : value === "split" ? "editorSplit" : "book"} size={17} /> }))} onChange={changeEditorMode} />
                     <MarkdownStyleSelect value={readingText} onChange={changeMarkdownStyle} />
                     <div className="markdown-toolbar-host" ref={setMarkdownToolbarHost} />
                     <div className={`save-indicator save-${saveState}`}><span aria-live="polite">{saveState === "saving" ? <><Spinner />正在保存</> : saveState === "saved" ? "已保存" : saveState === "error" ? "保存失败" : saveState === "conflict" ? "版本有变" : dirty ? "未保存" : "已同步"}</span><span className="editor-stats">{draft.markdown.length.toLocaleString("zh-CN")} 字符</span></div>
@@ -5086,7 +5123,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
                   </div>
 
                   {saveState === "error" && <div className="inline-error" role="alert">{saveError}</div>}
-                  <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={markPaneScroll}>
+                  <div ref={editorGridRef} className={`editor-grid mode-${mode}`} onScrollCapture={event => { markPaneScroll(event); readerEditorPosition.onScroll(event); }}>
                     {mode !== "preview" && <section className="editor-pane" aria-label="Markdown 源文编辑"><PaneLabel>MARKDOWN</PaneLabel><Suspense fallback={<p role="status">正在打开编辑器…</p>}><MarkdownEditor key={currentDoc.id} documentId={currentDoc.id} ref={markdownEditorRef} toolbarHost={markdownToolbarHost} value={draft.markdown} onChange={(markdown) => { if (!closeAttemptRef.current) setDraft((value) => value ? { ...value, markdown } : value); }} readOnly={editorLocked} /></Suspense></section>}
                     {mode !== "edit" && longPreviewAllowed && <section className="preview-pane" aria-label="Markdown 预览" tabIndex={0}><PaneLabel>PREVIEW</PaneLabel>{draft.markdown.trim() ? <MarkdownPreview key={currentDoc.id} markdown={deferredDraftMarkdown} sourceUrl={currentDoc.finalUrl || currentDoc.sourceUrl} assets={assets} analysis={analysis} onNavigateSource={mode === "split" ? navigatePreviewSource : undefined} /> : <StatePanel kind="empty" title="暂无正文">写下正文，即可查看排版效果。</StatePanel>}</section>}
                   </div>
@@ -5121,7 +5158,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
           {showBackToTitle && <div className="reader-floating-actions">
             {(inkRead || (webArticleMode && !cloudEditing && !trashPreview && currentDoc?.kind === "article" && currentDoc.status === "ready" && !currentDoc.deletedAt)) &&
               <Button type="button" aria-label="编辑文章" title="编辑文章" className="reader-floating-action" disabled={editorLocked || saveState === "saving"} onClick={() => void toggleCloudEditing()}><WorkspaceIcon name="edit" size={18} /></Button>}
-            <Button type="button" aria-label="回到顶部" title="回到顶部" className="reader-floating-action" onClick={() => documentHeadRef.current?.scrollIntoView({ block: "start" })}><Icon size={20}><path d="m6 10 6-6 6 6M12 4v16" /></Icon></Button>
+            <Button type="button" aria-label="回到顶部" title="回到顶部" className="reader-floating-action" onClick={() => { const reader = readerScrollRef.current?.querySelector<HTMLElement>(".cloud-reader[data-web-position]"); if (reader) reader.scrollTop = 0; else documentHeadRef.current?.scrollIntoView({ block: "start" }); }}><Icon size={20}><path d="m6 10 6-6 6 6M12 4v16" /></Icon></Button>
           </div>}
         </section>
       </main>

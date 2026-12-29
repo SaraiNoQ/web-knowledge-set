@@ -27,7 +27,7 @@ function loadRenderer() {
   });
 }
 
-export function MermaidDiagram({ source, fallback, offset, onNavigateSource }: { source: string; fallback: ReactNode; offset?: number; onNavigateSource?: (offset: number) => void }) {
+export function MermaidDiagram({ source, fallback, offset, onNavigateSource, readerFrom, readerTo }: { source: string; fallback: ReactNode; offset?: number; readerFrom?: number; readerTo?: number; onNavigateSource?: (offset: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [result, setResult] = useState<{ source: string; image?: string }>();
@@ -69,7 +69,7 @@ export function MermaidDiagram({ source, fallback, offset, onNavigateSource }: {
   }, [source, allowed, near]);
 
   if (allowed && result?.source === source && result.image) {
-    return <div ref={host} className="mermaid-diagram" data-source-offset={offset}>
+    return <div ref={host} className="mermaid-diagram" data-source-offset={offset} data-reader-from={readerFrom} data-reader-to={readerTo}>
       <CachedImage key={source} src={result.image} alt="Mermaid 图表" eager onError={() => setResult({ source })} />
       {offset !== undefined && onNavigateSource && <IconButton className="mermaid-source-jump" label="跳到 Mermaid 源码" onClick={() => onNavigateSource(offset)}>
         <WorkspaceIcon name="locate" size={17} />
