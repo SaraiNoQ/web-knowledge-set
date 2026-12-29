@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+#[cfg(any(unix, test))]
 use std::process::Command;
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
@@ -250,25 +251,37 @@ fn process_exists(pid: u32) -> bool {
     }
     #[cfg(windows)]
     {
-        let filter = format!("PID eq {pid}");
-        Command::new("tasklist.exe")
-            .args(["/FI", &filter, "/FO", "CSV", "/NH"])
-            .output()
-            .map(|output| {
-                if !output.status.success() {
-                    return true;
-                }
-                let expected = format!("\"{pid}\"");
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                // Reject unknown output rather than clearing a possibly live lock.
-                if stdout.lines().any(|line| line.starts_with('"')) {
-                    return stdout
-                        .lines()
-                        .any(|line| line.split(',').nth(1) == Some(expected.as_str()));
-                }
-                !stdout.starts_with("INFO:")
-            })
-            .unwrap_or(true)
+        use std::ffi::c_void;
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
+        // Use native process handles: tasklist output and error messages depend
+        // on the installed Windows language and do not reliably identify stale PIDs.
+        // SYNCHRONIZE only permits observing termination; no elevated rights needed.
+        const SYNCHRONIZE: u32 = 0x0010_0000;
+        const ERROR_INVALID_PARAMETER: i32 = 87;
+        const WAIT_OBJECT_0: u32 = 0;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+            fn WaitForSingleObject(handle: *mut c_void, milliseconds: u32) -> u32;
+        }
+
+        // PID 0 is reserved; a malformed lock must not establish an absent owner.
+        if pid == 0 {
+            return true;
+        }
+        // SAFETY: OpenProcess takes only primitive values. The returned handle is
+        // either null or transferable to OwnedHandle for automatic CloseHandle.
+        let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
+        if handle.is_null() {
+            // Access denied or any unexpected OS error must retain the lock.
+            return std::io::Error::last_os_error().raw_os_error() != Some(ERROR_INVALID_PARAMETER);
+        }
+        // SAFETY: OpenProcess transferred ownership of this valid process handle.
+        let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+        // SAFETY: The process handle remains live throughout this zero-time wait.
+        // Only a signaled process is proven terminated; WAIT_FAILED is occupied.
+        unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) != WAIT_OBJECT_0 }
     }
 }
 
@@ -1531,6 +1544,24 @@ mod tests {
         let recovered = reserve_source_lock(&source).unwrap();
         recovered.release().unwrap();
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn process_liveness_uses_native_handles_and_releases_stale_owner() {
+        assert!(process_exists(std::process::id()));
+        assert!(process_exists(0));
+        assert!(!process_exists(u32::MAX));
+
+        // An actual child with a retained handle remains identifiable even
+        // after it exits. A zero-time wait must recognize that it terminated.
+        let mut child = Command::new("cmd.exe")
+            .args(["/C", "exit", "0"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        assert!(child.wait().unwrap().success());
+        assert!(!process_exists(pid));
     }
 
     #[cfg(windows)]
