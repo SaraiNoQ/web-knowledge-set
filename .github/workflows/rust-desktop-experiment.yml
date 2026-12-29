@@ -1,0 +1,34 @@
+name: Rust desktop prototype (non-release)
+on:
+  push:
+    branches: ['codex/rust-desktop-experiment']
+    paths: ['experiments/rust-desktop/**', '.github/workflows/rust-desktop-experiment.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          version: 11.7.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: rustup toolchain install 1.97.1 --profile minimal --no-self-update
+      - run: cargo +1.97.1 build --release --manifest-path experiments/rust-desktop/Cargo.toml
+      - run: node experiments/rust-desktop/parity.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: rust-experiment-lockfile
+          path: experiments/rust-desktop/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
