@@ -100,7 +100,10 @@ for (const theme of ["default", "paper-ink"] as const) test(`reading position fo
   await page.reload();
   await documents.getByRole("button", { name: documentTitle, exact: true }).click();
   const afterReload = page.locator(".cloud-reader").getByText(target, { exact: true });
+  // Real user scroll cancels any asynchronous saved reading-progress restore.
+  await page.locator(".cloud-reader").dispatchEvent("wheel", { deltaY: 1 });
   await scrollToTop(afterReload);
+  await expect.poll(() => topPreview(page.locator(".cloud-reader"))).toBe(target);
   await page.getByRole("button", { name: "编辑文章", exact: true }).click();
   await expect(mode("预览")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => topPreview(preview)).toBe(target);
@@ -109,3 +112,4 @@ for (const theme of ["default", "paper-ink"] as const) test(`reading position fo
   await expect.poll(() => topSource(scroller)).toBe(target);
   await expect.poll(() => topPreview(preview)).toBe(target);
 });
+
