@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { builtinModules, createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 // Keep these runtime distributions intact: Playwright resolves its browser
@@ -21,19 +21,24 @@ function packageDirectory(require, name) {
   }
 }
 
-export function treeMetrics(directory) {
-  let bytes = 0, files = 0;
+export function treeMetrics(directory, { legacySymlinks = false } = {}) {
+  let bytes = 0, files = 0, symlinks = 0, symlinkBytes = 0;
   function walk(path) {
     for (const item of readdirSync(path, { withFileTypes: true })) {
       const child = join(path, item.name);
-      if (item.isSymbolicLink()) throw new Error(`Unexpected symlink in desktop runtime: ${child}`);
+      if (item.isSymbolicLink()) {
+        if (!legacySymlinks) throw new Error(`Unexpected symlink in desktop runtime: ${child}`);
+        symlinks += 1;
+        symlinkBytes += lstatSync(child).size;
+        continue; // Count legacy link entries separately; never traverse or double-count their targets.
+      }
       if (item.isDirectory()) walk(child);
       else if (item.isFile()) { bytes += statSync(child).size; files += 1; }
       else throw new Error(`Unexpected runtime entry: ${child}`);
     }
   }
   walk(directory);
-  return { bytes, files };
+  return legacySymlinks ? { bytes, files, symlinks, symlinkBytes } : { bytes, files };
 }
 
 export async function prepareServerRuntime(root, runtime) {
