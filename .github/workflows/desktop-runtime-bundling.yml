@@ -49,7 +49,7 @@ jobs:
           mkdir legacy-runtime
           cp package.json pnpm-lock.yaml pnpm-workspace.yaml legacy-runtime/
           (cd legacy-runtime && pnpm install --prod --offline --frozen-lockfile --config.node-linker=hoisted)
-          node --input-type=module -e 'import {treeMetrics} from "./scripts/desktop-runtime.mjs"; console.log("Legacy server and node_modules:", JSON.stringify({server:treeMetrics("dist-server"),packages:treeMetrics("legacy-runtime/node_modules")}))'
+          node --input-type=module -e 'import {treeMetrics} from "./scripts/desktop-runtime.mjs"; console.log("Legacy server and node_modules:", JSON.stringify({server:treeMetrics("dist-server"),packages:treeMetrics("legacy-runtime/node_modules", {legacySymlinks:true})}))'
       - name: Prepare real full runtime and detached browser
         shell: bash
         env:
