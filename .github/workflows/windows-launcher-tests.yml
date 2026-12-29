@@ -2,7 +2,12 @@ name: Windows data directory migration
 
 on:
   push:
-    branches: [codex/desktop-storage-migration-repair]
+    branches: ['codex/desktop-storage-*', 'release/desktop-v*']
+    paths:
+      - 'src-tauri/src/launcher.rs'
+      - '.github/workflows/windows-launcher-tests.yml'
+  pull_request:
+    branches: ['release/desktop-v*']
     paths:
       - 'src-tauri/src/launcher.rs'
       - '.github/workflows/windows-launcher-tests.yml'
