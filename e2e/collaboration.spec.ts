@@ -68,3 +68,51 @@ test("access revocation isolates the library and preserves unconfirmed collabora
     await expect(page.getByRole("button", {name:"编辑",exact:true})).toHaveCount(0);
   } finally { await context.close(); }
 });
+
+
+test("cloud folder pins survive browser changes and stale local migration cannot undo an unpin", async ({ browser }) => {
+  const origin = "http://127.0.0.1:4184";
+  const config = { extraHTTPHeaders: { "X-Collab-Test-Actor": "alice" }, baseURL: origin };
+  const a = await browser.newContext(config), b = await browser.newContext(config);
+  const pageA = await a.newPage(), pageB = await b.newPage();
+  const stamp = Date.now();
+  const name = "跨浏览器置顶 " + stamp;
+  const otherName = "其他分组 " + stamp;
+  const initial = await a.request.get("/api/folders");
+  const headers = { "X-Zhiye-Data-Epoch": initial.headers()["x-zhiye-data-epoch"]! };
+  const create = async (name: string) => {
+    const response = await a.request.post("/api/folders", { headers, data: { name } });
+    expect(response.status()).toBe(201);
+    return await response.json() as { id: string };
+  };
+  const folder = await create(name);
+  const other = await create(otherName);
+  const key = "zhiye:directory-pinned-folders:v1";
+  const branch = (page: Page) => page.locator(".folder-branch").filter({ has: page.getByRole("button", { name: `更多操作：${name}`, exact: true }) });
+  const pin = (page: Page) => branch(page).locator(".directory-pin-icon");
+  const toggle = async (page: Page, label: string) => {
+    await page.getByRole("button", { name: `更多操作：${name}`, exact: true }).click();
+    await page.getByRole("dialog", { name: `分组操作：${name}`, exact: true }).getByRole("button", { name: label, exact: true }).click();
+  };
+  try {
+    await pageA.addInitScript(({ key, id }) => localStorage.setItem(key, JSON.stringify([id])), { key, id: folder.id });
+    await pageA.goto("/");
+    await expect(pin(pageA)).toBeVisible();
+    await pageB.goto("/");
+    await expect(pin(pageB)).toBeVisible();
+    await expect(pageB.getByRole("region", { name: "未分组内容" }).locator(":scope > .folder-branch").first()).toContainText(name);
+    await toggle(pageB, "取消置顶");
+    await expect(pin(pageB)).toHaveCount(0);
+    await pageA.reload();
+    await expect(branch(pageA)).toBeVisible();
+    await expect(pin(pageA)).toHaveCount(0);
+    await toggle(pageA, "置顶显示");
+    await expect(pin(pageA)).toBeVisible();
+    // Also refresh an already-open browser, without closing/reloading its tab.
+    await pageB.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(pin(pageB)).toBeVisible();
+  } finally {
+    for (const id of [folder.id, other.id]) await a.request.delete(`/api/folders/${id}`, { headers, data: {} });
+    await a.close(); await b.close();
+  }
+});

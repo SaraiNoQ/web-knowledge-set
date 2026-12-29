@@ -25,6 +25,8 @@ test("folder menu creates an article in that folder and persists pin and unpin",
   await menu.getByRole("button", { name: "置顶显示" }).click();
   await expect(first.locator(".folder-node strong")).toHaveText("标定");
   await expect(first.locator(".directory-pin-icon")).toBeVisible();
+  // Local/desktop pin storage remains device-local; no cloud pin PATCH.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("zhiye:directory-pinned-folders:v1") ?? "[]"))).toContain(calibration.id);
   await page.reload();
   await expect(first.locator(".folder-node strong")).toHaveText("标定");
   await actions();

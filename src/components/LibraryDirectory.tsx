@@ -176,9 +176,10 @@ function mergeDocuments(previous: DocumentSummary[], incoming: DocumentSummary[]
   return [...items.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }
 
-function FolderActions({ folder, pinned, onTogglePin, onCreateArticle, onRename, onDelete }: {
+function FolderActions({ folder, pinned, pinBusy, onTogglePin, onCreateArticle, onRename, onDelete }: {
   folder: KnowledgeFolder;
   pinned: boolean;
+  pinBusy: boolean;
   onTogglePin: (id: string) => void;
   onCreateArticle: (folder: KnowledgeFolder) => Promise<void>;
   onRename: (folder: KnowledgeFolder) => Promise<void>;
@@ -210,7 +211,7 @@ function FolderActions({ folder, pinned, onTogglePin, onCreateArticle, onRename,
     }}>
       <Button onClick={() => { close(); void onRename(folder); }}>修改名称</Button>
       <Button onClick={() => { close(); void onCreateArticle(folder); }}>新建文章</Button>
-      <Button onClick={() => { close(); onTogglePin(folder.id); }}>{pinned ? "取消置顶" : "置顶显示"}</Button>
+      <Button disabled={pinBusy} onClick={() => { close(); onTogglePin(folder.id); }}>{pinned ? "取消置顶" : "置顶显示"}</Button>
       <Button className="danger" onClick={() => { close(); void onDelete(folder); }}>删除分组</Button>
     </div>
   </>;
@@ -223,6 +224,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   filters,
   refreshKey,
   onFoldersChanged,
+  onFolderPinChanged,
   onOpen,
   onMove,
   onTrash,
@@ -243,6 +245,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   filters: Omit<DocumentFilters, "folderId" | "unfiled" | "page" | "trash">;
   refreshKey: number;
   onFoldersChanged: () => void;
+  onFolderPinChanged: (folder: KnowledgeFolder, epoch: string | null) => void;
   onOpen: (id: string) => void;
   onMove: (document: MoveDocumentTarget, folderId: string | null) => Promise<void>;
   onTrash: (document: DocumentSummary) => Promise<void>;
@@ -260,13 +263,68 @@ export const LibraryDirectory = memo(function LibraryDirectory({
   const dialogs = useDialogs();
   const toast = useToast();
   const [pinnedFolders, setPinnedFolders] = useState(loadPinnedFolders);
-  const pinnedSet = useMemo(() => new Set(pinnedFolders), [pinnedFolders]);
+  const localPinned = useMemo(() => new Set(pinnedFolders), [pinnedFolders]);
+  const pinnedSet = useMemo(() => new Set(folders.filter(folder =>
+    folder.pinned === undefined ? localPinned.has(folder.id) : folder.pinned === true,
+  ).map(folder => folder.id)), [folders, localPinned]);
+  const pinRequests = useRef(new Set<string>());
+  const attemptedLegacyPins = useRef(new Set<string>());
+  const [pendingPins, setPendingPins] = useState<ReadonlySet<string>>(new Set());
+  const setPinBusy = useCallback((id: string, busy: boolean) => {
+    if (busy) pinRequests.current.add(id); else pinRequests.current.delete(id);
+    setPendingPins(new Set(pinRequests.current));
+  }, []);
   const persistPins = (next: string[]) => {
     setPinnedFolders(next);
     try { localStorage.setItem(PINNED_FOLDERS_KEY, JSON.stringify(next)); }
     catch { toast.error("置顶已生效，但刷新后可能不会保留。"); }
   };
-  const togglePin = (id: string) => persistPins(pinnedSet.has(id) ? pinnedFolders.filter(key => key !== id) : [...pinnedFolders, id]);
+  const forgetLegacyPin = useCallback((id: string) => {
+    // Remove only the acknowledged ID, preserving any local-only folder pins.
+    setPinnedFolders(current => current.filter(key => key !== id));
+    try {
+      const latest = loadPinnedFolders();
+      if (latest.includes(id)) localStorage.setItem(PINNED_FOLDERS_KEY, JSON.stringify(latest.filter(key => key !== id)));
+    } catch { /* Server decisions still take precedence on every reload. */ }
+  }, []);
+  useEffect(() => {
+    for (const folder of folders) {
+      if (!localPinned.has(folder.id) || folder.pinned === undefined) continue;
+      if (folder.pinned !== null) { forgetLegacyPin(folder.id); continue; }
+      if (attemptedLegacyPins.current.has(folder.id) || pinRequests.current.has(folder.id) || pendingPins.size > 0) continue;
+      attemptedLegacyPins.current.add(folder.id);
+      setPinBusy(folder.id, true);
+      // Only an existing folder with no server decision is eligible. A legacy
+      // browser cannot re-pin a folder explicitly unpinned on another browser.
+      const epoch = currentDataEpoch();
+      void api.setFolderPinned(folder.id, true, true).then(saved => {
+        if (currentDataEpoch() !== epoch) return;
+        onFolderPinChanged(saved, epoch);
+        forgetLegacyPin(folder.id);
+      }).catch(error => {
+        toast.error(`原有置顶同步失败：${(error as Error).message}`);
+      }).finally(() => setPinBusy(folder.id, false));
+      // Import at most one legacy folder at a time.
+      break;
+    }
+  }, [folders, localPinned, pendingPins, onFolderPinChanged, forgetLegacyPin, setPinBusy, toast]);
+  const togglePin = async (id: string) => {
+    const folder = folders.find(value => value.id === id);
+    if (!folder || pinRequests.current.has(id)) return;
+    if (folder.pinned === undefined) {
+      persistPins(localPinned.has(id) ? pinnedFolders.filter(key => key !== id) : [...pinnedFolders, id]);
+      return;
+    }
+    setPinBusy(id, true);
+    const epoch = currentDataEpoch();
+    try {
+      const saved = await api.setFolderPinned(id, !pinnedSet.has(id));
+      if (currentDataEpoch() !== epoch) return;
+      onFolderPinChanged(saved, epoch);
+      forgetLegacyPin(id);
+    } catch (error) { toast.error((error as Error).message); }
+    finally { setPinBusy(id, false); }
+  };
   const [expanded, setExpanded] = useState<string[]>([]);
   const [branches, setBranches] = useState<Record<string, Branch>>({});
   const controllers = useRef(new Map<string, AbortController>());
@@ -462,9 +520,12 @@ export const LibraryDirectory = memo(function LibraryDirectory({
     if (!await dialogs.confirm(`删除“${folder.name}”？其中 ${folder.documentCount} 张织片会保留并移到“未分组”。`, { title: "删除分组", confirmLabel: "删除分组", tone: "danger" })) return;
     try {
       await api.deleteFolder(folder.id);
-      const savedPins = loadPinnedFolders();
-      if (savedPins.includes(folder.id)) persistPins(savedPins.filter(key => key !== folder.id));
-      else setPinnedFolders(current => current.filter(key => key !== folder.id));
+      if (folder.pinned !== undefined) forgetLegacyPin(folder.id);
+      else {
+        const savedPins = loadPinnedFolders();
+        if (savedPins.includes(folder.id)) persistPins(savedPins.filter(key => key !== folder.id));
+        else setPinnedFolders(current => current.filter(key => key !== folder.id));
+      }
       cancelBranch(folder.id);
       setBranches((values) => { const next = { ...values }; delete next[folder.id]; return next; });
       setExpanded((current) => current.filter((key) => key !== folder.id));
@@ -510,7 +571,7 @@ export const LibraryDirectory = memo(function LibraryDirectory({
         return <section key={entry.id} className={`folder-branch ${open ? "is-open" : ""}`} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={(event) => { event.stopPropagation(); void drop(event, key); }}>
           <div className="folder-node">
             <Button type="button" aria-expanded={open} onClick={() => toggle(key)}><span className={open ? "folder-chevron is-open" : "folder-chevron"}><WorkspaceIcon name="chevron" size={12} /></span><WorkspaceIcon name="folder" size={18} /><strong>{folder.name}</strong>{entry.pinned && <span className="directory-pin-icon"><svg aria-hidden="true" height="13" width="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6Zm4 11v7" /></svg><span className="sr-only">已置顶</span></span>}<em>{branch?.total ?? (hasFilters ? "—" : folder.documentCount)}</em></Button>
-            <FolderActions folder={folder} pinned={entry.pinned} onTogglePin={togglePin} onCreateArticle={onCreateArticle} onRename={renameFolder} onDelete={deleteFolder} />
+            <FolderActions folder={folder} pinned={entry.pinned} pinBusy={pendingPins.has(key)} onTogglePin={id => void togglePin(id)} onCreateArticle={onCreateArticle} onRename={renameFolder} onDelete={deleteFolder} />
           </div>
           {open && <div className="folder-contents">
             {branch?.context === filterKey && branch.items.map((document) => documentRow(document, branch))}

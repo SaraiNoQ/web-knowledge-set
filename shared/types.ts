@@ -125,6 +125,8 @@ export interface MergeCollectionResponse {
 }
 
 export interface KnowledgeFolder {
+  /** Cloud library preference: null means no saved pin decision; absent on local services. */
+  pinned?: boolean | null;
   id: string;
   name: string;
   documentCount: number;

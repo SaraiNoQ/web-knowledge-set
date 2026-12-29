@@ -1186,7 +1186,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
 
   const readerEditorPosition = useReaderEditorPosition({
     enabled: cloudMode, documentId: currentDoc?.id === selectedId ? selectedId : null,
-    markdown: draft?.markdown ?? "", readerMarkdown: currentDoc?.markdown ?? "",
+    markdown: draft?.markdown ?? "", readerMarkdown: currentDoc?.markdown ?? "", readerPreviewAllowed: longPreviewAllowed,
     previewMarkdown: deferredDraftMarkdown, editing: cloudEditing, mode,
     root: readerScrollRef, editor: markdownEditorRef,
   });
@@ -1431,9 +1431,17 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     return () => controller.abort();
   }, [loadCollections, safetyOpen]);
 
+  const folderRequestSequence = useRef(0);
   const loadFolders = useCallback(async (signal?: AbortSignal) => {
-    try { setFolders(await api.listFolders(signal)); }
-    catch (error) { if ((error as Error).name !== "AbortError") toast.error((error as Error).message); }
+    const sequence = ++folderRequestSequence.current;
+    const epoch = currentDataEpoch();
+    try {
+      const latest = await api.listFolders(signal);
+      if (!signal?.aborted && sequence === folderRequestSequence.current &&
+        !sessionScopeInvalidatedRef.current && (epoch === null || currentDataEpoch() === epoch)) setFolders(latest);
+    } catch (error) {
+      if (!signal?.aborted && sequence === folderRequestSequence.current && (error as Error).name !== "AbortError") toast.error((error as Error).message);
+    }
   }, [toast]);
 
   useEffect(() => {
@@ -1442,6 +1450,24 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     void loadFolders(controller.signal);
     return () => controller.abort();
   }, [listRefresh, loadFolders, safetyOpen]);
+
+  useEffect(() => {
+    if (!cloudMode || safetyOpen) return;
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      controller?.abort();
+      controller = new AbortController();
+      void loadFolders(controller.signal);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [cloudMode, safetyOpen, loadFolders]);
 
   const updateListItem = useCallback((document: KnowledgeDocument) => {
     setItems((previous) => previous.map((item) => item.id === document.id ? {
@@ -3417,9 +3443,13 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     if (!currentDoc || !draft) return;
     if (cloudEditing) {
       if (cloudMode && activeSessionRef.current?.saving) { toast.error("文章正在后台保存，请稍后返回阅读。"); return; }
+      // Snapshot the visible viewport before the discard dialog can restore
+      // saved text or destroy the CodeMirror state.
+      const readerReturn = cloudMode ? readerEditorPosition.captureReaderReturn() : null;
       if ((dirty || metadataDirty) && !await confirmDiscardChanges("当前修改尚未保存，确定返回阅读吗？")) return;
-      if (!currentDocRef.current || !draftRef.current) return;
-      const readable = conflict ?? currentDoc;
+      if (selectedIdRef.current !== currentDoc.id || currentDocRef.current?.id !== currentDoc.id || !draftRef.current || !cloudEditingRef.current) return;
+      const readable = conflict ?? currentDocRef.current;
+      if (cloudMode && readerEditorPosition.restoreReaderReturn(readerReturn, readable.id, readable.markdown)) setReadingAnchorTarget(readable.id);
       if (conflict) {
         installCurrentDocument(conflict);
         updateListItem(conflict);
@@ -4315,6 +4345,15 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     favorite: favoriteFilter, sort: sortOrder,
   }), [query, searchScope, kindFilter, tag, collectionFilter, favoriteFilter, sortOrder]);
   const directoryFoldersChanged = useStableCallback(() => { void refreshFoldersAndCurrent(); });
+  const directoryFolderPinChanged = useStableCallback((folder: KnowledgeFolder, epoch: string | null) => {
+    if (sessionScopeInvalidatedRef.current || currentDataEpoch() !== epoch) return;
+    // A response initiated before this write must not overwrite the new pin.
+    ++folderRequestSequence.current;
+    setFolders(current => current.map(value => value.id === folder.id ? { ...value, pinned: folder.pinned } : value));
+    // Reconcile concurrent changes (including newly created/deleted folders)
+    // after discarding a potentially stale list response.
+    void loadFolders();
+  });
   const directoryOpen = useStableCallback((id: string) => { if (id === selectedId) setInkDirectory(false); else if (inkWorkspace && graphMode) void openGraphDocument(id); else void selectDocument(id); });
   const directoryMove = useStableCallback(moveDocumentToFolder);
   const directoryTrash = useStableCallback(trashDirectoryDocument);
@@ -4768,6 +4807,7 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
             filters={directoryFilters}
             refreshKey={listRefresh}
             onFoldersChanged={directoryFoldersChanged}
+            onFolderPinChanged={directoryFolderPinChanged}
             onOpen={directoryOpen}
             onMove={directoryMove}
             onTrash={directoryTrash}

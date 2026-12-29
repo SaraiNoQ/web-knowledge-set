@@ -194,8 +194,11 @@ export function folderIdValue(value: unknown) {
   return value;
 }
 
+export const FOLDER_PIN_SETTING_PREFIX = "folder_pin:";
+
 interface FolderRow {
   id: string;
+  pinned: 0 | 1 | null;
   name: string;
   documentCount: number;
   createdAt: string;
@@ -203,6 +206,8 @@ interface FolderRow {
 }
 
 const folderColumns = `f.id, f.name,
+  (SELECT CASE value WHEN 'true' THEN 1 ELSE 0 END FROM app_settings
+    WHERE key = 'folder_pin:' || f.id) AS pinned,
   ((SELECT COUNT(*) FROM cloud_documents d WHERE d.folder_id = f.id AND d.deleted_at IS NULL) +
    (SELECT COUNT(*) FROM cloud_capture_jobs j WHERE j.folder_id = f.id
       AND j.deleted_at IS NULL
@@ -210,12 +215,13 @@ const folderColumns = `f.id, f.name,
   f.created_at AS createdAt, f.updated_at AS updatedAt`;
 
 async function getFolder(db: D1Database, id: string) {
-  return await db.prepare(`SELECT ${folderColumns} FROM cloud_folders f WHERE f.id = ?`).bind(id).first<FolderRow>();
+  const row = await db.prepare(`SELECT ${folderColumns} FROM cloud_folders f WHERE f.id = ?`).bind(id).first<FolderRow>();
+  return row && { ...row, pinned: row.pinned === null ? null : row.pinned === 1 };
 }
 
 export async function listFolders(db: D1Database) {
   const rows = await db.prepare(`SELECT ${folderColumns} FROM cloud_folders f ORDER BY f.name COLLATE NOCASE, f.id`).all<FolderRow>();
-  return rows.results;
+  return rows.results.map(row => ({ ...row, pinned: row.pinned === null ? null : row.pinned === 1 }));
 }
 
 export async function listKnowledgeMap(db: D1Database, url: URL) {
@@ -316,11 +322,27 @@ export async function createFolder(db: D1Database, body: Record<string, unknown>
     SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM cloud_folders WHERE name = ? COLLATE NOCASE)`)
     .bind(id, name, now, now, name).run();
   if (changes(result) !== 1) throw new CloudHttpError(409, "FOLDER_NAME_CONFLICT", "A folder with this name already exists");
-  return { id, name, documentCount: 0, createdAt: now, updatedAt: now };
+  return { id, name, documentCount: 0, createdAt: now, updatedAt: now, pinned: null };
 }
 
 export async function updateFolder(db: D1Database, id: string, body: Record<string, unknown>) {
   folderIdValue(id);
+  if (Object.hasOwn(body, "pinned") || Object.hasOwn(body, "legacy")) {
+    // Separate column-equivalent preference writes: no read/modify/write of
+    // the shared list, no interference with renames or document revisions.
+    if (Object.keys(body).some(key => key !== "pinned" && key !== "legacy") ||
+      typeof body.pinned !== "boolean" || (Object.hasOwn(body, "legacy") && (body.legacy !== true || body.pinned !== true))) {
+      throw new CloudHttpError(400, "INVALID_FOLDER_PIN", "pinned must be boolean; legacy import may only set a previously unset pin");
+    }
+    const now = new Date().toISOString();
+    await db.prepare(`INSERT INTO app_settings(key, value, updated_at)
+      SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM cloud_folders WHERE id = ?)
+      ON CONFLICT(key) ${body.legacy === true ? "DO NOTHING" : "DO UPDATE SET value = excluded.value, revision = app_settings.revision + 1, updated_at = excluded.updated_at"}`)
+      .bind(FOLDER_PIN_SETTING_PREFIX + id, JSON.stringify(body.pinned), now, id).run();
+    const folder = await getFolder(db, id);
+    if (!folder) throw new CloudHttpError(404, "FOLDER_NOT_FOUND", "Folder not found");
+    return folder;
+  }
   const name = folderName(body);
   const now = new Date().toISOString();
   const result = await db.prepare(`UPDATE cloud_folders SET name = ?, updated_at = ?
@@ -344,6 +366,7 @@ export async function deleteFolder(db: D1Database, id: string, body: Record<stri
     db.prepare("UPDATE cloud_documents SET folder_id = NULL, revision = revision + 1, updated_at = ? WHERE folder_id = ?").bind(now, id),
     db.prepare("UPDATE cloud_capture_jobs SET folder_id = NULL, revision = revision + 1, updated_at = ? WHERE folder_id = ?").bind(now, id),
     db.prepare("DELETE FROM cloud_folders WHERE id = ?").bind(id),
+    db.prepare("DELETE FROM app_settings WHERE key = ?").bind(FOLDER_PIN_SETTING_PREFIX + id),
   ]);
   if (changes(deleted) !== 1) throw new CloudHttpError(404, "FOLDER_NOT_FOUND", "Folder not found");
   return { deleted: true as const, affectedDocuments: changes(documents) + changes(jobs) };

@@ -753,6 +753,13 @@ export const api = {
     });
   },
 
+  setFolderPinned(id: string, pinned: boolean, legacy = false) {
+    return request<KnowledgeFolder>(`/api/folders/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ pinned, ...(legacy ? { legacy: true } : {}) }),
+    });
+  },
+
   deleteFolder(id: string) {
     return request<DeleteFolderResponse>(`/api/folders/${encodeURIComponent(id)}`, {
       method: "DELETE",

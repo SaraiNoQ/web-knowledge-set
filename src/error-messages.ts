@@ -42,6 +42,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   FOLDER_NOT_FOUND: "分组已不存在，请刷新后重试。",
   INVALID_FOLDER_ID: "分组无效或已删除，请刷新后重试。",
   INVALID_FOLDER_NAME: "分组名称须为1至100个字符。",
+  INVALID_FOLDER_PIN: "置顶请求无效，请刷新后重试。",
   DRAFT_CONFLICT: "草稿有两个版本，请选择保留哪个。",
   DRAFT_EXISTS: "这张织片已有草稿，请先确认草稿。",
   DOCUMENT_CHANGED: "织片已变化，请重新预览。",
