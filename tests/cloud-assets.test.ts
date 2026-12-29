@@ -209,3 +209,35 @@ test("fetchDocumentAssets returns a failed bucket write's reservation to the bud
   // write would leave the whole document one image short.
   assert.equal(fetched, Math.floor(MAX_DOCUMENT_ASSET_BYTES / MAX_ASSET_BYTES));
 });
+
+
+test("X CDN budget shortcut does not trust lookalike hosts, non-media URLs, or private redirects", async () => {
+  const original = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push(url.href);
+    if (url.hostname === "cloudflare-dns.com") {
+      return Response.json({ Answer: [{ type: 1, data: "127.0.0.1" }] });
+    }
+    if (url.hostname === "pbs.twimg.com" && url.pathname === "/media/redirect") {
+      return new Response(null, { status: 302, headers: { Location: "https://private.example/a.png" } });
+    }
+    throw new Error("Unexpected fetch");
+  };
+  try {
+    const items = ["https://pbs.twimg.com.evil.example/media/a", "https://pbs.twimg.com/profile_images/a", "https://pbs.twimg.com:444/media/a", "https://pbs.twimg.com/media/redirect"];
+    const markdown = items.map(url => `![](${url})`).join("\n\n");
+    const result = await fetchDocumentAssets({ IMAGES: new MemoryImages() as never }, markdown, "https://x.com/i/status/1");
+    assert.equal(result.fetched, 0);
+    assert.equal(result.markdown, markdown);
+    assert.deepEqual(requests.filter(url => !url.startsWith("https://cloudflare-dns.com/")), [items[3]]);
+    for (const host of ["pbs.twimg.com.evil.example", "pbs.twimg.com", "private.example"]) {
+      const resolutions = requests.filter(input => new URL(input).searchParams.get("name") === host);
+      assert.ok(resolutions.length >= 2, host);
+    }
+    requests.length = 0;
+    await fetchDocumentAssets({ IMAGES: new MemoryImages() as never }, "![](https://pbs.twimg.com/media/a)", "https://example.com/article");
+    assert.equal(requests.length, 2, "non-X source must retain full DNS checks");
+  } finally { globalThis.fetch = original; }
+});

@@ -1,4 +1,4 @@
-import { DEFAULT_TWEET_VIDEO_MAX_BYTES, normalizeTweetUrl, MAX_TWEET_VIDEO_BYTES, MIN_TWEET_VIDEO_BYTES, type TweetVideoJob, type TweetVideoSettings, type TweetVideoState, type TweetVideoStatus } from "../shared/tweet-video";
+import { DEFAULT_TWEET_VIDEO_MAX_BYTES, normalizeTweetUrl, MAX_TWEET_VIDEO_BYTES, MIN_TWEET_VIDEO_BYTES, MAX_X_MEDIA_ITEMS, type TweetVideoJob, type TweetVideoSettings, type TweetVideoState, type TweetVideoStatus } from "../shared/tweet-video";
 import { CloudHttpError, epochGuardedDatabase, jsonObject, MAX_CLOUD_ROW_TEXT_BYTES, recoverExpiredRestore, type D1Database } from "./extension";
 import type { R2Bucket } from "./backup";
 
@@ -87,7 +87,7 @@ async function upload(request: Request, env: VideoEnv, url: URL, id: string, epo
   const hash = request.headers.get("X-Video-Hash") ?? "";
   const length = request.headers.get("Content-Length") ?? "";
   const indexText = url.searchParams.get("index") ?? "";
-  if (!/^[a-f0-9]{64}$/u.test(hash) || !/^[1-9]\d*$/u.test(length) || !/^[0-3]$/u.test(indexText) || request.headers.get("Content-Type") !== "video/mp4" || !request.body) throw new CloudHttpError(400, "INVALID_VIDEO_UPLOAD", "A bounded MP4 upload is required");
+  if (!/^[a-f0-9]{64}$/u.test(hash) || !/^[1-9]\d*$/u.test(length) || !/^(?:0|[1-9]\d?)$/u.test(indexText) || Number(indexText) >= MAX_X_MEDIA_ITEMS || request.headers.get("Content-Type") !== "video/mp4" || !request.body) throw new CloudHttpError(400, "INVALID_VIDEO_UPLOAD", "A bounded MP4 upload is required");
   const bytes = Number(length), index = Number(indexText);
   if (!Number.isSafeInteger(bytes) || bytes > job.max_bytes) throw new CloudHttpError(413, "VIDEO_TOO_LARGE", "Tweet video budget exceeded");
   const uploaded: UploadedVideo = { index, hash, bytes, ready: false };

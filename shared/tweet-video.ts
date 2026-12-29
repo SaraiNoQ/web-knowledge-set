@@ -1,3 +1,4 @@
+export const MAX_X_MEDIA_ITEMS = 50;
 export const DEFAULT_TWEET_VIDEO_MAX_BYTES = 20_000_000;
 export const MAX_TWEET_VIDEO_BYTES = 100_000_000;
 export const MIN_TWEET_VIDEO_BYTES = 1_000_000;

@@ -2396,6 +2396,39 @@ function pairExtension(database: ReturnType<typeof sqliteEnvironment>["db"], tok
   );
 }
 
+test("X clip caches 50 distinct CDN images within a 50 external-subrequest budget", async () => {
+  const { env, db, imagesBucket } = sqliteEnvironment();
+  const token = "A".repeat(43);
+  pairExtension(db, token);
+  const originalFetch = globalThis.fetch;
+  let requests = 0, dns = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (++requests > 50) throw new Error("Workers external subrequest limit exceeded");
+    if (url.hostname === "cloudflare-dns.com") {
+      dns++;
+      return Response.json({ Answer: [{ type: 1, data: "8.8.8.8" }] });
+    }
+    assert.equal(url.hostname, "pbs.twimg.com");
+    assert.equal(init?.redirect, "manual");
+    const index = Number(url.pathname.match(/image-(\d+)/u)![1]);
+    return new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, index]), { headers: { "Content-Type": "image/png" } });
+  };
+  try {
+    const text = "# Media-heavy post\n\n" + Array.from({ length: 51 }, (_, i) => `![image-${i}](https://pbs.twimg.com/media/image-${i}?format=png&name=large)`).join("\n\n");
+    const response = await handleClipRequest(pairedClipRequest(token, text), env);
+    assert.equal(response.status, 201, await response.clone().text());
+    const { documentId } = await response.json() as { documentId: string };
+    const saved = db.sqlite.prepare("SELECT markdown FROM cloud_documents WHERE id=?").get(documentId) as { markdown: string };
+    assert.equal(requests, 50);
+    assert.equal(dns, 0);
+    assert.equal(imagesBucket.objects.size, 50);
+    assert.equal([...saved.markdown.matchAll(/zhiye:\/\/asset\//gu)].length, 50);
+    assert.match(saved.markdown, /!\[image-49\]\(zhiye:\/\/asset\//u);
+    assert.match(saved.markdown, /!\[image-50\]\(https:\/\/pbs\.twimg\.com/u);
+  } finally { globalThis.fetch = originalFetch; db.sqlite.close(); }
+});
+
 test("clip auto-title uses the key the extension opted into", async () => {
   const originalFetch = globalThis.fetch;
   const { env, db } = sqliteEnvironment();
@@ -2880,6 +2913,27 @@ test("video worker has separate authentication and appends to the latest documen
   assert.equal((db.sqlite.prepare("SELECT markdown FROM cloud_documents WHERE id=?").get(job.documentId) as { markdown: string }).markdown, document.markdown);
   assert.equal(db.sqlite.prepare("SELECT id FROM cloud_tweet_video_jobs WHERE id=?").get(job.id), undefined);
   assert.deepEqual(db.sqlite.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("video worker accepts 50 ordered MP4 uploads but rejects index 50 and duplicates", async () => {
+  const { env, db, imagesBucket } = sqliteEnvironment();
+  installVideoWorker(db);
+  const job = await pendingVideoJob(env, db, "tweet-video-fifty");
+  const upload = async (index: number) => {
+    const bytes = testMp4(); bytes[20] = index;
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    return handleClipRequest(videoWorkerRequest(`/jobs/${job.id}/asset?index=${index}`, bytes, { "X-Video-Lease": job.leaseToken, "X-Video-Hash": hash }), env);
+  };
+  assert.equal((await upload(50)).status, 400);
+  for (let index = 0; index < 50; index++) assert.equal((await upload(index)).status, 200);
+  assert.equal((await upload(49)).status, 409);
+  assert.equal(imagesBucket.objects.size, 50);
+  const result = await handleClipRequest(videoWorkerRequest(`/jobs/${job.id}/complete`, { leaseToken: job.leaseToken, status: "ready" }), env);
+  assert.equal(result.status, 200, await result.clone().text());
+  const { markdown } = db.sqlite.prepare("SELECT markdown FROM cloud_documents WHERE id=?").get(job.documentId) as { markdown: string };
+  assert.equal([...markdown.matchAll(/!\[推文视频 \d+\]/gu)].length, 50);
+  assert.match(markdown, /!\[推文视频 50\]\(zhiye:\/\/asset\//u);
+  db.sqlite.close();
 });
 
 test("tweet aggregate budget and skipped videos never change text or images", async () => {

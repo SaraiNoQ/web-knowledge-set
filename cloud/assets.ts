@@ -2,6 +2,7 @@ import type { R2Bucket } from "./backup";
 import { CloudHttpError } from "./extension";
 import { publicUrl } from "./net";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { MAX_X_MEDIA_ITEMS } from "../shared/tweet-video";
 
 /**
  * Cloud-side document image cache.
@@ -111,7 +112,29 @@ export interface FetchedAsset {
 export type AssetResolver = (url: string) => Promise<void>;
 export type AssetFetcher = (url: string, maxBytes: number) => Promise<FetchedAsset>;
 
-async function defaultFetchImage(url: string, maxBytes: number): Promise<FetchedAsset> {
+/** Only X-owned photo URLs on a fixed HTTPS hostname on an X source page can use the
+ * direct CDN route. The fixed provider-controlled hostname cannot be supplied
+ * by an attacker; arbitrary hosts, credentials, ports and every other redirect
+ * still go through the public-address check. Avoid two DNS fetches per photo:
+ * 16 photos can exhaust the 50-external-subrequest Workers Free budget. */
+function isXSource(baseUrl: string) {
+  try {
+    const url = new URL(baseUrl);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"].includes(url.hostname);
+  } catch { return false; }
+}
+
+function isXPhotoCdn(input: string) {
+  try {
+    const url = new URL(input);
+    return url.protocol === "https:" && url.hostname === "pbs.twimg.com" &&
+      !url.username && !url.password && !url.port &&
+      /^\/media\/[A-Za-z0-9_-]+(?:\.(?:jpg|jpeg|png|gif|webp|avif))?$/iu.test(url.pathname);
+  } catch { return false; }
+}
+
+async function defaultFetchImage(url: string, maxBytes: number, xSource: boolean): Promise<FetchedAsset> {
   // The caller already SSRF-validates the initial URL. Each redirect hop must
   // also be re-validated (mirrors cloud/capture.ts) so a public image server
   // cannot bounce the worker to a private/link-local address.
@@ -127,19 +150,29 @@ async function defaultFetchImage(url: string, maxBytes: number): Promise<Fetched
     });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("Location");
+      await response.body?.cancel();
       if (!location || redirects === 5) {
         throw new CloudHttpError(502, "ASSET_FETCH_FAILED", "Image redirect is invalid or excessive");
       }
-      current = await publicUrl(new URL(location, current).href);
+      const redirected = new URL(location, current).href;
+      // Each redirect is checked independently, never allow a lookalike host.
+      current = xSource && isXPhotoCdn(redirected) ? redirected : await publicUrl(redirected);
       continue;
     }
-    if (!response.ok) throw new CloudHttpError(502, "ASSET_FETCH_FAILED", "Image fetch returned a non-success status");
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new CloudHttpError(502, "ASSET_FETCH_FAILED", "Image fetch returned a non-success status");
+    }
     const contentType = (response.headers.get("Content-Type") || "").split(";", 1)[0]?.trim().toLowerCase();
     if (!contentType || !contentType.startsWith("image/")) {
+      await response.body?.cancel();
       throw new CloudHttpError(415, "UNSUPPORTED_CONTENT_TYPE", "Image target did not return an image content type");
     }
     const declared = Number(response.headers.get("Content-Length") || 0);
-    if (declared > maxBytes) throw new CloudHttpError(413, "RESPONSE_TOO_LARGE", "Image exceeds the per-file limit");
+    if (declared > maxBytes) {
+      await response.body?.cancel();
+      throw new CloudHttpError(413, "RESPONSE_TOO_LARGE", "Image exceeds the per-file limit");
+    }
     const reader = response.body?.getReader();
     if (!reader) throw new CloudHttpError(502, "ASSET_FETCH_FAILED", "Image response had no body");
     const chunks: Uint8Array[] = [];
@@ -248,8 +281,11 @@ export async function fetchDocumentAssets(
   baseUrl: string,
   options: { resolve?: AssetResolver; fetch?: AssetFetcher } = {},
 ): Promise<{ markdown: string; fetched: number }> {
-  const resolve = options.resolve ?? (async (url: string) => { await publicUrl(url); });
-  const fetchAsset = options.fetch ?? defaultFetchImage;
+  const xSource = isXSource(baseUrl);
+  const resolve = options.resolve ?? (async (url: string) => {
+    if (!(xSource && isXPhotoCdn(url))) await publicUrl(url);
+  });
+  const fetchAsset = options.fetch ?? ((url: string, maxBytes: number) => defaultFetchImage(url, maxBytes, xSource));
   // Filter to fetchable http(s) URLs first so internal/scheme references do not
   // consume the per-document budget.
   const candidates = imageDestinations(markdown, baseUrl)
@@ -259,7 +295,7 @@ export async function fetchDocumentAssets(
     if (seenUrls.has(url)) return false;
     seenUrls.add(url);
     return true;
-  }).slice(0, MAX_ASSETS_PER_DOCUMENT);
+  }).slice(0, xSource ? MAX_X_MEDIA_ITEMS : MAX_ASSETS_PER_DOCUMENT);
   const rewritten = new Map<ImageDestination, string>();
   let fetched = 0;
   let storedBytes = 0;
