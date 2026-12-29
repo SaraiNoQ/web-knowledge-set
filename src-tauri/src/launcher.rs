@@ -164,7 +164,18 @@ fn storage_paths(data_dir: &Path) -> Vec<PathBuf> {
 }
 
 fn overlaps(left: &Path, right: &Path) -> bool {
-    left.starts_with(right) || right.starts_with(left)
+    #[cfg(windows)]
+    {
+        // Conservatively compare normalized Windows path components ignoring case.
+        // This is intentional even on optional case-sensitive NTFS directories.
+        let left = PathBuf::from(left.to_string_lossy().to_lowercase());
+        let right = PathBuf::from(right.to_string_lossy().to_lowercase());
+        left.starts_with(&right) || right.starts_with(&left)
+    }
+    #[cfg(not(windows))]
+    {
+        left.starts_with(right) || right.starts_with(left)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -341,7 +352,8 @@ fn validate_migration_target(
         .ok_or_else(|| "旧版桌面启动配置路径无效。".to_string())
         .map(|path| canonicalize_directory(path).unwrap_or_else(|_| path.to_path_buf()))?;
     let candidate = related_paths(target);
-    let canonical_default = canonicalize_directory(default).unwrap_or_else(|_| default.to_path_buf());
+    let canonical_default =
+        canonicalize_directory(default).unwrap_or_else(|_| default.to_path_buf());
     let protected = related_paths(&canonical_default);
     if candidate
         .iter()
@@ -374,8 +386,10 @@ fn validate_change_target(
         .ok_or_else(|| "旧版桌面启动配置路径无效。".to_string())
         .map(|path| canonicalize_directory(path).unwrap_or_else(|_| path.to_path_buf()))?;
     let candidate = related_paths(target);
-    let canonical_default = canonicalize_directory(default).unwrap_or_else(|_| default.to_path_buf());
-    let canonical_current = canonicalize_directory(current).unwrap_or_else(|_| current.to_path_buf());
+    let canonical_default =
+        canonicalize_directory(default).unwrap_or_else(|_| default.to_path_buf());
+    let canonical_current =
+        canonicalize_directory(current).unwrap_or_else(|_| current.to_path_buf());
     let mut protected = related_paths(&canonical_default);
     protected.extend(related_paths(&canonical_current));
     if candidate
@@ -712,7 +726,12 @@ fn pending_target_directory(path: &Path) -> Result<PathBuf, String> {
             if metadata.file_type().is_symlink() || !metadata.is_dir() {
                 return Err("迁移目标目录的父路径不安全。".to_string());
             }
-            Ok(path.to_path_buf())
+            let parent = canonicalize_directory(parent)
+                .map_err(|_| "迁移目标目录的父路径无法解析。".to_string())?;
+            let name = path
+                .file_name()
+                .ok_or_else(|| "迁移目标路径无效。".to_string())?;
+            Ok(parent.join(name))
         }
         Err(_) => Err("迁移目标目录无法访问。".to_string()),
     }
@@ -1119,6 +1138,8 @@ mod tests {
         fs::write(selected.join("existing.txt"), "occupied").unwrap();
         assert!(validate_directory(&selected, true).is_err());
         assert!(overlaps(&selected.join("nested"), &selected));
+        #[cfg(windows)]
+        assert!(overlaps(&root.join("SELECTED/nested"), &selected));
         assert!(!overlaps(&root.join("other"), &selected));
         let candidate = root.join("archive");
         let old_data = root.join("archive-backups");
