@@ -6,6 +6,8 @@ on:
       - 'scripts/desktop-runtime.mjs'
       - 'scripts/prepare-desktop.mjs'
       - 'scripts/test-desktop-runtime.mjs'
+      - 'scripts/desktop-browser-component.mjs'
+      - 'scripts/test-desktop-browser-component.mjs'
       - 'server/**'
       - 'shared/**'
       - 'package.json'
@@ -39,3 +41,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: node scripts/test-desktop-runtime.mjs
+      - run: node scripts/test-desktop-browser-component.mjs
+      - name: Measure locked legacy production install
+        shell: bash
+        run: |
+          mkdir legacy-runtime
+          cp package.json pnpm-lock.yaml pnpm-workspace.yaml legacy-runtime/
+          (cd legacy-runtime && pnpm install --prod --offline --frozen-lockfile --config.node-linker=hoisted)
+          node --input-type=module -e 'import {treeMetrics} from "./scripts/desktop-runtime.mjs"; console.log("Legacy server and node_modules:", JSON.stringify({server:treeMetrics("dist-server"),packages:treeMetrics("legacy-runtime/node_modules")}))'
