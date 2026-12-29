@@ -672,12 +672,14 @@ fn copy_path(source: &Path, target: &Path) -> Result<bool, String> {
 // target already verified as a subset of its source by reset_partial_target.
 #[cfg(windows)]
 fn clear_staged_readonly_files(path: &Path) -> Result<(), String> {
-    let metadata = fs::symlink_metadata(path).map_err(|_| "无法读取待清理的数据路径。".to_string())?;
+    let metadata =
+        fs::symlink_metadata(path).map_err(|_| "无法读取待清理的数据路径。".to_string())?;
     if unsafe_link(&metadata) {
         return Err("待清理的数据路径包含符号链接。".to_string());
     }
     if metadata.is_dir() {
-        for entry in fs::read_dir(path).map_err(|_| "无法读取待清理的数据目录。".to_string())? {
+        for entry in fs::read_dir(path).map_err(|_| "无法读取待清理的数据目录。".to_string())?
+        {
             let entry = entry.map_err(|_| "无法读取待清理的数据目录。".to_string())?;
             clear_staged_readonly_files(&entry.path())?;
         }
@@ -938,8 +940,9 @@ fn apply_pending_migration(
         // Ready must identify a complete verified copy before switching. Do not
         // compare after the launcher already points to target (it is authoritative).
         if source.exists() {
-            for (source_path, target_path) in
-                storage_paths(&source).iter().zip(storage_paths(&target).iter())
+            for (source_path, target_path) in storage_paths(&source)
+                .iter()
+                .zip(storage_paths(&target).iter())
             {
                 let source_exists = fs::symlink_metadata(source_path).is_ok();
                 let target_exists = fs::symlink_metadata(target_path).is_ok();
