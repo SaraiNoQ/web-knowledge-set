@@ -24,7 +24,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: rustup toolchain install 1.97.1 --profile minimal --no-self-update
-      - run: cargo +1.97.1 build --release --manifest-path experiments/rust-desktop/Cargo.toml
+      - run: cargo +1.97.1 build --locked --release --manifest-path experiments/rust-desktop/Cargo.toml
       - run: node experiments/rust-desktop/parity.mjs
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
