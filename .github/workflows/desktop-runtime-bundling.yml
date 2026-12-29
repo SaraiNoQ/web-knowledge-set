@@ -6,6 +6,7 @@ on:
       - 'scripts/desktop-runtime.mjs'
       - 'scripts/prepare-desktop.mjs'
       - 'scripts/test-desktop-runtime.mjs'
+      - 'scripts/test-staged-browser.mjs'
       - 'scripts/desktop-browser-component.mjs'
       - 'scripts/test-desktop-browser-component.mjs'
       - 'server/**'
@@ -25,7 +26,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -49,3 +50,23 @@ jobs:
           cp package.json pnpm-lock.yaml pnpm-workspace.yaml legacy-runtime/
           (cd legacy-runtime && pnpm install --prod --offline --frozen-lockfile --config.node-linker=hoisted)
           node --input-type=module -e 'import {treeMetrics} from "./scripts/desktop-runtime.mjs"; console.log("Legacy server and node_modules:", JSON.stringify({server:treeMetrics("dist-server"),packages:treeMetrics("legacy-runtime/node_modules")}))'
+      - name: Prepare real full runtime and detached browser
+        shell: bash
+        env:
+          ZHIYE_BROWSER_COMPONENT_OUTPUT: ${{ github.workspace }}/browser-component
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --no-self-update
+          rustup default 1.97.1
+          pnpm desktop:prepare
+          node --input-type=module -e 'import {verifyBrowserComponent} from "./scripts/desktop-browser-component.mjs"; verifyBrowserComponent("desktop-resources/runtime", "browser-component"); console.log("Real detached browser integrity verified")'
+      - name: Launch real packaged browser
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libglib2.0-0 libdbus-1-3 libcups2 libx11-6 libxcb1 libdrm2
+          fi
+          node scripts/test-staged-browser.mjs desktop-resources/runtime
+      - name: Keep macOS actual browser security probes
+        if: runner.os == 'macOS'
+        run: node scripts/macos-browser-security-smoke.mjs desktop-resources/runtime
