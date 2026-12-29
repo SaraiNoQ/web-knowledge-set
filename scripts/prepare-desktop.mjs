@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { prepareServerRuntime, treeMetrics } from "./desktop-runtime.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtime = join(root, "desktop-resources", "runtime");
@@ -33,9 +34,9 @@ mkdirSync(runtime, { recursive: true });
 mkdirSync(binaries, { recursive: true });
 
 cpSync(join(root, "dist"), join(runtime, "dist"), { recursive: true });
-cpSync(join(root, "dist-server"), join(runtime, "dist-server"), { recursive: true });
-cpSync(join(root, "package.json"), join(runtime, "package.json"));
+await prepareServerRuntime(root, runtime);
 cpSync(join(root, "pnpm-lock.yaml"), join(runtime, "pnpm-lock.yaml"));
+cpSync(join(root, "package.json"), join(runtime, "legal", "source-package.json"));
 cpSync(join(root, "pnpm-workspace.yaml"), join(runtime, "pnpm-workspace.yaml"));
 mkdirSync(join(runtime, "legal"));
 cpSync(join(root, "LICENSE"), join(runtime, "legal", "Zhiye-LICENSE"));
@@ -51,14 +52,13 @@ const nodeLicense = [
 if (!nodeLicense) throw new Error("The bundled Node distribution does not include LICENSE");
 cpSync(nodeLicense, join(runtime, "legal", "Node-LICENSE"));
 
-runPnpm(["install", "--prod", "--offline", "--frozen-lockfile", "--config.node-linker=hoisted"], { cwd: runtime });
-run(process.execPath, ["--input-type=module", "--eval", "import { lstat } from 'node:fs/promises'; if ((await lstat('node_modules/mdast-util-from-markdown')).isSymbolicLink()) process.exit(1); await import('mdast-util-from-markdown')"], { cwd: runtime });
-
 const browserPath = join(runtime, "browsers");
-runPnpm(["exec", "playwright", "install", "chromium", "--only-shell"], {
+run(process.execPath, [join(runtime, "node_modules", "playwright", "cli.js"), "install", "chromium", "--only-shell"], {
   cwd: runtime,
   env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browserPath },
 });
+
+console.log("Desktop runtime contents:", JSON.stringify(treeMetrics(runtime)));
 
 const target = execFileSync(rustc, ["--print", "host-tuple"], {
   cwd: root,
