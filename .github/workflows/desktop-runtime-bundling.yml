@@ -1,0 +1,41 @@
+name: Desktop runtime bundling
+on:
+  push:
+    branches: ['codex/desktop-packaging-*', 'release/desktop-v*']
+    paths:
+      - 'scripts/desktop-runtime.mjs'
+      - 'scripts/prepare-desktop.mjs'
+      - 'scripts/test-desktop-runtime.mjs'
+      - 'server/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop-runtime-bundling.yml'
+  pull_request:
+    branches: ['release/desktop-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          version: 11.7.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scripts/test-desktop-runtime.mjs
