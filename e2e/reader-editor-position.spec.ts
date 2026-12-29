@@ -66,7 +66,7 @@ for (const theme of ["default", "paper-ink"] as const) test(`reading position fo
 
   // Direct preview scroll updates the source passively, without changing the caret.
   const later = "段落 27：这是相同的中文正文与 emoji 🌳。";
-  await page.waitForTimeout(450); // Let the initial alignment settle before simulating the next scroll.
+  await preview.dispatchEvent("wheel", { deltaY: 1 });
   await scrollToTop(preview.getByText(later, { exact: true }));
   await expect.poll(() => topSource(scroller)).toBe(later);
   await expect.poll(() => topPreview(preview)).toBe(later);
@@ -112,4 +112,5 @@ for (const theme of ["default", "paper-ink"] as const) test(`reading position fo
   await expect.poll(() => topSource(scroller)).toBe(target);
   await expect.poll(() => topPreview(preview)).toBe(target);
 });
+
 

@@ -104,6 +104,7 @@ export function useReaderEditorPosition(options: Options) {
   const blocked = useRef(new WeakMap<HTMLElement, number>());
   const syncFrame = useRef(0);
   const suspendedUntil = useRef(0);
+  const lastIntent = useRef<{ pane: HTMLElement; time: number } | null>(null);
 
   // Legacy LRU restore writes both panes. Suppress its delayed scroll events
   // while retaining independent caret/undo state from the cached editor.
@@ -112,12 +113,13 @@ export function useReaderEditorPosition(options: Options) {
   useLayoutEffect(() => { lastPane.current = "source"; }, [documentId]);
   function captureReading() {
     const current = live.current;
-    if (!current.enabled || !current.documentId || current.readerSource !== current.source) return;
+    if (!current.enabled || !current.documentId || current.readerSource !== current.source || !current.source.trim()) return;
     const pane = root.current?.querySelector<HTMLElement>(".cloud-reader");
     const article = pane?.querySelector<HTMLElement>(".markdown-preview");
-    const offset = pane && article ? visibleMarkdownOffset(article, pane) : null;
-    // A readable title/header has no authored block above it: start at the beginning.
-    handoff.current = { id: current.documentId, source: current.source, offset: offset ?? 0, selectSource: true };
+    const offset = pane && article && pane.scrollTop > 1 ? visibleMarkdownOffset(article, pane) : null;
+    // The header edit action should not steal focus or override a subsequent
+    // title edit when the reader is already at the start.
+    if (offset !== null) handoff.current = { id: current.documentId, source: current.source, offset, selectSource: true };
   }
 
   function captureEditing() {
@@ -203,6 +205,7 @@ export function useReaderEditorPosition(options: Options) {
       if (!pane) return;
       blocked.current.delete(pane);
       suspendedUntil.current = 0;
+      lastIntent.current = { pane, time: performance.now() };
     };
     for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) area.addEventListener(type, intent, true);
     return () => {
@@ -210,6 +213,7 @@ export function useReaderEditorPosition(options: Options) {
       cancelAnimationFrame(syncFrame.current);
       syncFrame.current = 0;
       blocked.current = new WeakMap();
+      lastIntent.current = null;
     };
   }, [enabled, documentId, editing, mode, root]);
 
@@ -219,6 +223,10 @@ export function useReaderEditorPosition(options: Options) {
         handoff.current || performance.now() < suspendedUntil.current || performance.now() < (blocked.current.get(target) ?? 0)) return;
     const { source: sourcePane, pane } = surfaces(root.current);
     if (target !== sourcePane && target !== pane) return;
+    const input = lastIntent.current;
+    // A browser may emit auto-scroll for focus, virtual layout, or image
+    // reflow. Only a pane with recent user input may drive the other pane.
+    if (input?.pane !== target || performance.now() - input.time > 1_500) return;
     const authority = target === sourcePane ? "source" : "preview";
     lastPane.current = authority;
     // Only the newest scroll event in a frame is needed. Do not change focus,
@@ -232,7 +240,7 @@ export function useReaderEditorPosition(options: Options) {
           latest.previewSource !== latest.source || handoff.current) return;
       const { source: left, pane: right, article } = surfaces(root.current);
       if (!left || !right || !article || article.hasAttribute("data-markdown-pending")) return;
-      if (target !== (authority === "source" ? left : right)) return;
+      if (target !== (authority === "source" ? left : right) || lastIntent.current?.pane !== target) return;
       if (authority === "source") {
         const offset = editor.current?.viewportOffset(latest.source);
         if (offset === null || offset === undefined) return;
@@ -248,3 +256,4 @@ export function useReaderEditorPosition(options: Options) {
   }
   return { captureReading, captureEditing, onScroll, suspendScroll };
 }
+

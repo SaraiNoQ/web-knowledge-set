@@ -34,6 +34,10 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
     { target: preview.getByText("重复段落。", { exact: true }).last(), offset: markdown.lastIndexOf("重复段落。") },
   ];
   for (const { target, offset } of cases) {
+    // Wait for the diagram to render before trying to click its source button.
+    // Scrolling to the target first also exercises the live pane rather than
+    // racing a CodeMirror virtual-layout scroll event.
+    if (target === cases[0]!.target) await target.waitFor();
     await scroller.evaluate((element) => { element.scrollTop = 0; });
     await target.click();
     await expect(editor).toBeFocused();
@@ -92,4 +96,5 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
   // Reading anchors are passive and remain available without click-to-edit metadata.
   if (cloud) await expect(preview.locator("[data-reader-from]").first()).toBeAttached();
 });
+
 
