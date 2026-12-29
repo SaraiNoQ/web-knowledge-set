@@ -89,4 +89,7 @@ for (const cloud of [false, true]) test(`split preview navigates to source in ${
   await page.getByRole("button", { name: "预览", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(preview.locator("[data-source-offset]")).toHaveCount(0);
+  // Reading anchors are passive and remain available without click-to-edit metadata.
+  if (cloud) await expect(preview.locator("[data-reader-from]").first()).toBeAttached();
 });
+
