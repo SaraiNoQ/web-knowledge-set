@@ -73,11 +73,42 @@ function restoreMarkdownOffset(article: HTMLElement, pane: HTMLElement, offset: 
 }
 
 interface Handoff { id: string; source: string; offset: number; selectSource: boolean }
+interface ReaderHandoff { id: string; source: string; offset: number; atStart: boolean }
+
+// A discarded draft can have different line positions from the saved text.
+// Keep exact offsets in unchanged prefix/suffix; in the changed span prefer
+// a unique exact context match, otherwise the nearest unchanged boundary.
+export function mapReadingOffset(from: string, to: string, offset: number): number {
+  const point = Math.max(0, Math.min(from.length, offset));
+  if (from === to) return point;
+  let prefix = 0, suffix = 0;
+  while (prefix < Math.min(from.length, to.length) && from[prefix] === to[prefix]) prefix++;
+  while (suffix < Math.min(from.length, to.length) - prefix && from[from.length - 1 - suffix] === to[to.length - 1 - suffix]) suffix++;
+  if (point < prefix) return point;
+  if (point >= from.length - suffix && suffix) return to.length - (from.length - point);
+  for (const length of [160, 80, 40, 20]) {
+    const start = Math.max(0, point - Math.floor(length / 2)), end = Math.min(from.length, start + length);
+    const context = from.slice(start, end);
+    if (context.length < 20 || !context.trim()) continue;
+    const found = to.indexOf(context);
+    if (found >= 0 && to.indexOf(context, found + 1) < 0) return found + point - start;
+    // A line changed just before or after the viewport may leave only one
+    // side's context intact. Use forward context first (the visible source).
+    for (const side of [point, Math.max(0, point - length)]) {
+      const snippet = from.slice(side, Math.min(from.length, side + length));
+      if (snippet.length < 20 || !snippet.trim()) continue;
+      const index = to.indexOf(snippet);
+      if (index >= 0 && to.indexOf(snippet, index + 1) < 0) return Math.min(to.length, index + point - side);
+    }
+  }
+  return point - prefix <= from.length - suffix - point ? prefix : to.length - suffix;
+}
 interface Options {
   enabled: boolean;
   documentId: string | null;
   markdown: string;
   readerMarkdown: string;
+  readerPreviewAllowed: boolean;
   previewMarkdown: string;
   editing: boolean;
   mode: EditorMode;
@@ -93,13 +124,14 @@ function surfaces(root: HTMLElement | null) {
 }
 
 export function useReaderEditorPosition(options: Options) {
-  const { enabled, documentId, markdown, readerMarkdown, previewMarkdown, editing, mode, root, editor } = options;
+  const { enabled, documentId, markdown, readerMarkdown, readerPreviewAllowed, previewMarkdown, editing, mode, root, editor } = options;
   const source = useMemo(() => positionSource(markdown), [markdown]);
   const readerSource = useMemo(() => positionSource(readerMarkdown), [readerMarkdown]);
   const previewSource = useMemo(() => positionSource(previewMarkdown), [previewMarkdown]);
   const live = useRef({ enabled, documentId, editing, mode, source, readerSource, previewSource });
   live.current = { enabled, documentId, editing, mode, source, readerSource, previewSource };
   const handoff = useRef<Handoff | null>(null);
+  const readerHandoff = useRef<ReaderHandoff | null>(null);
   const lastPane = useRef<"source" | "preview">("source");
   const blocked = useRef(new WeakMap<HTMLElement, number>());
   const syncFrame = useRef(0);
@@ -112,6 +144,7 @@ export function useReaderEditorPosition(options: Options) {
 
   useLayoutEffect(() => { lastPane.current = "source"; }, [documentId]);
   function captureReading() {
+    readerHandoff.current = null;
     const current = live.current;
     if (!current.enabled || !current.documentId || current.readerSource !== current.source || !current.source.trim()) return;
     const pane = root.current?.querySelector<HTMLElement>(".cloud-reader");
@@ -135,6 +168,81 @@ export function useReaderEditorPosition(options: Options) {
     const offset = preferPreview ? previewOffset() ?? editorOffset() : editorOffset() ?? previewOffset();
     if (offset !== null) handoff.current = { id: current.documentId, source: current.source, offset, selectSource: false };
   }
+
+  function captureReaderReturn(): ReaderHandoff | null {
+    const current = live.current;
+    if (!current.enabled || !current.documentId || !current.editing) return null;
+    const { source: sourcePane, pane, article } = surfaces(root.current);
+    // In split mode the left editor, even when its caret or the last input
+    // is elsewhere, is authoritative. Preview is used only in preview-only mode.
+    const visible = current.mode === "preview" ? pane : sourcePane;
+    const offset = current.mode === "preview"
+      ? article && pane && !article.hasAttribute("data-markdown-pending") && current.previewSource === current.source
+        ? visibleMarkdownOffset(article, pane) : null
+      : editor.current?.viewportOffset(current.source) ?? null;
+    const pending = handoff.current;
+    if (offset === null) {
+      // The editor may still be opening. Retain the exact incoming handoff if
+      // it belongs to this source; never reuse a different document's offset.
+      return pending?.id === current.documentId && pending.source === current.source
+        ? { id: pending.id, source: pending.source, offset: pending.offset, atStart: pending.offset === 0 }
+        : null;
+    }
+    return { id: current.documentId, source: current.source, offset, atStart: (visible?.scrollTop ?? 0) <= 1 };
+  }
+
+  function restoreReaderReturn(snapshot: ReaderHandoff | null, id: string, markdown: string) {
+    handoff.current = null;
+    readerHandoff.current = null;
+    if (!snapshot || snapshot.id !== id || live.current.documentId !== id) return false;
+    const next = positionSource(markdown);
+    readerHandoff.current = { id, source: next,
+      offset: snapshot.atStart ? 0 : mapReadingOffset(snapshot.source, next, snapshot.offset), atStart: snapshot.atStart };
+    return true;
+  }
+
+  // The reader is a different layout (especially the Paper Ink header), so
+  // restore using authored Markdown coordinates rather than editor pixels.
+  useLayoutEffect(() => {
+    const request = readerHandoff.current;
+    if (!request) return;
+    if (!enabled || !documentId || request.id !== documentId || editing) { readerHandoff.current = null; return; }
+    // A long article may still require the existing explicit preview opt-in.
+    // Retain its request until the user opens that preview or navigates away.
+    if (!readerPreviewAllowed) return;
+    const area = root.current;
+    if (!area) { readerHandoff.current = null; return; }
+    let disposed = false, frame = 0, settled = 0;
+    const deadline = performance.now() + 12_000;
+    const stop = () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      if (readerHandoff.current === request) readerHandoff.current = null;
+    };
+    const restore = () => {
+      if (disposed || readerHandoff.current !== request || live.current.documentId !== request.id ||
+          live.current.readerSource !== request.source || live.current.editing || performance.now() > deadline) { stop(); return; }
+      const pane = area.querySelector<HTMLElement>(".cloud-reader[data-web-position]");
+      const article = pane?.querySelector<HTMLElement>(".markdown-preview");
+      if (!pane || request.source.trim() && (!article || article.hasAttribute("data-markdown-pending"))) {
+        frame = requestAnimationFrame(restore); return;
+      }
+      // Disarm any server reading-progress restore before moving the new pane.
+      if (!settled) window.dispatchEvent(new CustomEvent("zhiye:reader-anchor", { detail: { documentId: request.id } }));
+      if (request.atStart || !article) pane.scrollTop = 0;
+      else restoreMarkdownOffset(article, pane, request.offset);
+      if (++settled < 4) frame = requestAnimationFrame(restore); else stop();
+    };
+    const cancelOnInteraction = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(".reader-main")) stop();
+    };
+    for (const type of ["pointerdown", "wheel", "touchstart", "keydown"]) area.addEventListener(type, cancelOnInteraction, true);
+    frame = requestAnimationFrame(restore);
+    return () => {
+      disposed = true; cancelAnimationFrame(frame);
+      for (const type of ["pointerdown", "wheel", "touchstart", "keydown"]) area.removeEventListener(type, cancelOnInteraction, true);
+    };
+  }, [enabled, documentId, editing, readerPreviewAllowed, root]);
 
   // Important: reading and CodeMirror mount in separate React/Suspense commits,
   // and split previews may retain a stale worker tree while parsing. Wait for
@@ -254,6 +362,6 @@ export function useReaderEditorPosition(options: Options) {
       }
     });
   }
-  return { captureReading, captureEditing, onScroll, suspendScroll };
+  return { captureReading, captureEditing, captureReaderReturn, restoreReaderReturn, onScroll, suspendScroll };
 }
 

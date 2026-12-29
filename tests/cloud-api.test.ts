@@ -941,6 +941,62 @@ test("cloud folders create, rename, move documents and jobs, then delete to unfi
   assert.deepEqual({ ...job }, { folder_id: null, revision: 3 });
 });
 
+
+// Preferences use the existing shared library rather than a browser-wide list.
+// Explicit false is retained as a tombstone against stale browser migration.
+test("cloud folder pin decisions synchronize independently, migrate once, and survive matching archive restore", async () => {
+  const { env, db } = sqliteEnvironment();
+  const headers = () => ({ "Content-Type": "application/json", "X-Zhiye-Data-Epoch": String(db.sqlite.prepare("SELECT value FROM app_settings WHERE key='data_epoch'").get()?.value) });
+  const call = (path: string, method = "GET", body?: unknown, epoch?: string) =>
+    handleRequest(new Request(`https://app.example.com${path}`, {
+      method, headers: { ...headers(), ...(epoch === undefined ? {} : { "X-Zhiye-Data-Epoch": epoch }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }), env);
+  const folder = async (name: string) => {
+    const response = await call("/api/folders", "POST", { name });
+    assert.equal(response.status, 201);
+    const result = await response.json() as { id: string; pinned: boolean | null; updatedAt: string };
+    assert.equal(result.pinned, null);
+    return result;
+  };
+  const a = await folder("A");
+  const b = await folder("B");
+  const patch = async (id: string, payload: unknown, epoch?: string) => call(`/api/folders/${id}`, "PATCH", payload, epoch);
+  const listed = async () => (await (await call("/api/folders")).json() as Array<{ id: string; pinned: boolean | null; name: string; updatedAt: string }>);
+  assert.deepEqual((await listed()).map(row => row.pinned), [null, null]);
+  assert.equal((await patch(a.id, { pinned: true, legacy: true })).status, 200);
+  assert.equal((await patch(b.id, { pinned: true })).status, 200);
+  assert.deepEqual((await listed()).map(row => row.pinned), [true, true]);
+  assert.equal((await listed())[0]?.updatedAt, a.updatedAt);
+  assert.equal((await patch(a.id, { name: "A renamed" })).status, 200);
+  assert.equal((await listed())[0]?.pinned, true);
+  assert.equal((await patch(a.id, { pinned: false })).status, 200);
+  const replay = await patch(a.id, { pinned: true, legacy: true });
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json() as { pinned: boolean }).pinned, false);
+  assert.equal((await patch(a.id, { pinned: "true" })).status, 400);
+  assert.equal((await patch(a.id, { pinned: true, name: "overwrite" })).status, 400);
+  assert.equal((await patch(a.id, { pinned: false, legacy: true })).status, 400);
+  assert.equal((await patch(a.id, { pinned: true }, "stale-epoch")).status, 409);
+  assert.equal((await patch("missing-folder", { pinned: true })).status, 404);
+  assert.equal(db.sqlite.prepare("SELECT 1 FROM app_settings WHERE key = 'folder_pin:missing-folder'").get(), undefined);
+  const backup = await call("/api/data-safety/backups", "POST", {});
+  assert.equal(backup.status, 201, await backup.clone().text());
+  const backupId = (await backup.json() as { id: string }).id;
+  const extra = await folder("C");
+  assert.equal((await patch(extra.id, { pinned: true })).status, 200);
+  assert.equal((await call(`/api/folders/${b.id}`, "DELETE", {})).status, 200);
+  assert.equal(db.sqlite.prepare("SELECT 1 FROM app_settings WHERE key = ?").get("folder_pin:" + b.id), undefined);
+  assert.equal((await call(`/api/data-safety/backups/${backupId}/restore`, "POST", {})).status, 200);
+  assert.deepEqual((await listed()).map(row => [row.id, row.name, row.pinned]), [[a.id, "A renamed", false], [b.id, "B", false]]);
+  assert.equal(db.sqlite.prepare("SELECT 1 FROM app_settings WHERE key = ?").get("folder_pin:" + extra.id), undefined);
+  // Recreated from backup IDs are explicitly initialized unpinned; old browsers
+  // cannot revive stale pins on a restored folder.
+  assert.equal((await patch(b.id, { pinned: true, legacy: true })).status, 200);
+  assert.equal((await listed())[1]?.pinned, false);
+  db.sqlite.close();
+});
+
 test("cloud creates a ready blank article in the top level", async () => {
   const { env } = sqliteEnvironment();
   const response = await handleRequest(new Request("https://app.example.com/api/documents", {

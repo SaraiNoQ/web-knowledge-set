@@ -34,7 +34,8 @@ for (const theme of ["default", "paper-ink"] as const) test(`reading position fo
   const headers = { Origin: "http://127.0.0.1:4174", "X-Zhiye-Data-Epoch": listing.headers()["x-zhiye-data-epoch"] };
   const documentTitle = `${title}-${theme}-${Date.now()}`;
   const otherTitle = `另一篇-${theme}-${Date.now()}`;
-  for (const name of [documentTitle, otherTitle]) {
+  const unopenedTitle = `未打开-${theme}-${Date.now()}`;
+  for (const name of [documentTitle, otherTitle, unopenedTitle]) {
     const response = await request.post("/api/documents", { headers, data: { title: name } });
     expect(response.ok()).toBe(true);
     const { document } = await response.json();
@@ -111,6 +112,65 @@ for (const theme of ["default", "paper-ink"] as const) test(`reading position fo
   await mode("边写边看").click();
   await expect.poll(() => topSource(scroller)).toBe(target);
   await expect.poll(() => topPreview(preview)).toBe(target);
+
+  // Deliberately diverge the two scroll positions without marking a user
+  // scroll input. The left viewport must win at return, not the saved caret,
+  // server progress, last active pane, or right viewport.
+  const returnTarget = "段落 23：这是相同的中文正文与 emoji 🌳。";
+  const leftTarget = scroller.locator(".cm-line").filter({ hasText: returnTarget });
+  await expect(leftTarget).toHaveCount(1);
+  await leftTarget.evaluate(el => {
+    const pane = el.closest<HTMLElement>(".cm-scroller")!;
+    pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientTop;
+  });
+  await scrollToTop(preview.getByText(later, { exact: true }));
+  await expect.poll(() => topSource(scroller)).toBe(returnTarget);
+  await expect.poll(() => topPreview(preview)).toBe(later);
+  await returnButton.click();
+  await expect.poll(() => topPreview(reader)).toBe(returnTarget);
+
+  // The return location is also the next floating-edit entry point.
+  await page.getByRole("button", { name: "编辑文章", exact: true }).click();
+  await expect.poll(() => topSource(scroller)).toBe(returnTarget);
+  await mode("编辑").click();
+  await expect.poll(() => topSource(scroller)).toBe(returnTarget);
+  await returnButton.click();
+  await expect.poll(() => topPreview(reader)).toBe(returnTarget);
+
+  await page.getByRole("button", { name: "编辑文章", exact: true }).click();
+  await mode("预览").click();
+  await preview.dispatchEvent("wheel", { deltaY: 1 });
+  await scrollToTop(preview.getByText(later, { exact: true }));
+  await expect.poll(() => topPreview(preview)).toBe(later);
+  await returnButton.click();
+  await expect.poll(() => topPreview(reader)).toBe(later);
+
+  // A real edit shifts every later offset. Returning after discarding must
+  // preserve the visible paragraph in the saved document, not the dirty offset.
+  await page.getByRole("button", { name: "编辑文章", exact: true }).click();
+  await mode("编辑").click();
+  await expect.poll(() => topSource(scroller)).toBe(later);
+  const content = scroller.locator(".cm-content");
+  await content.press("Control+Home");
+  await page.keyboard.insertText("# 待放弃的新标题\n\n".repeat(12));
+  // Navigate within the source by keyboard (CodeMirror virtualizes long docs).
+  await content.press("Control+End");
+  await expect.poll(() => scroller.evaluate(el => el.scrollTop > 0)).toBe(true);
+  const discardTarget = await topSource(scroller);
+  expect(discardTarget).toBeTruthy();
+  await returnButton.click();
+  const dialog = page.getByRole("alertdialog", { name: "存在未保存修改" });
+  await dialog.getByRole("button", { name: "继续并放弃" }).click();
+  await expect(reader).toBeVisible();
+  await expect(reader.getByText("待放弃的新标题", { exact: true })).toHaveCount(0);
+  const atEnd = () => reader.evaluate(el => el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
+  await expect.poll(atEnd).toBeGreaterThan(.75);
+
+  // A later explicit navigation must not resurrect the prior document handoff.
+  await documents.getByRole("button", { name: unopenedTitle, exact: true }).click();
+  await expect(reader.getByText("B", { exact: true })).toBeVisible();
+  await expect(reader).not.toContainText(title);
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
 });
 
 

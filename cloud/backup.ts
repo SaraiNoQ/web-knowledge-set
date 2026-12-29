@@ -1,7 +1,7 @@
 import { homeManifestFields, captureHomeSnapshot, parseHomeSnapshot, homeRestoreStatements, validateCover, type HomeSnapshot } from "../shared/home";
 import { Zip, ZipPassThrough, Unzip, UnzipInflate, unzipSync, type UnzipFile } from "fflate";
 
-import { CloudHttpError, MAX_CLOUD_ROW_TEXT_BYTES, type D1Database, type D1Statement } from "./extension";
+import { CloudHttpError, FOLDER_PIN_SETTING_PREFIX, MAX_CLOUD_ROW_TEXT_BYTES, type D1Database, type D1Statement } from "./extension";
 import { validateStoredLlmSettings } from "./ai";
 import { TRANSLATION_LANGUAGES } from "../shared/types";
 import { parseReadingSnapshot, insertAnnotationSql, annotationValues, insertConnectionSql, connectionValues, type ReadingSnapshot } from "../shared/reading-snapshot";
@@ -630,6 +630,15 @@ async function restoreArchive(db: D1Database, archive: Archive, reservation: str
   if (archive.version !== 1) for (const row of archive.folders) statements.push(db.prepare(`INSERT INTO cloud_folders(
     id, name, created_at, updated_at
   ) VALUES (?, ?, ?, ?)`).bind(field(row, "id"), field(row, "name"), field(row, "created_at"), field(row, "updated_at")));
+  // Pins are live library preferences, not part of the portable document archive.
+  // Preserve explicit decisions for restored IDs, prune absent folders and
+  // initialize newly restored IDs as unpinned so an old browser cannot import
+  // stale local pins into a restored library.
+  statements.push(db.prepare(`DELETE FROM app_settings
+    WHERE substr(key, 1, ?) = ? AND NOT EXISTS (SELECT 1 FROM cloud_folders WHERE key = ? || id)`)
+    .bind(FOLDER_PIN_SETTING_PREFIX.length, FOLDER_PIN_SETTING_PREFIX, FOLDER_PIN_SETTING_PREFIX));
+  statements.push(db.prepare(`INSERT INTO app_settings(key, value)
+    SELECT ? || id, 'false' FROM cloud_folders WHERE 1 ON CONFLICT(key) DO NOTHING`).bind(FOLDER_PIN_SETTING_PREFIX));
   const paperIds = new Set(archive.version === 6 || archive.version === 7 || archive.version === 8 || archive.version === 9 ? archive.papers.map((row) => String(row.id)) : []);
   for (const row of archive.documents) statements.push(db.prepare(`INSERT INTO cloud_documents(
     id, kind, source_url, final_url, canonical_url, title, author, published_at, markdown, status, source_note, folder_id, favorite, revision, created_at, updated_at, deleted_at
