@@ -438,7 +438,7 @@ interface PreviewSourceNode {
   children?: PreviewSourceNode[];
 }
 
-function previewSourcePositions(annotateNavigation: boolean, annotateReading: boolean) {
+function previewSourcePositions({ annotateNavigation, annotateReading }: { annotateNavigation: boolean; annotateReading: boolean }) {
   // Keep a nonoverlapping sequence of rendered blocks. Lists, quotations and
   // tables contribute their paragraphs, items and rows, rather than a broad
   // container range that hides more precise block positions.
@@ -503,7 +503,7 @@ const previewComponents: Components = {
 };
 
 const MarkdownMarkup = memo(function MarkdownMarkup({ source, annotate, readerPositions, parsed }: { source: string; annotate: boolean; readerPositions: boolean; parsed: (() => void) | null }) {
-  return <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={annotate || readerPositions ? [[previewSourcePositions, annotate, readerPositions]] : []}
+  return <ReactMarkdown urlTransform={markdownUrlTransform} rehypePlugins={annotate || readerPositions ? [[previewSourcePositions, { annotateNavigation: annotate, annotateReading: readerPositions }]] : []}
     remarkPlugins={[remarkGfm, remarkMath, remarkCjkBold, remarkHighlight, ...(parsed ? [parsed] : [])]}
     components={previewComponents}>{source}</ReactMarkdown>;
 });
@@ -5169,3 +5169,4 @@ function WorkspaceApp({ initialRuntime, initialStartup, initialCloseNotice }: { 
     </MermaidEnabled.Provider>
   );
 }
+
