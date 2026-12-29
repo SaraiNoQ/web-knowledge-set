@@ -488,8 +488,11 @@ test("Web session settings persist and cached source/preview scroll positions re
   const editor = page.locator(".cm-scroller");
   const preview = page.locator(".editor-grid > .preview-pane");
   await expect(preview.locator("h2").first()).toBeVisible();
-  await editor.evaluate(element => { element.scrollTop = 350; });
+  // User scroll now synchronizes the split view; snapshot the resulting
+  // aligned pair, rather than independently forcing inconsistent pixel offsets.
+  await preview.dispatchEvent("wheel", { deltaY: 620 });
   await preview.evaluate(element => { element.scrollTop = 620; });
+  await expect.poll(() => editor.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const positions = await Promise.all([editor,preview].map(locator => locator.evaluate(element => element.scrollTop)));
   expect(positions.every(position => position > 0)).toBe(true);
   await tabs.getByRole("button", { name: two, exact: true }).click();
@@ -529,3 +532,4 @@ test("Web access invalidation removes cached readers and preserves only unsaved 
   await expect(page.getByText("不再展示的缓存正文")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
 });
+
