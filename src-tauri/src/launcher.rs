@@ -104,6 +104,19 @@ fn migration_path(launcher: &Path) -> PathBuf {
     launcher.with_file_name(".migration.json")
 }
 
+// The same path spelling must be used for Windows directory and overlap checks;
+// std::fs::canonicalize otherwise introduces a verbatim \\?\\ prefix.
+fn canonicalize_directory(path: &Path) -> std::io::Result<PathBuf> {
+    #[cfg(windows)]
+    {
+        dunce::canonicalize(path)
+    }
+    #[cfg(not(windows))]
+    {
+        fs::canonicalize(path)
+    }
+}
+
 fn validate_directory(path: &Path, must_be_empty: bool) -> Result<PathBuf, String> {
     let metadata = fs::symlink_metadata(path).map_err(|_| "所选文件夹无法访问。".to_string())?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
@@ -117,11 +130,7 @@ fn validate_directory(path: &Path, must_be_empty: bool) -> Result<PathBuf, Strin
     {
         return Err("请选择一个空文件夹。已有知识库请通过完整备份恢复迁移。".to_string());
     }
-    #[cfg(windows)]
-    let resolved = dunce::canonicalize(path);
-    #[cfg(not(windows))]
-    let resolved = fs::canonicalize(path);
-    resolved.map_err(|_| "所选文件夹无法解析。".to_string())
+    canonicalize_directory(path).map_err(|_| "所选文件夹无法解析。".to_string())
 }
 
 fn companion_paths(data_dir: &Path) -> Vec<PathBuf> {
@@ -292,6 +301,7 @@ fn reserve_source_lock(data_dir: &Path) -> Result<SourceLockReservation, String>
         .and_then(|_| file.sync_all())
         .is_err()
     {
+        drop(file);
         let _ = fs::remove_file(&path);
         return Err("无法保存源知识库迁移锁。".to_string());
     }
@@ -309,8 +319,8 @@ fn ensure_complete_state(state: DataState) -> Result<(), String> {
 }
 
 fn same_location(left: &Path, right: &Path) -> bool {
-    fs::canonicalize(left).unwrap_or_else(|_| left.to_path_buf())
-        == fs::canonicalize(right).unwrap_or_else(|_| right.to_path_buf())
+    canonicalize_directory(left).unwrap_or_else(|_| left.to_path_buf())
+        == canonicalize_directory(right).unwrap_or_else(|_| right.to_path_buf())
 }
 
 fn validate_migration_target(
@@ -325,13 +335,14 @@ fn validate_migration_target(
     let launcher_root = launcher
         .parent()
         .ok_or_else(|| "桌面启动配置路径无效。".to_string())
-        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))?;
+        .map(|path| canonicalize_directory(path).unwrap_or_else(|_| path.to_path_buf()))?;
     let legacy_launcher_root = legacy_launcher
         .parent()
         .ok_or_else(|| "旧版桌面启动配置路径无效。".to_string())
-        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))?;
+        .map(|path| canonicalize_directory(path).unwrap_or_else(|_| path.to_path_buf()))?;
     let candidate = related_paths(target);
-    let protected = related_paths(default);
+    let canonical_default = canonicalize_directory(default).unwrap_or_else(|_| default.to_path_buf());
+    let protected = related_paths(&canonical_default);
     if candidate
         .iter()
         .any(|left| protected.iter().any(|right| overlaps(left, right)))
@@ -357,14 +368,16 @@ fn validate_change_target(
     let launcher_root = launcher
         .parent()
         .ok_or_else(|| "桌面启动配置路径无效。".to_string())
-        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))?;
+        .map(|path| canonicalize_directory(path).unwrap_or_else(|_| path.to_path_buf()))?;
     let legacy_launcher_root = legacy_launcher
         .parent()
         .ok_or_else(|| "旧版桌面启动配置路径无效。".to_string())
-        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))?;
+        .map(|path| canonicalize_directory(path).unwrap_or_else(|_| path.to_path_buf()))?;
     let candidate = related_paths(target);
-    let mut protected = related_paths(default);
-    protected.extend(related_paths(current));
+    let canonical_default = canonicalize_directory(default).unwrap_or_else(|_| default.to_path_buf());
+    let canonical_current = canonicalize_directory(current).unwrap_or_else(|_| current.to_path_buf());
+    let mut protected = related_paths(&canonical_default);
+    protected.extend(related_paths(&canonical_current));
     if candidate
         .iter()
         .any(|left| protected.iter().any(|right| overlaps(left, right)))
@@ -449,6 +462,8 @@ fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Resul
         file.write_all(&bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| "无法保存桌面启动配置。".to_string())?;
+        // Close before publishing on Windows; no open writer is needed after sync.
+        drop(file);
         if replace {
             fs::rename(&temporary, path).map_err(|_| "无法发布桌面启动配置。".to_string())?;
         } else {
@@ -548,6 +563,33 @@ fn files_equal(left: &Path, right: &Path) -> Result<bool, String> {
     }
 }
 
+// Open the staged file for writing, not for reading after fs::copy.
+// Windows FlushFileBuffers (File::sync_all) requires GENERIC_WRITE.
+// Create the new file with the destination's inherited permissions so a read-only
+// source cannot make a staged Windows file unflushable or prevent recovery cleanup.
+fn copy_regular_file(source: &Path, target: &Path, metadata: &fs::Metadata) -> Result<(), String> {
+    let mut input = File::open(source).map_err(|_| "无法读取迁移源文件。".to_string())?;
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+        .map_err(|_| "无法创建迁移目标文件。".to_string())?;
+    std::io::copy(&mut input, &mut output).map_err(|_| "无法复制知识库文件。".to_string())?;
+    output
+        .sync_all()
+        .map_err(|error| format!("无法持久化迁移文件：{error}"))?;
+    drop(output);
+    if !files_equal(source, target)? {
+        return Err("迁移后的知识库文件校验不一致。".to_string());
+    }
+    #[cfg(unix)]
+    fs::set_permissions(target, metadata.permissions())
+        .map_err(|_| "无法保存迁移文件权限。".to_string())?;
+    #[cfg(not(unix))]
+    let _ = metadata;
+    Ok(())
+}
+
 fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(source).map_err(|_| "无法读取迁移源目录。".to_string())?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
@@ -566,17 +608,7 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
         if entry_metadata.is_dir() {
             copy_tree(&source_entry, &target_entry)?;
         } else if entry_metadata.is_file() {
-            fs::copy(&source_entry, &target_entry)
-                .map_err(|_| "无法复制知识库文件。".to_string())?;
-            File::open(&target_entry)
-                .and_then(|file| file.sync_all())
-                .map_err(|_| "无法持久化迁移文件。".to_string())?;
-            if !files_equal(&source_entry, &target_entry)? {
-                return Err("迁移后的知识库文件校验不一致。".to_string());
-            }
-            #[cfg(unix)]
-            fs::set_permissions(&target_entry, entry_metadata.permissions())
-                .map_err(|_| "无法保存迁移文件权限。".to_string())?;
+            copy_regular_file(&source_entry, &target_entry, &entry_metadata)?;
         } else {
             return Err("知识库中包含不支持的迁移条目。".to_string());
         }
@@ -602,20 +634,34 @@ fn copy_path(source: &Path, target: &Path) -> Result<bool, String> {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|_| "无法创建迁移目标目录。".to_string())?;
         }
-        fs::copy(source, target).map_err(|_| "无法复制知识库文件。".to_string())?;
-        File::open(target)
-            .and_then(|file| file.sync_all())
-            .map_err(|_| "无法持久化迁移文件。".to_string())?;
-        if !files_equal(source, target)? {
-            return Err("迁移后的知识库文件校验不一致。".to_string());
-        }
-        #[cfg(unix)]
-        fs::set_permissions(target, metadata.permissions())
-            .map_err(|_| "无法保存迁移文件权限。".to_string())?;
+        copy_regular_file(source, target, &metadata)?;
     } else {
         return Err("知识库中包含不支持的迁移条目。".to_string());
     }
     Ok(true)
+}
+
+// Old v1.2.0 fs::copy staging may carry the Windows read-only attribute.
+// Never clear source permissions: this walks only disposable staging or a
+// target already verified as a subset of its source by reset_partial_target.
+#[cfg(windows)]
+fn clear_staged_readonly_files(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path).map_err(|_| "无法读取待清理的数据路径。".to_string())?;
+    if metadata.file_type().is_symlink() {
+        return Err("待清理的数据路径包含符号链接。".to_string());
+    }
+    if metadata.is_dir() {
+        for entry in fs::read_dir(path).map_err(|_| "无法读取待清理的数据目录。".to_string())? {
+            let entry = entry.map_err(|_| "无法读取待清理的数据目录。".to_string())?;
+            clear_staged_readonly_files(&entry.path())?;
+        }
+    } else if metadata.is_file() && metadata.permissions().readonly() {
+        let mut permissions = metadata.permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(path, permissions)
+            .map_err(|_| "无法清除迁移暂存文件的只读属性。".to_string())?;
+    }
+    Ok(())
 }
 
 fn remove_path(path: &Path) -> Result<(), String> {
@@ -628,8 +674,12 @@ fn remove_path(path: &Path) -> Result<(), String> {
         return Err("待清理的数据路径包含符号链接。".to_string());
     }
     if metadata.is_dir() {
+        #[cfg(windows)]
+        clear_staged_readonly_files(path)?;
         fs::remove_dir_all(path).map_err(|_| "无法清理旧知识库目录。".to_string())?;
     } else if metadata.is_file() {
+        #[cfg(windows)]
+        clear_staged_readonly_files(path)?;
         fs::remove_file(path).map_err(|_| "无法清理旧知识库文件。".to_string())?;
     } else {
         return Err("待清理的数据路径类型不受支持。".to_string());
@@ -651,7 +701,7 @@ fn pending_target_directory(path: &Path) -> Result<PathBuf, String> {
             if metadata.file_type().is_symlink() || !metadata.is_dir() {
                 return Err("迁移目标路径不安全。".to_string());
             }
-            fs::canonicalize(path).map_err(|_| "迁移目标目录无法解析。".to_string())
+            canonicalize_directory(path).map_err(|_| "迁移目标目录无法解析。".to_string())
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let parent = path
@@ -827,10 +877,10 @@ fn apply_pending_migration(
         ensure_complete_state(data_state(&source)?)?;
         copy_and_promote_bundle(&source, &target)?;
         migration.phase = MigrationPhase::Ready;
-        if let Err(error) = write_pending_migration(&marker, &migration) {
-            let _ = reset_partial_target(&source, &target);
-            return Err(error);
-        }
+        // A marker replacement may succeed before a subsequent directory sync
+        // fails. Keep the fully copied bundle: Copying can retry it, and Ready
+        // must never point at a target we just removed.
+        write_pending_migration(&marker, &migration)?;
     }
 
     let source = match fs::symlink_metadata(&migration.source_dir) {
@@ -853,6 +903,23 @@ fn apply_pending_migration(
     if !same_location(&current, &target) {
         if !same_location(&current, &source) {
             return Err("数据目录迁移状态与启动配置不一致。".to_string());
+        }
+        // Ready must identify a complete verified copy before switching. Do not
+        // compare after the launcher already points to target (it is authoritative).
+        if source.exists() {
+            for (source_path, target_path) in
+                storage_paths(&source).iter().zip(storage_paths(&target).iter())
+            {
+                let source_exists = fs::symlink_metadata(source_path).is_ok();
+                let target_exists = fs::symlink_metadata(target_path).is_ok();
+                if source_exists != target_exists
+                    || (source_exists
+                        && (!tree_is_subset(source_path, target_path)?
+                            || !tree_is_subset(target_path, source_path)?))
+                {
+                    return Err("迁移目标目录不完整，已停止启动以保护数据。".to_string());
+                }
+            }
         }
         replace_launcher(launcher, &target)?;
     }
@@ -1077,7 +1144,7 @@ mod tests {
 
         let selected =
             resolve_data_directory(&launcher, &legacy_launcher, &default, &legacy_default).unwrap();
-        assert_eq!(selected, fs::canonicalize(&legacy_default).unwrap());
+        assert_eq!(selected, canonicalize_directory(&legacy_default).unwrap());
         assert_eq!(read_launcher(&launcher).unwrap(), Some(selected.clone()));
 
         fs::create_dir(&default).unwrap();
@@ -1107,7 +1174,7 @@ mod tests {
                 &authoritative_legacy_default,
             )
             .unwrap(),
-            fs::canonicalize(&authoritative_target).unwrap()
+            canonicalize_directory(&authoritative_target).unwrap()
         );
 
         let conflict = root.join("conflict");
@@ -1145,7 +1212,7 @@ mod tests {
                 &custom_legacy_default,
             )
             .unwrap(),
-            fs::canonicalize(&custom_data).unwrap()
+            canonicalize_directory(&custom_data).unwrap()
         );
 
         let unsafe_root = custom.join("unsafe-legacy");
@@ -1187,6 +1254,31 @@ mod tests {
     }
 
     #[test]
+    fn migration_copy_uses_writable_handle_even_for_readonly_source() {
+        let root = temporary_root();
+        let source = root.join("source");
+        let target = root.join("target");
+        fs::write(&source, b"migration data").unwrap();
+        let original_permissions = fs::metadata(&source).unwrap().permissions();
+        let mut readonly_permissions = original_permissions.clone();
+        readonly_permissions.set_readonly(true);
+        fs::set_permissions(&source, readonly_permissions).unwrap();
+
+        assert!(copy_path(&source, &target).unwrap());
+        assert_eq!(fs::read(&source).unwrap(), b"migration data");
+        assert_eq!(fs::read(&target).unwrap(), b"migration data");
+        assert!(fs::metadata(&source).unwrap().permissions().readonly());
+        #[cfg(windows)]
+        assert!(!fs::metadata(&target).unwrap().permissions().readonly());
+        assert!(copy_path(&source, &target).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"migration data");
+
+        fs::set_permissions(&source, original_permissions.clone()).unwrap();
+        fs::set_permissions(&target, original_permissions).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn pending_migration_copies_the_complete_bundle_before_switching_launcher() {
         let root = temporary_root();
         let launcher = root.join("formal-launcher/launcher.json");
@@ -1205,13 +1297,13 @@ mod tests {
         fs::write(root.join("library-backups/manifest"), "backup").unwrap();
         fs::create_dir_all(root.join("library-diagnostics")).unwrap();
         fs::write(root.join("library-diagnostics/log"), "diagnostic").unwrap();
-        write_launcher(&launcher, &fs::canonicalize(&source).unwrap()).unwrap();
+        write_launcher(&launcher, &canonicalize_directory(&source).unwrap()).unwrap();
         write_pending_migration(
             &migration_path(&launcher),
             &PendingMigration {
                 version: 1,
-                source_dir: fs::canonicalize(&source).unwrap(),
-                target_dir: fs::canonicalize(&target).unwrap(),
+                source_dir: canonicalize_directory(&source).unwrap(),
+                target_dir: canonicalize_directory(&target).unwrap(),
                 phase: MigrationPhase::Copying,
             },
         )
@@ -1219,7 +1311,7 @@ mod tests {
 
         let resolved =
             resolve_data_directory(&launcher, &legacy_launcher, &default, &legacy_default).unwrap();
-        assert_eq!(resolved, fs::canonicalize(&target).unwrap());
+        assert_eq!(resolved, canonicalize_directory(&target).unwrap());
         assert_eq!(
             fs::read_to_string(target.join("zhiye.sqlite3")).unwrap(),
             "database"
@@ -1241,7 +1333,7 @@ mod tests {
         assert!(!migration_path(&launcher).exists());
         assert_eq!(
             read_launcher(&launcher).unwrap(),
-            Some(fs::canonicalize(&target).unwrap())
+            Some(canonicalize_directory(&target).unwrap())
         );
         fs::remove_dir_all(root).unwrap();
     }
@@ -1269,13 +1361,20 @@ mod tests {
         let stale = migration_staging_path(&target, "stale").unwrap();
         fs::create_dir_all(&stale).unwrap();
         fs::write(stale.join("partial"), "partial").unwrap();
-        write_launcher(&launcher, &fs::canonicalize(&source).unwrap()).unwrap();
+        #[cfg(windows)]
+        {
+            let partial = stale.join("partial");
+            let mut permissions = fs::metadata(&partial).unwrap().permissions();
+            permissions.set_readonly(true);
+            fs::set_permissions(partial, permissions).unwrap();
+        }
+        write_launcher(&launcher, &canonicalize_directory(&source).unwrap()).unwrap();
         write_pending_migration(
             &migration_path(&launcher),
             &PendingMigration {
                 version: 1,
-                source_dir: fs::canonicalize(&source).unwrap(),
-                target_dir: fs::canonicalize(&target).unwrap(),
+                source_dir: canonicalize_directory(&source).unwrap(),
+                target_dir: canonicalize_directory(&target).unwrap(),
                 phase: MigrationPhase::Copying,
             },
         )
@@ -1283,13 +1382,57 @@ mod tests {
 
         let resolved =
             resolve_data_directory(&launcher, &legacy_launcher, &default, &legacy_default).unwrap();
-        assert_eq!(resolved, fs::canonicalize(&target).unwrap());
+        assert_eq!(resolved, canonicalize_directory(&target).unwrap());
         assert_eq!(
             fs::read_to_string(target.join("snapshots/page.html")).unwrap(),
             "snapshot"
         );
         assert!(!stale.exists());
         assert!(source.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ready_migration_does_not_switch_to_incomplete_copy() {
+        let root = temporary_root();
+        let launcher = root.join("formal-launcher/launcher.json");
+        let legacy_launcher = root.join("legacy-launcher/launcher.json");
+        let default = root.join("formal");
+        let legacy_default = root.join("legacy");
+        let source = root.join("library");
+        let target = root.join("moved");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&target).unwrap();
+        fs::write(source.join("zhiye.sqlite3"), "database").unwrap();
+        fs::write(source.join("asset"), "asset").unwrap();
+        fs::write(target.join("zhiye.sqlite3"), "database").unwrap();
+        let source = canonicalize_directory(&source).unwrap();
+        let target = canonicalize_directory(&target).unwrap();
+        write_launcher(&launcher, &source).unwrap();
+        write_pending_migration(
+            &migration_path(&launcher),
+            &PendingMigration {
+                version: 1,
+                source_dir: source.clone(),
+                target_dir: target.clone(),
+                phase: MigrationPhase::Ready,
+            },
+        )
+        .unwrap();
+        assert!(
+            resolve_data_directory(&launcher, &legacy_launcher, &default, &legacy_default).is_err()
+        );
+        assert_eq!(read_launcher(&launcher).unwrap(), Some(source.clone()));
+        assert!(migration_path(&launcher).exists());
+        assert!(!companion_paths(&source)[2].exists());
+
+        fs::write(target.join("asset"), "asset").unwrap();
+        assert_eq!(
+            resolve_data_directory(&launcher, &legacy_launcher, &default, &legacy_default).unwrap(),
+            target
+        );
+        assert!(!migration_path(&launcher).exists());
+        assert!(source.join("asset").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1306,13 +1449,13 @@ mod tests {
         fs::create_dir(&target).unwrap();
         fs::write(source.join("zhiye.sqlite3"), "database").unwrap();
         fs::write(companion_paths(&source)[2].clone(), "locked").unwrap();
-        write_launcher(&launcher, &fs::canonicalize(&source).unwrap()).unwrap();
+        write_launcher(&launcher, &canonicalize_directory(&source).unwrap()).unwrap();
         write_pending_migration(
             &migration_path(&launcher),
             &PendingMigration {
                 version: 1,
-                source_dir: fs::canonicalize(&source).unwrap(),
-                target_dir: fs::canonicalize(&target).unwrap(),
+                source_dir: canonicalize_directory(&source).unwrap(),
+                target_dir: canonicalize_directory(&target).unwrap(),
                 phase: MigrationPhase::Copying,
             },
         )
