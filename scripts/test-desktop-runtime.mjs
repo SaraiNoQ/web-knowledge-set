@@ -33,6 +33,14 @@ try {
   assert.equal(launch.status, 302);
   assert.equal((await fetch(ready, { redirect: "manual" })).status, 401);
   const cookie = launch.headers.get("set-cookie").split(";", 1)[0];
+  const startupDeadline = Date.now() + 15000;
+  for (;;) {
+    const status = await (await fetch(`${base}/api/startup-status`, { headers: { Cookie: cookie } })).json();
+    assert.equal(status.mode, "ready");
+    if (!status.maintenance) break;
+    assert.ok(Date.now() < startupDeadline, "Startup maintenance did not complete");
+    await new Promise(done => setTimeout(done, 100));
+  }
   const queue = await fetch(`${base}/api/capture-queue`, { headers: { Cookie: cookie } });
   const epoch = queue.headers.get("x-zhiye-data-epoch");
   assert.ok(epoch);
@@ -73,6 +81,10 @@ try {
   clearTimeout(timeout);
   console.log("Isolated packaged sidecar: startup, auth, Markdown import/read, portable ZIP export/import preview, static article capture, static app and graceful shutdown passed", inventory.server, inventory.externalPackages);
 } finally {
-  if (child && child.exitCode === null) child.kill();
+  if (child && child.exitCode === null && child.signalCode === null) {
+    const exited = new Promise(done => child.once("exit", done));
+    child.kill();
+    await exited;
+  }
   rmSync(work, { recursive: true, force: true });
 }
