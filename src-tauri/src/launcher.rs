@@ -10,6 +10,18 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
+
+// Reject Windows junctions and other reparse points as well as symlinks.
+// Migration must not follow a path into data it has not validated.
+fn unsafe_link(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    if metadata.file_attributes() & 0x400 != 0 {
+        return true;
+    }
+    metadata.file_type().is_symlink()
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -119,7 +131,7 @@ fn canonicalize_directory(path: &Path) -> std::io::Result<PathBuf> {
 
 fn validate_directory(path: &Path, must_be_empty: bool) -> Result<PathBuf, String> {
     let metadata = fs::symlink_metadata(path).map_err(|_| "所选文件夹无法访问。".to_string())?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if unsafe_link(&metadata) || !metadata.is_dir() {
         return Err("请选择真实的本地文件夹。".to_string());
     }
     if must_be_empty
@@ -190,7 +202,7 @@ fn directory_has_entries(path: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(_) => return Err("无法检查旧版或正式数据目录。".to_string()),
     };
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if unsafe_link(&metadata) || !metadata.is_dir() {
         return Err("旧版或正式数据路径不安全。".to_string());
     }
     fs::read_dir(path)
@@ -207,7 +219,7 @@ fn regular_file_exists(path: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(_) => return Err("无法检查旧版或正式数据锁。".to_string()),
     };
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
+    if unsafe_link(&metadata) || !metadata.is_file() {
         return Err("旧版或正式数据锁路径不安全。".to_string());
     }
     Ok(true)
@@ -271,7 +283,7 @@ fn clear_or_reject_source_lock(data_dir: &Path) -> Result<(), String> {
         Err(_) => return Err("无法确认源知识库是否仍被占用。".to_string()),
     };
     if let Some(metadata) = metadata {
-        if metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() > 4 * 1024 {
+        if unsafe_link(&metadata) || !metadata.is_file() || metadata.len() > 4 * 1024 {
             return Err("源知识库迁移锁不安全或已损坏。".to_string());
         }
         let lock_value = serde_json::from_slice::<LockReservation>(
@@ -410,7 +422,7 @@ fn read_launcher(path: &Path) -> Result<Option<PathBuf>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err("桌面启动配置无法读取。".to_string()),
     };
-    if metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() > 16 * 1024 {
+    if unsafe_link(&metadata) || !metadata.is_file() || metadata.len() > 16 * 1024 {
         return Err("桌面启动配置不安全或已损坏。".to_string());
     }
     let value: LauncherConfig =
@@ -436,7 +448,7 @@ fn sync_parent(path: &Path) -> std::io::Result<()> {
 
 fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Result<(), String> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+        Ok(metadata) if unsafe_link(&metadata) || !metadata.is_file() => {
             return Err("桌面启动配置路径不安全。".to_string());
         }
         Ok(_) if !replace => {
@@ -453,7 +465,7 @@ fn write_json_file<T: Serialize>(path: &Path, value: &T, replace: bool) -> Resul
     if parent.exists() {
         let metadata =
             fs::symlink_metadata(parent).map_err(|_| "桌面启动配置目录无法访问。".to_string())?;
-        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        if unsafe_link(&metadata) || !metadata.is_dir() {
             return Err("桌面启动配置目录不安全。".to_string());
         }
     } else {
@@ -529,7 +541,7 @@ fn read_pending_migration(path: &Path) -> Result<Option<PendingMigration>, Strin
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err("数据目录迁移状态无法读取。".to_string()),
     };
-    if metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() > 16 * 1024 {
+    if unsafe_link(&metadata) || !metadata.is_file() || metadata.len() > 16 * 1024 {
         return Err("数据目录迁移状态不安全或已损坏。".to_string());
     }
     let value = serde_json::from_slice(
@@ -606,7 +618,7 @@ fn copy_regular_file(source: &Path, target: &Path, metadata: &fs::Metadata) -> R
 
 fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(source).map_err(|_| "无法读取迁移源目录。".to_string())?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if unsafe_link(&metadata) || !metadata.is_dir() {
         return Err("知识库中包含不安全的迁移路径。".to_string());
     }
     fs::create_dir_all(target).map_err(|_| "无法创建迁移目标目录。".to_string())?;
@@ -616,7 +628,7 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
         let target_entry = target.join(entry.file_name());
         let entry_metadata = fs::symlink_metadata(&source_entry)
             .map_err(|_| "无法读取知识库中的迁移条目。".to_string())?;
-        if entry_metadata.file_type().is_symlink() {
+        if unsafe_link(&entry_metadata) {
             return Err("知识库中包含不安全的符号链接，已停止迁移。".to_string());
         }
         if entry_metadata.is_dir() {
@@ -639,7 +651,7 @@ fn copy_path(source: &Path, target: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(_) => return Err("无法读取迁移源路径。".to_string()),
     };
-    if metadata.file_type().is_symlink() {
+    if unsafe_link(&metadata) {
         return Err("知识库中包含不安全的符号链接，已停止迁移。".to_string());
     }
     if metadata.is_dir() {
@@ -661,7 +673,7 @@ fn copy_path(source: &Path, target: &Path) -> Result<bool, String> {
 #[cfg(windows)]
 fn clear_staged_readonly_files(path: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(path).map_err(|_| "无法读取待清理的数据路径。".to_string())?;
-    if metadata.file_type().is_symlink() {
+    if unsafe_link(&metadata) {
         return Err("待清理的数据路径包含符号链接。".to_string());
     }
     if metadata.is_dir() {
@@ -684,7 +696,7 @@ fn remove_path(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(_) => return Err("无法读取待清理的数据目录。".to_string()),
     };
-    if metadata.file_type().is_symlink() {
+    if unsafe_link(&metadata) {
         return Err("待清理的数据路径包含符号链接。".to_string());
     }
     if metadata.is_dir() {
@@ -712,7 +724,7 @@ fn migration_staging_path(path: &Path, id: &str) -> Result<PathBuf, String> {
 fn pending_target_directory(path: &Path) -> Result<PathBuf, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
-            if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            if unsafe_link(&metadata) || !metadata.is_dir() {
                 return Err("迁移目标路径不安全。".to_string());
             }
             canonicalize_directory(path).map_err(|_| "迁移目标目录无法解析。".to_string())
@@ -723,7 +735,7 @@ fn pending_target_directory(path: &Path) -> Result<PathBuf, String> {
                 .ok_or_else(|| "迁移目标路径无效。".to_string())?;
             let metadata = fs::symlink_metadata(parent)
                 .map_err(|_| "迁移目标目录的父目录无法访问。".to_string())?;
-            if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            if unsafe_link(&metadata) || !metadata.is_dir() {
                 return Err("迁移目标目录的父路径不安全。".to_string());
             }
             let parent = canonicalize_directory(parent)
@@ -742,7 +754,7 @@ fn tree_is_subset(source: &Path, target: &Path) -> Result<bool, String> {
         fs::symlink_metadata(source).map_err(|_| "迁移源路径无法访问。".to_string())?;
     let target_metadata =
         fs::symlink_metadata(target).map_err(|_| "迁移目标路径无法访问。".to_string())?;
-    if source_metadata.file_type().is_symlink() || target_metadata.file_type().is_symlink() {
+    if unsafe_link(&source_metadata) || unsafe_link(&target_metadata) {
         return Ok(false);
     }
     if source_metadata.is_dir() && target_metadata.is_dir() {
@@ -831,7 +843,7 @@ fn copy_and_promote_bundle(source: &Path, target: &Path) -> Result<(), String> {
     for (staging, target_path) in &staged {
         let target_metadata = fs::symlink_metadata(target_path);
         if let Ok(metadata) = target_metadata {
-            if metadata.file_type().is_symlink()
+            if unsafe_link(&metadata)
                 || !metadata.is_dir()
                 || fs::read_dir(target_path)
                     .map_err(|_| "无法读取迁移目标目录。".to_string())?
@@ -1515,6 +1527,32 @@ mod tests {
         .unwrap();
         let recovered = reserve_source_lock(&source).unwrap();
         recovered.release().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn migration_rejects_windows_directory_junction() {
+        let root = temporary_root();
+        let source = root.join("source");
+        let outside = root.join("outside");
+        let target = root.join("target");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::create_dir(&target).unwrap();
+        fs::write(outside.join("secret"), "secret").unwrap();
+        let junction = source.join("junction");
+        let status = Command::new("cmd.exe")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&outside)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(copy_and_promote_bundle(&source, &target).is_err());
+        assert!(fs::read_dir(&target).unwrap().next().is_none());
+        assert_eq!(fs::read(outside.join("secret")).unwrap(), b"secret");
+        fs::remove_dir(junction).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 
