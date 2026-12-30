@@ -1,4 +1,4 @@
-import { normalizeTweetUrl } from "../shared/tweet-video.js";
+import { MAX_X_MEDIA_ITEMS, normalizeTweetUrl } from "../shared/tweet-video.js";
 export { normalizeTweetUrl } from "../shared/tweet-video.js";
 const MAX_METADATA_BYTES = 1_000_000;
 const VIDEO_HOSTS = new Set(["video.twimg.com", "video-s.twimg.com"]);
@@ -73,7 +73,7 @@ export function parseTweetVideos(input: unknown, requestedId?: string): XVideoSo
     if (seen.has(best.url)) continue;
     seen.add(best.url);
     sources.push(best);
-    if (sources.length > 4) throw new XVideoSourceError("VIDEO_SOURCE_INVALID", "X returned too many videos for one post");
+    if (sources.length >= MAX_X_MEDIA_ITEMS) break;
   }
   return sources;
 }

@@ -212,3 +212,17 @@ test("extension clips only the current post's own loaded video when its text is 
     if (item.name === "existing-text") expect(result.markdown).toContain("The original text stays intact.");
   }
 });
+
+
+test("X clipper extracts fifty photos in source order without replies or duplicate thumbnails", async ({ page, browserName }) => {
+  const path = `/mediaauthor/status/${statusId}`;
+  const photos = Array.from({ length: 50 }, (_, i) => `<a href="${path}/photo/${i + 1}"><div data-testid="tweetPhoto"><div style="background-image:url(https://pbs.twimg.com/media/fixture-${i}?format=jpg&amp;name=small)"></div><img src="https://pbs.twimg.com/media/fixture-${i}?format=jpg&amp;name=medium" alt="Photo ${i}"></div></a>`).join("");
+  await page.route("https://pbs.twimg.com/**", route => route.abort());
+  await page.route("https://x.com/**", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html><body><main><article data-testid="tweet"><div data-testid="tweetText" lang="en">A media-heavy post</div>${photos}<a href="${path}"><time datetime="2026-12-29T00:00:00Z">Dec 29</time></a></article><article data-testid="tweet"><a href="/reply/status/999"><time>Yesterday</time></a><img src="https://pbs.twimg.com/media/reply" alt="Reply photo"></article></main></body></html>` }));
+  await page.goto(`https://x.com${path}`);
+  await page.addScriptTag({ content: await readFile(`dist/extensions/zhiye-clipper-${browserName === "firefox" ? "firefox" : "chrome"}/content.js`, "utf8") });
+  const result = await page.evaluate(async () => await (window as typeof window & { __ZHIYE_CLIP_RESULT__: Promise<{ markdown: string }> }).__ZHIYE_CLIP_RESULT__);
+  expect(result.markdown).toContain("A media-heavy post");
+  expect([...result.markdown.matchAll(/https:\/\/pbs\.twimg\.com\/media\/fixture-(\d+)\?format=jpg&name=large/gu)].map(match => Number(match[1]))).toEqual(Array.from({ length: 50 }, (_, i) => i));
+  expect(result.markdown).not.toContain("media/reply");
+});

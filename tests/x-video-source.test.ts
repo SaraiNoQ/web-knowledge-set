@@ -34,7 +34,10 @@ test("video URLs and the single alternate-host fallback cannot escape the truste
   assert.equal(videoSourceFallback(video("high").url.replace("video.twimg.com", "video-s.twimg.com")), null);
   for (const url of ["https://video.twimg.com.evil/ext_tw_video/a.mp4", "https://127.0.0.1/a.mp4", "https://video.twimg.com:444/ext_tw_video/a.mp4", "http://video.twimg.com/ext_tw_video/a.mp4", "https://user:password@video.twimg.com/ext_tw_video/a.mp4", "https://video.twimg.com/ext_tw_video/a.m3u8", "https://video.twimg.com/dm_video/a.mp4"]) assert.throws(() => videoSourceUrl(url), isCode("VIDEO_SOURCE_INVALID"));
   assert.deepEqual(parseTweetVideos({ id_str: id, mediaDetails: [{ type: "video", video_info: { variants: [video("safe"), { ...video("evil", 9999999), url: "https://evil.example/file.mp4" }] } }] }, id), [{ url: video("safe").url, bitrate: 256_000 }]);
-  assert.throws(() => parseTweetVideos({ id_str: id, mediaDetails: Array.from({ length: 5 }, (_, index) => ({ type: "video", video_info: { variants: [video(`item-${index}`)] } })) }, id), isCode("VIDEO_SOURCE_INVALID"));
+  const many = Array.from({ length: 51 }, (_, index) => ({ type: "video", video_info: { variants: [video(`item-${index}`)] } }));
+  const parsed = parseTweetVideos({ id_str: id, mediaDetails: many }, id);
+  assert.equal(parsed.length, 50);
+  assert.equal(parsed[49]?.url, video("item-49").url);
 });
 
 test("public metadata fetching is bounded even without a trustworthy Content-Length", async () => {

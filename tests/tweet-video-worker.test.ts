@@ -76,3 +76,36 @@ test("successful tweet uploads only after every MP4 fits and then completes", as
     assert.deepEqual(await readdir(root), []);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+
+test("a 50-video post downloads all files before uploading through index 49", async () => {
+  const root = await mkdtemp(join(tmpdir(), "video-fifty-"));
+  let downloaded = 0;
+  const indices: number[] = [];
+  const mediaDetails = Array.from({ length: 51 }, (_, i) => ({ type: "video", video_info: { variants: [{ content_type: "video/mp4", bitrate: 1, url: `https://video.twimg.com/ext_tw_video/test-${i}.mp4` }] } }));
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/source")) {
+      const source = new URL(url.searchParams.get("url")!);
+      if (source.hostname === "cdn.syndication.twimg.com") return Response.json({ id_str: "1577719286659006464", mediaDetails });
+      if (init?.method === "HEAD") return new Response(null, { headers: { "Content-Length": String(mp4.length) } });
+      downloaded++;
+      return new Response(mp4);
+    }
+    if (url.pathname.endsWith("/asset")) {
+      assert.equal(downloaded, 50);
+      indices.push(Number(url.searchParams.get("index")));
+      assert.deepEqual(new Uint8Array(await new Response(init?.body).arrayBuffer()), mp4);
+    }
+    if (url.pathname.endsWith("/complete")) assert.equal(JSON.parse(String(init?.body)).status, "ready");
+    return Response.json({ ok: true });
+  };
+  try {
+    const result = await processVideoJob({ endpoint: "https://clip.sarainoq.cn/api/browser-extension/video-worker", token: "a".repeat(43), temporaryDirectory: root },
+      { id: "00000000-0000-4000-8000-000000000001", documentId: "doc", sourceUrl: "https://x.com/i/status/1577719286659006464", maxBytes: 1_000_000, epoch: "test", leaseToken: "lease" }, fetcher);
+    assert.equal(result.status, "ready");
+    assert.equal(downloaded, 50);
+    assert.deepEqual(indices, Array.from({ length: 50 }, (_, i) => i));
+    assert.deepEqual(await readdir(root), []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
